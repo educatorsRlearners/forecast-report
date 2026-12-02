@@ -1,11 +1,11 @@
 <div align="center">
 
-# League Table
+# Forecast Report
 
-> A live scoreboard that ranks a university class fairly and shows every student how the score was worked out.
+> A private progress and support tool for a university class. Formerly League Table; the refactor is under way, and the text below still describes League Table.
 
-[![CI](https://github.com/educatorsRlearners/league-table/actions/workflows/ci.yml/badge.svg)](https://github.com/educatorsRlearners/league-table/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/educatorsRlearners/league-table)](LICENSE)
+[![CI](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml/badge.svg)](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/educatorsRlearners/forecast-report)](LICENSE)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -88,7 +88,7 @@ Distributed under the MIT license. See [LICENSE](LICENSE).
 
 ## Contributing
 
-1. Fork the repository (<https://github.com/educatorsRlearners/league-table/fork>).
+1. Fork the repository (<https://github.com/educatorsRlearners/forecast-report/fork>).
 2. Create a branch (`git checkout -b feat/42-my-change`).
 3. Commit your changes (`git commit -am 'Feature: Describe the change (#42)'`).
 4. Push to the branch (`git push origin feat/42-my-change`).

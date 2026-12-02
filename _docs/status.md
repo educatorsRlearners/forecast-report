@@ -2,7 +2,7 @@
 
 Where the project stands.
 
-League Table is an early version built on demo data.
+Forecast Report is being refactored from League Table (tag `v1-league-table`). The checklist below describes the League Table code still in place. The refactor is tracked in the phase issues #124 to #134.
 
 - [x] FastAPI backend implementing the whole OpenAPI contract, on toy scores and a SQLAlchemy-backed store (SQLite by default, `DATABASE_URL`-configured)
 - [x] Frontend wired to the real backend over HTTP (`httpApi.js`) instead of the in-browser mock
