@@ -6,9 +6,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-WindowMode = Literal["week", "rolling", "cumulative"]
-NameMode = Literal["full", "initials", "nickname"]
-
 
 class Error(BaseModel):
     message: str
@@ -72,26 +69,12 @@ class Hours(BaseModel):
     eldercare: float = 0
 
 
-class TypeWeights(BaseModel):
-    work: float = 1
-    childcare: float = 1
-    eldercare: float = 1
-
-
 class LeagueSettings(BaseModel):
     weights: dict[str, float] | None = None
-    typeWeights: TypeWeights = Field(default_factory=TypeWeights)
-    rate: float = 0.01
-    cap: float = 1.25
-    tieBreakers: list[str] = Field(default_factory=lambda: ["attendance", "homework"])
 
 
 class LeagueSettingsPatch(BaseModel):
     weights: dict[str, float] | None = None
-    typeWeights: TypeWeights | None = None
-    rate: float | None = None
-    cap: float | None = None
-    tieBreakers: list[str] | None = None
 
 
 class SourceInfo(BaseModel):
@@ -107,95 +90,6 @@ class Issue(BaseModel):
     message: str
 
 
-class ScorePart(BaseModel):
-    key: str
-    label: str
-    earned: float | None = None
-    possible: float | None = None
-    normalised: float | None = None
-    weight: float
-    effectiveWeight: float
-    points: float
-    missing: bool
-
-
-class RankingRow(BaseModel):
-    student_id: str
-    display_name: str
-    score: float
-    rank: int
-    tied: bool
-    rank_delta: int | None = None
-    gap_to_next: float | None = None
-    gap_to_below: float | None = None
-    missing: list[str] = Field(default_factory=list)
-    is_self: bool = False
-    raw: float | None = None
-    factor: float | None = None
-    weighted_hours: float | None = None
-    capped: bool | None = None
-    hours_source: str | None = None
-
-
-class RankingResponse(BaseModel):
-    classId: str
-    weekId: str
-    windowMode: str
-    rollingN: int
-    criteriaKeys: list[str]
-    weights: dict[str, float]
-    rows: list[RankingRow]
-    weekCount: int
-    lastUpdated: int
-    stale: bool
-    issues: list[Issue] = Field(default_factory=list)
-
-
-class WeekScore(BaseModel):
-    week_number: int
-    raw: float
-    weighted_hours: float
-    factor: float
-    adjusted: float
-    capped: bool
-
-
-class Explanation(BaseModel):
-    student_id: str
-    display_name: str
-    rank: int
-    tied: bool
-    score: float
-    raw: float
-    focusRaw: float
-    focusAdjusted: float
-    focusCapped: bool
-    factor: float
-    weighted_hours: float
-    capped: bool
-    hours: Hours
-    hours_source: str | None = None
-    typeWeights: TypeWeights
-    rate: float
-    cap: float
-    focusWeek: int
-    parts: list[ScorePart]
-    weeks: list[WeekScore]
-    gap_to_next: float | None = None
-    gap_to_below: float | None = None
-    above: str | None = None
-    weekId: str
-    windowMode: str
-
-
-class Explainer(BaseModel):
-    typeWeights: TypeWeights
-    rate: float
-    cap: float
-    table: list[dict[str, float]]
-    example: dict[str, Any]
-
-
 class Bootstrap(BaseModel):
     klass: Class
     classes: list[Class]
@@ -203,15 +97,12 @@ class Bootstrap(BaseModel):
     criteria: list[Criterion]
     weights: dict[str, float]
     defaultWeights: dict[str, float]
-    settings: dict[str, Any]
-    tieBreakers: list[str]
     accounts: list[Account]
     weeksWithData: list[str]
     latestCompleteWeekId: str | None = None
     source: SourceInfo
     lastUpdated: int
     issues: list[Issue] = Field(default_factory=list)
-    rollingN: int = 4
 
 
 class Baseline(BaseModel):

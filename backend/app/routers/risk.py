@@ -26,10 +26,8 @@ from app.models import (
 )
 from app.risk import LEVELS as LEVEL_ORDER
 from app.risk import diff_state, evaluate_signals
-from app.scoring import commitment_factor, resolve_hours, weighted_hours
+from app.scoring import resolve_hours
 from app.service import (
-    DEFAULT_COMMITMENT_CAP,
-    DEFAULT_COMMITMENT_RATE,
     calendar_week_number,
     editable_week_numbers,
     evaluation_week_number,
@@ -61,17 +59,11 @@ def _display_name_for(students_by_id: dict, student_id: str) -> str:
 def _commitments_payload(ctx, snap, student_id: str) -> dict:
     comm = ctx.store.get_commitments(snap.class_id, student_id)
     active_baseline, updates = comm["activeBaseline"], comm["weeklyUpdates"]
-    settings = snap.settings
-    type_weights = settings.get("typeWeights", {})
-    rate = settings.get("rate", DEFAULT_COMMITMENT_RATE)
-    cap = settings.get("cap", DEFAULT_COMMITMENT_CAP)
     by_week = []
     for w in snap.weeks:
         resolved = resolve_hours(baseline=active_baseline, weekly_updates=updates, week_number=w.week_number)
-        h = weighted_hours(resolved["hours"], type_weights)
         by_week.append({"week_number": w.week_number, "hours": resolved["hours"],
-                        "source": resolved["source"], "weighted_hours": h,
-                        "factor": commitment_factor(h, rate, cap)})
+                        "source": resolved["source"]})
     return {"studentId": student_id, "baseline": comm["baseline"], "activeBaseline": active_baseline,
             "weeklyUpdates": updates, "byWeek": by_week,
             "editableWeeks": editable_week_numbers(snap.weeks, ctx.clock())}
@@ -222,8 +214,8 @@ def _digest_group(ctx, klass, instructor_id: str, week: int | None) -> dict:
                      "priorLevel": (prior_by_id.get(r["student_id"]) or {}).get("level"),
                      "signals": [s["label"] for s in r["signals"] if s["on"]],
                      "notes": note_counts.get(r["student_id"], 0)})
-    level_rank = {lvl: i for i, lvl in enumerate(LEVEL_ORDER)}
-    rows.sort(key=lambda r: (-level_rank.get(r["level"], 0), r["display_name"].lower()))
+    level_order = {lvl: i for i, lvl in enumerate(LEVEL_ORDER)}
+    rows.sort(key=lambda r: (-level_order.get(r["level"], 0), r["display_name"].lower()))
     return {"classId": klass.id, "className": klass.name, "week": current["week"],
             "comparedWith": prior["week"], "rows": rows}
 

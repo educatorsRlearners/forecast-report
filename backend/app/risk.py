@@ -180,11 +180,11 @@ def evaluate_signals(*, weekly, hours: float = 0, thresholds: dict | None = None
         },
         "heavy_commitments": {
             "on": (hours or 0) >= t["commitmentHours"],
-            "summary": f"{_round1(hours)} weighted hours of work and care a week, at or above the {t['commitmentHours']}-hour threshold."
+            "summary": f"{_round1(hours)} hours of work and care a week, at or above the {t['commitmentHours']}-hour threshold."
             if (hours or 0) >= t["commitmentHours"]
-            else f"{_round1(hours)} weighted hours a week, under the {t['commitmentHours']}-hour threshold.",
+            else f"{_round1(hours)} hours a week, under the {t['commitmentHours']}-hour threshold.",
             "evidence": [
-                {"label": "Weighted hours this week", "value": str(_round1(hours))},
+                {"label": "Hours this week", "value": str(_round1(hours))},
                 {"label": "Threshold", "value": f"{t['commitmentHours']} hours"},
             ],
         },

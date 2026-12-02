@@ -19,11 +19,7 @@ info:
     - Every method sends a `caller` object (`{ role: 'instructor' }` or
       `{ role: 'student', studentId, classId }`). Over HTTP this maps to the
       Bearer JWT identity; role/ownership rules are documented per endpoint.
-    - Scores: raw 0-100 weighted sum (missing criteria excluded + rescaled),
-      factor `min(1 + rate*H, cap)`, adjusted `min(100, raw*factor)`.
-      Multi-week windows average weekly adjusted scores.
-    - Ranks are competition ranks (1,1,3), ordered by adjusted, then raw,
-      then configured tie-breakers.
+    - Scores: raw 0-100 weighted sum (missing criteria excluded + rescaled).
 servers:
   - url: http://localhost:8000
 security:
@@ -31,7 +27,6 @@ security:
 tags:
   - name: login
   - name: classes
-  - name: ranking
   - name: students
   - name: commitments
   - name: risk
@@ -105,151 +100,10 @@ paths:
         '404': 
           $ref: '#/components/responses/NotFound'
 
-  /classes/{classId}/ranking:
-    get:
-      tags: [ranking]
-      summary: Fully ranked table for a week/window
-      description: |
-        Frontend: `getRanking({ classId, weekId, windowMode, rollingN,
-        criteriaKeys, weights, nameMode, caller })`.
-        Auth: instructor sees full rows (raw/factor/hours); a student caller
-        receives scoped rows (adjusted score + rank only, except own row).
-        Student requesting a class that is not theirs -> 403.
-        Unknown/empty week -> 200 with `rows: []`.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-        - name: week
-          in: query
-          required: true
-          description: Week id (e.g. `w5`). Matches `weekId` param.
-          schema: { type: string, example: w5 }
-        - name: criteria
-          in: query
-          required: false
-          description: Criterion keys. Repeat (`?criteria=a&criteria=b`) or comma-separated. Defaults to all.
-          schema: { type: array, items: { type: string } }
-          style: form
-          explode: true
-        - name: window
-          in: query
-          required: false
-          schema: { type: string, enum: [week, rolling, cumulative], default: week }
-        - name: rollingN
-          in: query
-          required: false
-          schema: { type: integer, minimum: 1, maximum: 16, default: 4 }
-        - name: weights
-          in: query
-          required: false
-          description: Weight override map (serialised JSON object). Rescaled to total 100 server-side.
-          schema: { type: object, additionalProperties: { type: number } }
-        - name: nameMode
-          in: query
-          required: false
-          schema: { type: string, enum: [full, initials, nickname], default: full }
-      responses:
-        '200':
-          description: Ranked rows
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RankingResponse'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Student asked for another class
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /classes/{classId}/students/{studentId}/explanation:
-    get:
-      tags: [students]
-      summary: Score breakdown for one student in a window
-      description: |
-        Frontend: `getExplanation({ classId, studentId, weekId, windowMode,
-        rollingN, criteriaKeys, weights, nameMode, caller })`.
-        Auth: instructor any student; student only own `studentId` -> else 403.
-        `parts` always describe the focus (latest) week; `weeks` carries the
-        per-week raw/hours/factor/adjusted series. 404 when the student has no
-        entries in the window.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-        - $ref: '#/components/parameters/StudentId'
-        - name: week
-          in: query
-          required: true
-          schema: { type: string }
-        - name: criteria
-          in: query
-          required: false
-          schema: { type: array, items: { type: string } }
-          style: form
-          explode: true
-        - name: window
-          in: query
-          required: false
-          schema: { type: string, enum: [week, rolling, cumulative], default: week }
-        - name: rollingN
-          in: query
-          required: false
-          schema: { type: integer, default: 4 }
-        - name: weights
-          in: query
-          required: false
-          schema: { type: object, additionalProperties: { type: number } }
-        - name: nameMode
-          in: query
-          required: false
-          schema: { type: string, enum: [full, initials, nickname], default: full }
-      responses:
-        '200':
-          description: Explanation payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Explanation'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Student asked for another student's breakdown
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: No entries for that student in this window
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /classes/{classId}/explainer:
-    get:
-      tags: [classes]
-      summary: Formula and current values, no personal data
-      description: |
-        Frontend: `getExplainer(classId)`. Returns typeWeights/rate/cap, a
-        factor table for hours [0,10,20,25], and the worked example
-        (raw 80, 12 work + 6 childcare -> 94.4). Must never mention students.
-        Auth: any authenticated user.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-      responses:
-        '200':
-          description: Explainer payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Explainer'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-
   /me/commitments:
     get:
       tags: [commitments]
-      summary: Own hours, status and factor by week
+      summary: Own hours and status by week
       description: |
         Frontend: `getCommitments({ classId, studentId, caller })`.
         Auth: instructor any student; student only own `studentId` -> else 403.
@@ -727,8 +581,8 @@ paths:
       description: |
         Frontend: `getMyStanding({ classId, studentId, caller })`.
         Auth: student own only -> else 403. Lists only signals that are on,
-        plus `help` pointer. Contains no `notes`, no rank/classmate
-        comparison, no other student data.
+        plus `help` pointer. Contains no `notes`, no comparison with
+        classmates, no other student data.
       parameters:
         - name: classId
           in: query
@@ -757,11 +611,11 @@ paths:
   /classes/{classId}/settings:
     put:
       tags: [settings]
-      summary: Save weights and adjustment parameters
+      summary: Save criterion weights
       description: |
-        Frontend: `saveSettings(classId, patch)`. `{ weights, typeWeights,
-        rate, cap, tieBreakers? }`; weights normalised to total 100
-        server-side and become the new default. Per-class. Auth: instructor.
+        Frontend: `saveSettings(classId, patch)`. `{ weights }`; weights
+        normalised to total 100 server-side and become the new default.
+        Other fields are ignored. Per-class. Auth: instructor.
       parameters:
         - $ref: '#/components/parameters/ClassId'
       requestBody:
@@ -976,32 +830,16 @@ components:
         childcare: { type: number }
         eldercare: { type: number }
 
-    TypeWeights:
-      type: object
-      required: [work, childcare, eldercare]
-      properties:
-        work: { type: number, example: 1 }
-        childcare: { type: number, example: 1 }
-        eldercare: { type: number, example: 1 }
-
     LeagueSettings:
       type: object
-      required: [typeWeights, rate, cap]
+      required: [weights]
       properties:
         weights: { type: object, additionalProperties: { type: number }, nullable: true }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number, example: 0.01 }
-        cap: { type: number, example: 1.25 }
-        tieBreakers: { type: array, items: { type: string }, example: [attendance, homework] }
 
     LeagueSettingsPatch:
       type: object
       properties:
         weights: { type: object, additionalProperties: { type: number } }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        tieBreakers: { type: array, items: { type: string } }
 
     SourceInfo:
       type: object
@@ -1020,118 +858,9 @@ components:
         where: { type: string, description: Entry id }
         message: { type: string }
 
-    ScorePart:
-      type: object
-      required: [key, label, weight, effectiveWeight, points, missing]
-      properties:
-        key: { type: string }
-        label: { type: string }
-        earned: { type: number, nullable: true }
-        possible: { type: number, nullable: true }
-        normalised: { type: number, nullable: true }
-        weight: { type: number }
-        effectiveWeight: { type: number }
-        points: { type: number }
-        missing: { type: boolean }
-
-    RankingRow:
-      type: object
-      required: [student_id, display_name, score, rank, tied, rank_delta, gap_to_next, gap_to_below, missing, is_self]
-      properties:
-        student_id: { type: string }
-        display_name: { type: string }
-        score: { type: number, description: Adjusted score (window mean), 0-100 }
-        rank: { type: integer }
-        tied: { type: boolean }
-        rank_delta: { type: integer, nullable: true, description: Previous-week rank minus current rank; null on first appearance }
-        gap_to_next: { type: number, nullable: true }
-        gap_to_below: { type: number, nullable: true }
-        missing: { type: array, items: { type: string } }
-        is_self: { type: boolean }
-        raw: { type: number, description: Instructor or own row only }
-        factor: { type: number, description: Instructor or own row only }
-        weighted_hours: { type: number, description: Instructor or own row only }
-        capped: { type: boolean, description: Instructor or own row only }
-        hours_source: { type: string, nullable: true, description: Instructor or own row only }
-
-    RankingResponse:
-      type: object
-      required: [classId, weekId, windowMode, rollingN, criteriaKeys, weights, rows, weekCount, lastUpdated, stale, issues]
-      properties:
-        classId: { type: string }
-        weekId: { type: string }
-        windowMode: { type: string, enum: [week, rolling, cumulative] }
-        rollingN: { type: integer }
-        criteriaKeys: { type: array, items: { type: string } }
-        weights: { type: object, additionalProperties: { type: number } }
-        rows: { type: array, items: { $ref: '#/components/schemas/RankingRow' } }
-        weekCount: { type: integer, description: Weeks covered by the window }
-        lastUpdated: { type: integer }
-        stale: { type: boolean }
-        issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
-
-    WeekScore:
-      type: object
-      required: [week_number, raw, weighted_hours, factor, adjusted, capped]
-      properties:
-        week_number: { type: integer }
-        raw: { type: number }
-        weighted_hours: { type: number }
-        factor: { type: number }
-        adjusted: { type: number }
-        capped: { type: boolean }
-
-    Explanation:
-      type: object
-      required: [student_id, display_name, rank, tied, score, raw, focusRaw, focusAdjusted, focusCapped, factor, weighted_hours, capped, hours, typeWeights, rate, cap, focusWeek, parts, weeks, weekId, windowMode]
-      properties:
-        student_id: { type: string }
-        display_name: { type: string }
-        rank: { type: integer }
-        tied: { type: boolean }
-        score: { type: number }
-        raw: { type: number }
-        focusRaw: { type: number }
-        focusAdjusted: { type: number }
-        focusCapped: { type: boolean }
-        factor: { type: number }
-        weighted_hours: { type: number }
-        capped: { type: boolean }
-        hours: { $ref: '#/components/schemas/Hours' }
-        hours_source: { type: string, nullable: true }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        focusWeek: { type: integer }
-        parts: { type: array, items: { $ref: '#/components/schemas/ScorePart' } }
-        weeks: { type: array, items: { $ref: '#/components/schemas/WeekScore' } }
-        gap_to_next: { type: number, nullable: true }
-        gap_to_below: { type: number, nullable: true }
-        above: { type: string, nullable: true }
-        weekId: { type: string }
-        windowMode: { type: string }
-
-    Explainer:
-      type: object
-      required: [typeWeights, rate, cap, table, example]
-      properties:
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        table: { type: array, items: { type: object, required: [hours, factor], properties: { hours: { type: number }, factor: { type: number } } } }
-        example:
-          type: object
-          required: [raw, hours, weighted_hours, factor, adjusted]
-          properties:
-            raw: { type: number, example: 80 }
-            hours: { $ref: '#/components/schemas/Hours' }
-            weighted_hours: { type: number }
-            factor: { type: number }
-            adjusted: { type: number }
-
     Bootstrap:
       type: object
-      required: [klass, classes, weeks, criteria, weights, defaultWeights, settings, tieBreakers, accounts, weeksWithData, latestCompleteWeekId, source, lastUpdated, issues, rollingN]
+      required: [klass, classes, weeks, criteria, weights, defaultWeights, accounts, weeksWithData, latestCompleteWeekId, source, lastUpdated, issues]
       properties:
         klass: { $ref: '#/components/schemas/Class' }
         classes: { type: array, items: { $ref: '#/components/schemas/Class' } }
@@ -1139,21 +868,12 @@ components:
         criteria: { type: array, items: { $ref: '#/components/schemas/Criterion' } }
         weights: { type: object, additionalProperties: { type: number } }
         defaultWeights: { type: object, additionalProperties: { type: number } }
-        settings:
-          type: object
-          required: [typeWeights, rate, cap]
-          properties:
-            typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-            rate: { type: number }
-            cap: { type: number }
-        tieBreakers: { type: array, items: { type: string }, description: Resolved labels }
         accounts: { type: array, items: { $ref: '#/components/schemas/Account' } }
         weeksWithData: { type: array, items: { type: string } }
         latestCompleteWeekId: { type: string, nullable: true }
         source: { $ref: '#/components/schemas/SourceInfo' }
         lastUpdated: { type: integer }
         issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
-        rollingN: { type: integer }
 
     Baseline:
       type: object
@@ -1225,13 +945,11 @@ components:
           type: array
           items:
             type: object
-            required: [week_number, hours, weighted_hours, factor]
+            required: [week_number, hours, source]
             properties:
               week_number: { type: integer }
               hours: { $ref: '#/components/schemas/Hours' }
-              source: { type: string, nullable: true }
-              weighted_hours: { type: number }
-              factor: { type: number }
+              source: { type: string }
         editableWeeks:
           type: array
           items: { type: integer }

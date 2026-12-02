@@ -1,4 +1,4 @@
-"""GET /classes, bootstrap, explainer, settings. Tags: classes, settings."""
+"""GET /classes, bootstrap, settings. Tags: classes, settings."""
 
 from __future__ import annotations
 
@@ -9,13 +9,12 @@ from app.deps import get_ctx, need_class, student_class_ids
 from app.models import (
     Bootstrap,
     Class,
-    Explainer,
     LeagueSettings,
     LeagueSettingsPatch,
     LoginOptions,
 )
-from app.scoring import commitment_factor, normalise_weights, weighted_hours
-from app.service import DEFAULT_ROLLING_N, latest_complete_week_id
+from app.scoring import normalise_weights
+from app.service import latest_complete_week_id
 
 router = APIRouter(tags=["classes"])
 
@@ -59,8 +58,6 @@ def get_bootstrap(classId: str, caller: Caller = Depends(get_caller), ctx=Depend
     settings = snap.settings
     defaults = {c.key: c.default_weight for c in snap.criteria}
     weights = settings.get("weights") or defaults
-    labels = {c.key: c.label for c in snap.criteria}
-    tie_labels = [(labels.get(k, k)) for k in (settings.get("tieBreakers") or [])]
     try:
         accounts = ctx.db.list_accounts()
     except AttributeError:
@@ -73,37 +70,12 @@ def get_bootstrap(classId: str, caller: Caller = Depends(get_caller), ctx=Depend
         "criteria": [c.model_dump() for c in snap.criteria],
         "weights": weights,
         "defaultWeights": defaults,
-        "settings": {"typeWeights": settings.get("typeWeights", {}),
-                     "rate": settings.get("rate", 0.01), "cap": settings.get("cap", 1.25)},
-        "tieBreakers": tie_labels,
         "accounts": accounts,
         "weeksWithData": weeks_with_data,
         "latestCompleteWeekId": latest_complete_week_id(snap),
         "source": ctx.source_info(),
         "lastUpdated": int(snap.at * 1000),
         "issues": [i.model_dump() for i in snap.issues],
-        "rollingN": DEFAULT_ROLLING_N,
-    }
-
-
-@router.get("/classes/{classId}/explainer", response_model=Explainer, tags=["classes"],
-            responses={401: {}})
-def get_explainer(classId: str, caller: Caller = Depends(get_caller), ctx=Depends(get_ctx)):
-    snap = need_class(ctx, classId)
-    settings = snap.settings
-    type_weights = settings.get("typeWeights", {"work": 1, "childcare": 1, "eldercare": 1})
-    rate = settings.get("rate", 0.01)
-    cap = settings.get("cap", 1.25)
-    hours = {"work": 12, "childcare": 6, "eldercare": 0}
-    h = weighted_hours(hours, type_weights)
-    factor = commitment_factor(h, rate, cap)
-    adjusted = min(100, 80 * factor)
-    return {
-        "typeWeights": type_weights,
-        "rate": rate,
-        "cap": cap,
-        "table": [{"hours": hh, "factor": commitment_factor(hh, rate, cap)} for hh in [0, 10, 20, 25]],
-        "example": {"raw": 80, "hours": hours, "weighted_hours": h, "factor": factor, "adjusted": adjusted},
     }
 
 
@@ -116,12 +88,6 @@ def save_settings(classId: str, patch: LeagueSettingsPatch,
     if data.get("weights") is not None:
         data["weights"] = normalise_weights(data["weights"])
     saved = ctx.store.save_league_settings(classId, data)
-    # bust cache so bootstrap/ranking use new settings
+    # bust cache so bootstrap and risk use new settings
     ctx.service.invalidate(classId)
-    return {
-        "weights": saved.get("weights"),
-        "typeWeights": saved.get("typeWeights", {"work": 1, "childcare": 1, "eldercare": 1}),
-        "rate": saved.get("rate", 0.01),
-        "cap": saved.get("cap", 1.25),
-        "tieBreakers": saved.get("tieBreakers", []),
-    }
+    return {"weights": saved.get("weights")}

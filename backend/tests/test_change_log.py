@@ -160,13 +160,12 @@ def test_reversing_a_superseded_update_is_409_and_not_logged(app, instructor):
     assert wk["hours"] == hours(30, 0, 0)
 
 
-def test_reverse_falls_back_to_baseline_and_ranking_is_restored(app, instructor):
+def test_reverse_falls_back_to_baseline_and_hours_are_restored(app, instructor):
     s10 = approved_baseline(app, instructor)
-    ranking = {"week": "w16"}
-    before = instructor.get("/classes/c1/ranking", params=ranking).json()
+    before, _ = week16(s10, "s10")
     put_week(s10, "s10", work=30)
-    during = instructor.get("/classes/c1/ranking", params=ranking).json()
-    assert during != before
+    during, _ = week16(s10, "s10")
+    assert during["hours"] == hours(30, 0, 0) and during != before
     upd = next(u for u in s10.get("/me/commitments", params=params("s10")).json()["weeklyUpdates"]
                if u["week_number"] == 16)
     instructor.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse")
@@ -175,23 +174,7 @@ def test_reverse_falls_back_to_baseline_and_ranking_is_restored(app, instructor)
     assert entry["old_values"] == log_hours(30, 0, 0) and entry["new_values"] == log_hours(10, 0, 0)
     wk, _ = week16(s10, "s10")
     assert wk["hours"] == hours(10, 0, 0) and wk["source"] == "baseline"
-    after = instructor.get("/classes/c1/ranking", params=ranking).json()
-    assert after == before
-
-
-def test_ranking_factor_matches_restored_weekly_value(app, instructor):
-    s10 = approved_baseline(app, instructor)
-    put_week(s10, "s10", work=20)
-    ranking = {"week": "w16"}
-    at_20 = instructor.get("/classes/c1/ranking", params=ranking).json()
-    put_week(s10, "s10", work=30)
-    upd = next(u for u in s10.get("/me/commitments", params=params("s10")).json()["weeklyUpdates"]
-               if u["week_number"] == 16)
-    instructor.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse")
-    assert instructor.get("/classes/c1/ranking", params=ranking).json() == at_20
-    wk, _ = week16(s10, "s10")
-    row = next(r for r in at_20["rows"] if r["student_id"] == "s10")
-    assert wk["factor"] == row["factor"]
+    assert wk == before
 
 
 def test_reverse_without_approved_baseline_gives_zero_hours(app, instructor):
@@ -328,15 +311,7 @@ def test_students_cannot_see_other_students_hours(app, instructor, ada):
         text = json.dumps(payload)
         assert "old_values" not in text and "new_values" not in text and "s02" not in text
 
-    ranking = ada.get("/classes/c1/ranking", params={"week": "w16"}).json()
-    for row in ranking["rows"]:
-        text = json.dumps(row)
-        assert "old_values" not in text and "new_values" not in text
-        if row["student_id"] != "s01":
-            assert not {"weighted_hours", "factor", "raw", "capped", "hours_source"} & set(row)
-    assert ada.get("/classes/c1/students/s02/explanation", params={"week": "w16"}).status_code == 403
-    own_expl = ada.get("/classes/c1/students/s01/explanation", params={"week": "w16"}).json()
-    assert "old_values" not in json.dumps(own_expl)
+    assert ada.get("/classes/c1/students/s02/risk").status_code == 403
     assert ada.post("/classes/c1/commitments/weekly-updates/c1-u1/reverse").status_code == 403
 
 

@@ -133,90 +133,11 @@ def resolve_hours(*, baseline, weekly_updates=None, week_number: int) -> dict:
     return {"hours": dict(ZERO_HOURS), "source": "before-effective"}
 
 
-def weighted_hours(hours: dict | None = None, type_weights: dict | None = None) -> float:
-    hours = hours or {}
-    type_weights = type_weights or {}
-    return sum((type_weights.get(k, 0) or 0) * (hours.get(k, 0) or 0) for k in type_weights)
-
-
-def commitment_factor(h: float, rate: float, cap: float) -> float:
-    return min(1 + rate * h, cap)
-
-
-def adjust(raw, factor: float) -> dict:
-    if raw is None:
-        return {"adjusted": None, "capped": False}
-    value = raw * factor
-    return {"adjusted": min(100, value), "capped": value > 100 + 1e-9}
-
-
 def mean(values) -> float | None:
     nums = [v for v in values if v is not None]
     if not nums:
         return None
     return sum(nums) / len(nums)
-
-
-def rank_rows(rows: list[dict], tie_breakers: list[str] | None = None) -> list[dict]:
-    """Competition ranks (1,1,3) on rounded adjusted score; raw + tie-breakers order."""
-    tie_breakers = tie_breakers or []
-    keyed = [
-        {**r, "scoreRounded": -1 if r.get("score") is None else round1(r["score"]),
-         "rawRounded": -1 if r.get("raw") is None else round1(r["raw"])}
-        for r in rows
-    ]
-
-    keyed.sort(
-        key=lambda r: (
-            -r["scoreRounded"],
-            -r["rawRounded"],
-            *[-r.get("normalisedByKey", {}).get(k, -1) for k in tie_breakers],
-            (r.get("display_name") or "").lower(),
-        )
-    )
-    last_score = None
-    last_rank = 0
-    for i, row in enumerate(keyed):
-        if last_score is not None and row["scoreRounded"] == last_score:
-            row["rank"] = last_rank
-            row["tied"] = True
-        else:
-            row["rank"] = i + 1
-            last_rank = row["rank"]
-            last_score = row["scoreRounded"]
-            row["tied"] = False
-    for i in range(len(keyed) - 1):
-        if keyed[i + 1]["rank"] == keyed[i]["rank"]:
-            keyed[i]["tied"] = True
-    return keyed
-
-
-def _rounded(row: dict) -> float | None:
-    if "scoreRounded" in row and row["scoreRounded"] is not None and row["scoreRounded"] >= 0:
-        return float(row["scoreRounded"])
-    return round1(row.get("score"))
-
-
-def _gap(a: float | None, b: float | None) -> float | None:
-    if a is None or b is None:
-        return None
-    diff = round1(a - b)
-    assert diff is not None
-    return max(0.0, diff)
-
-
-def gap_to_next(rows: list[dict], index: int):
-    for i in range(index - 1, -1, -1):
-        if rows[i]["rank"] < rows[index]["rank"]:
-            return _gap(_rounded(rows[i]), _rounded(rows[index]))
-    return None
-
-
-def gap_to_below(rows: list[dict], index: int):
-    for i in range(index + 1, len(rows)):
-        if rows[i]["rank"] > rows[index]["rank"]:
-            return _gap(_rounded(rows[index]), _rounded(rows[i]))
-    return None
 
 
 def normalise_weights(weights: dict) -> dict:
@@ -225,18 +146,6 @@ def normalise_weights(weights: dict) -> dict:
     if total == 0:
         return {k: 0 for k in keys}
     return {k: ((weights.get(k, 0) or 0) * 100) / total for k in keys}
-
-
-def display_name(student, mode: str | None = "full") -> str:
-    full = _get(student, "display_name", "")
-    if mode == "nickname":
-        return _get(student, "nickname") or full
-    if mode == "initials":
-        bits = (full or "").split(" ")
-        if len(bits) > 1:
-            return f"{bits[0]} {bits[-1][0]}."
-        return bits[0] if bits else ""
-    return full
 
 
 def round1(value: float | None):
