@@ -1,4 +1,4 @@
-"""Seeded demo data ported from frontend/services/mockSource.js.
+"""Seeded demo data.
 
 Two classes (c1, c2), 24 students each, 16 weeks, entries through week 12
 (week 12 partial). Deterministic via mulberry32.

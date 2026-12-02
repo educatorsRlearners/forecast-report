@@ -1,4 +1,4 @@
-"""Functional tests for the spec endpoints (mirrors frontend/services/tests.js)."""
+"""Functional tests for the spec endpoints."""
 
 import json
 

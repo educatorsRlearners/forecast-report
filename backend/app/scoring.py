@@ -1,4 +1,4 @@
-"""Pure scoring logic ported from frontend/services/scoring.js. No I/O.
+"""Pure scoring logic. No I/O.
 
 Operates on plain dicts (as stored) so both the service layer and tests use it.
 Field names follow the frontend normalised model: entries carry
@@ -97,7 +97,7 @@ def score_student(*, entries, criteria, weights) -> dict:
 
 
 def resolve_hours(*, baseline, weekly_updates=None, week_number: int) -> dict:
-    """Which hours apply in a given week. Mirrors scoring.js resolveHours."""
+    """Which hours apply in a given week. """
     updates = weekly_updates or []
     approved = baseline is not None and _get(baseline, "status") == "approved"
     if not approved:

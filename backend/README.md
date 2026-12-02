@@ -51,9 +51,9 @@ The server also serves `../frontend`, so open http://localhost:8000 for the app.
 | `app/store.py` | The read-write `AppStore` interface and `SqlAlchemyStore`: league settings, baselines, weekly updates, risk settings/snapshots, notes |
 | `app/db.py`, `app/db_models.py` | SQLAlchemy engine/session setup (`DATABASE_URL`-configured, database-agnostic) and the ORM tables `SqlAlchemyStore` uses |
 | `app/auth.py` | Bearer caller parsing (`Caller`) + instructor guard |
-| `app/mock_db.py`, `app/toy_seed.py` | The toy `DataSource` and seeded demo classes (2 × 24 students, 16 weeks) with commitments and notes, ported from `frontend/services/mockSource.js` |
-| `app/scoring.py` | Pure scoring ported from `frontend/services/scoring.js`: weighted raw, hours resolution, factor/cap, windows, competition ranks, gaps |
-| `app/risk.py` | Pure risk engine ported from `frontend/services/risk.js`: five signals, levels, digest diff |
+| `app/mock_db.py`, `app/toy_seed.py` | The toy `DataSource` and seeded demo classes (2 × 24 students, 16 weeks) with commitments and notes, |
+| `app/scoring.py` | Pure scoring: weighted raw, hours resolution, factor/cap, windows, competition ranks, gaps |
+| `app/risk.py` | Pure risk engine: five signals, levels, digest diff |
 | `app/service.py` | 60 s cache, stale-snapshot fallback, data check, refresh cooldown, ranking/risk helpers |
 | `app/routers/` | `classes.py` (classes/bootstrap/explainer/settings), `ranking.py`, `risk.py` (commitments/digest/risk/notes/standing), `data.py` (refresh/status) |
 

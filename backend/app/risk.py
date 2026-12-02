@@ -1,4 +1,4 @@
-"""Risk engine ported from frontend/services/risk.js. Pure functions, no I/O."""
+"""Risk engine. Pure functions, no I/O."""
 
 from __future__ import annotations
 
@@ -41,8 +41,8 @@ def level_for(count: int) -> str:
 
 
 def _round1(n):
-    """Round half up (away from zero), matching frontend/services/risk.js's
-    `Math.round`-based round1 — not Python's banker's-rounding `round()`."""
+    """Round half up (away from zero), like JavaScript's `Math.round`,
+    not Python's banker's-rounding `round()`."""
     return None if n is None else math.floor(n * 10 + 0.5) / 10
 
 
