@@ -115,7 +115,7 @@ const SIGNAL_DEFINITIONS = {
     return {
       on,
       summary: on
-        ? `The weighted score has fallen ${m.run} weeks running.`
+        ? `The score has fallen ${m.run} weeks running.`
         : `The score has fallen ${plural(m.run, 'week')} running; the threshold is ${t.declineWeeks}.`,
       evidence: m.scored.slice(-TREND_WEEKS_SHOWN).map((w) => ({ label: `Week ${w.week_number}`, value: String(round1(w.raw)) })),
     };
@@ -153,10 +153,10 @@ const SIGNAL_DEFINITIONS = {
     return {
       on,
       summary: on
-        ? `${round1(m.hours)} weighted hours of work and care a week, at or above the ${t.commitmentHours}-hour threshold.`
-        : `${round1(m.hours)} weighted hours a week, under the ${t.commitmentHours}-hour threshold.`,
+        ? `${round1(m.hours)} hours of work and care a week, at or above the ${t.commitmentHours}-hour threshold.`
+        : `${round1(m.hours)} hours a week, under the ${t.commitmentHours}-hour threshold.`,
       evidence: [
-        { label: 'Weighted hours this week', value: String(round1(m.hours)) },
+        { label: 'Hours this week', value: String(round1(m.hours)) },
         { label: 'Threshold', value: `${t.commitmentHours} hours` },
       ],
     };
@@ -198,7 +198,7 @@ function measure(weekly, hours) {
  *
  * weekly: [{ week_number, raw, hasEntries, byKey: { [criterionKey]: {earned, possible} } }]
  *         — already limited to weeks the student was enrolled for.
- * hours:  weighted commitment hours in the week being evaluated.
+ * hours:  commitment hours in the week being evaluated.
  */
 export function evaluateSignals({ weekly, hours = 0, thresholds = DEFAULT_THRESHOLDS, active = DEFAULT_ACTIVE }) {
   const t = { ...DEFAULT_THRESHOLDS, ...thresholds };

@@ -5,7 +5,6 @@
 export const ZERO_HOURS = { work: 0, childcare: 0, eldercare: 0 };
 
 const MAX_SCORE = 100;
-const CAP_TOLERANCE = 1e-9;   // float slack so a score of exactly 100 is not reported as capped
 
 export function normalise(earned, possible) {
   if (possible == null || possible <= 0) return null;
@@ -65,7 +64,7 @@ export function scoreStudent({ entries, criteria, weights }) {
   };
 }
 
-/* ------------------------------------------------ commitment adjustment */
+/* ------------------------------------------------------ commitment hours */
 
 /** Which hours apply to a student in a given week. */
 export function resolveHours({ baseline, weeklyUpdates = [], weekNumber }) {
@@ -89,100 +88,11 @@ export function resolveHours({ baseline, weeklyUpdates = [], weekNumber }) {
   return { hours: { ...ZERO_HOURS }, source: 'before-effective' };
 }
 
-/** Step 2a — H = Σ a_k · h_k */
-export function weightedHours(hours = {}, typeWeights = {}) {
-  return Object.keys(typeWeights).reduce((s, k) => s + (typeWeights[k] ?? 0) * (hours[k] ?? 0), 0);
-}
-
-/** Step 2b — f = min(1 + r·H, f_max) */
-export function commitmentFactor(h, rate, cap) {
-  return Math.min(1 + rate * h, cap);
-}
-
-/** Step 3 — adjusted = min(100, raw · f) */
-export function adjust(raw, factor) {
-  if (raw == null) return { adjusted: null, capped: false };
-  const value = raw * factor;
-  return { adjusted: Math.min(MAX_SCORE, value), capped: value > MAX_SCORE + CAP_TOLERANCE };
-}
-
-/** Cumulative and rolling windows average the weekly adjusted scores. */
+/** Mean of the non-null values; null when there are none. */
 export function mean(values) {
   const nums = values.filter((v) => v != null);
   if (!nums.length) return null;
   return nums.reduce((a, b) => a + b, 0) / nums.length;
-}
-
-/* ------------------------------------------------------------- ranking */
-
-const round1 = (n) => Math.round(n * 10) / 10;
-
-/** A row's score as ranked: rounded to one place, so gaps match the rank grouping. */
-const rankedScore = (r) => (r.scoreRounded != null && r.scoreRounded >= 0 ? r.scoreRounded : round1(r.score));
-
-/** Points between two rows' ranked scores, never negative; null when either has no score. */
-function scoreGap(higher, lower) {
-  const a = rankedScore(higher);
-  const b = rankedScore(lower);
-  if (a == null || b == null) return null;
-  return Math.max(0, round1(a - b));
-}
-
-/**
- * Assign competition ranks (1, 1, 3) on the adjusted score. Students tied on
- * adjusted score — including several at 100 — are ordered by the higher raw
- * score, then by the stated tie-breaker criteria; any still tied share a rank.
- */
-export function rankRows(rows, tieBreakers = []) {
-  const keyed = rows.map((r) => ({
-    ...r,
-    scoreRounded: r.score == null ? -1 : round1(r.score),
-    rawRounded: r.raw == null ? -1 : round1(r.raw),
-  }));
-  keyed.sort((a, b) => {
-    if (b.scoreRounded !== a.scoreRounded) return b.scoreRounded - a.scoreRounded;
-    if (b.rawRounded !== a.rawRounded) return b.rawRounded - a.rawRounded;
-    for (const key of tieBreakers) {
-      const av = a.normalisedByKey?.[key] ?? -1;
-      const bv = b.normalisedByKey?.[key] ?? -1;
-      if (bv !== av) return bv - av;
-    }
-    return a.display_name.localeCompare(b.display_name);
-  });
-
-  let lastScore = null;
-  let lastRank = 0;
-  keyed.forEach((row, i) => {
-    if (lastScore != null && row.scoreRounded === lastScore) {
-      row.rank = lastRank;
-      row.tied = true;
-    } else {
-      row.rank = i + 1;
-      lastRank = row.rank;
-      lastScore = row.scoreRounded;
-      row.tied = false;
-    }
-  });
-  for (let i = 0; i < keyed.length - 1; i++) {
-    if (keyed[i + 1].rank === keyed[i].rank) keyed[i].tied = true;
-  }
-  return keyed;
-}
-
-/** Points a student needs to add to reach the rank above them (rounded scores, matching rank grouping). */
-export function gapToNext(rows, index) {
-  for (let i = index - 1; i >= 0; i--) {
-    if (rows[i].rank < rows[index].rank) return scoreGap(rows[i], rows[index]);
-  }
-  return null;
-}
-
-/** Points a student is ahead of the nearest rank below them. */
-export function gapToBelow(rows, index) {
-  for (let i = index + 1; i < rows.length; i++) {
-    if (rows[i].rank > rows[index].rank) return scoreGap(rows[index], rows[i]);
-  }
-  return null;
 }
 
 /** Normalise a weight map so the values total 100, preserving proportions. */
@@ -191,13 +101,4 @@ export function normaliseWeights(weights) {
   const total = keys.reduce((s, k) => s + (weights[k] || 0), 0);
   if (total === 0) return Object.fromEntries(keys.map((k) => [k, 0]));
   return Object.fromEntries(keys.map((k) => [k, (weights[k] * 100) / total]));
-}
-
-export function displayName(student, mode) {
-  if (mode === 'nickname') return student.nickname || student.display_name;
-  if (mode === 'initials') {
-    const bits = student.display_name.split(' ');
-    return bits.length > 1 ? `${bits[0]} ${bits[bits.length - 1][0]}.` : bits[0];
-  }
-  return student.display_name;
 }

@@ -1,6 +1,6 @@
 // The real backend client. Same interface as createApi() in api.js, but every
 // call is an HTTP request to the FastAPI service described in ../../openapi.yaml,
-// so scoring, ranking and role checks all happen on the server.
+// so scoring and role checks all happen on the server.
 //
 // Auth is a Bearer token per openapi.yaml's `bearerAuth` scheme. The backend's
 // demo auth (backend/app/auth.py) accepts an instructor token ('i1') and bare
@@ -71,15 +71,6 @@ export function createHttpApi({ baseUrl = '', fetch: fetchImpl } = {}) {
     return res.status === 204 ? null : res.json();
   }
 
-  const viewQuery = ({ weekId, windowMode = 'week', rollingN, criteriaKeys, weights, nameMode = 'full' }) => ({
-    week: weekId,
-    window: windowMode,
-    rollingN,
-    criteria: criteriaKeys && criteriaKeys.length ? criteriaKeys.join(',') : undefined,
-    weights: weights ? JSON.stringify(weights) : undefined,
-    nameMode,
-  });
-
   return {
     describeSource() {
       return { kind: 'http', label: 'Live backend', demo: true, store: 'FastAPI' };
@@ -95,21 +86,6 @@ export function createHttpApi({ baseUrl = '', fetch: fetchImpl } = {}) {
     /** GET /classes/{id}/bootstrap */
     getBootstrap: (classId = 'c1') =>
       send('GET', `/classes/${classId}/bootstrap`, { caller: { role: 'instructor' } }),
-
-    /** GET /classes/{id}/ranking */
-    getRanking: ({ classId = 'c1', caller = { role: 'instructor' }, ...view }) =>
-      send('GET', `/classes/${classId}/ranking`, { query: viewQuery(view), caller }),
-
-    /** GET /classes/{id}/students/{sid}/explanation */
-    getExplanation: ({ classId = 'c1', studentId, caller = { role: 'instructor' }, ...view }) =>
-      send('GET', `/classes/${classId}/students/${encodeURIComponent(studentId)}/explanation`, {
-        query: viewQuery(view),
-        caller,
-      }),
-
-    /** GET /classes/{id}/explainer */
-    getExplainer: (classId = 'c1') =>
-      send('GET', `/classes/${classId}/explainer`, { caller: { role: 'instructor' } }),
 
     /** GET /me/commitments */
     getCommitments: ({ classId = 'c1', studentId, caller = { role: 'instructor' } }) =>

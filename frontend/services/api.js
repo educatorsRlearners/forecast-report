@@ -6,9 +6,6 @@
 //
 //   listClasses()                             GET /classes
 //   getBootstrap(classId)                     GET /classes/{id}/weeks + /criteria + /settings
-//   getRanking({...})                         GET /classes/{id}/ranking?week=&criteria=&window=
-//   getExplanation({...})                     GET /classes/{id}/students/{sid}/explanation
-//   getExplainer(classId)                     GET /classes/{id}/explainer
 //   getCommitments({...})                     GET /me/commitments
 //   getDigest()                               GET /instructor/digest
 //   saveSettings(classId, patch)              PUT /classes/{id}/settings
@@ -17,20 +14,14 @@
 // Swapping `source` for a SheetsAdapter, or `store` for SqliteStore, changes
 // nothing above this line.
 
-import {
-  scoreStudent, rankRows, gapToNext, gapToBelow, displayName, normaliseWeights,
-  resolveHours, weightedHours, commitmentFactor, adjust, mean, ZERO_HOURS,
-} from './scoring.js';
+import { scoreStudent, normaliseWeights, resolveHours, ZERO_HOURS } from './scoring.js';
 import { evaluateSignals, diffState } from './risk.js';
 
 const CACHE_TTL_MS = 60000;
 const REFRESH_COOLDOWN_MS = 10000;
-const DEFAULT_ROLLING_N = 4;
 const LEVEL_ORDER = ['Not flagged', 'Watch', 'At risk', 'High risk'];
 const COMPLETE_WEEK_SHARE = 0.8;   // a week is "complete" once it has this share of the busiest week's entries
 const DEFAULT_INSTRUCTOR_ID = 'i1';
-const EXPLAINER_TABLE_HOURS = [0, 10, 20, 25];
-const EXPLAINER_EXAMPLE = { raw: 80, hours: { work: 12, childcare: 6, eldercare: 0 } };
 const HELP_TEXT = 'Office hours are Tuesdays 2–4pm, and the advising team can be reached at advising@example.edu.';
 
 export class ApiError extends Error {
@@ -155,7 +146,7 @@ export function createApi({ source, store, latency = 'realistic', failRate = 0, 
 
   function hoursAt(snap, student, weekNumber) {
     const { hours } = resolveHours({ baseline: baselineOf(snap, student), weeklyUpdates: updatesOf(snap, student), weekNumber });
-    return weightedHours(hours, snap.settings.typeWeights);
+    return hours.work + hours.childcare + hours.eldercare;
   }
 
   function evaluationWeek(snap) {
@@ -185,87 +176,6 @@ export function createApi({ source, store, latency = 'realistic', failRate = 0, 
     };
   }
 
-  /** Which weeks a window covers: one, all to date, or the last N. */
-  function windowWeeks(weeks, weekId, windowMode, rollingN = DEFAULT_ROLLING_N) {
-    const idx = weeks.findIndex((w) => w.id === weekId);
-    if (idx < 0) return [];
-    if (windowMode === 'cumulative') return weeks.slice(0, idx + 1);
-    if (windowMode === 'rolling') return weeks.slice(Math.max(0, idx + 1 - rollingN), idx + 1);
-    return [weeks[idx]];
-  }
-
-  function resolvedWeights(snap, keys, override) {
-    const base = override || snap.settings.weights || defaultWeightsOf(snap.criteria);
-    return normaliseWeights(Object.fromEntries(keys.map((k) => [k, base[k] ?? 0])));
-  }
-
-  /**
-   * Per-student, per-week: raw score → weighted hours → factor → adjusted,
-   * capped at 100. Multi-week windows average the weekly adjusted scores, so
-   * each week's factor and cap apply to that week only.
-   */
-  function studentWeeks(snap, student, wks, criteria, criteriaKeys, weights) {
-    const baseline = baselineOf(snap, student);
-    const updates = updatesOf(snap, student);
-    const { typeWeights, rate, cap } = snap.settings;
-
-    return wks
-      .map((w) => {
-        const entries = snap.entries.filter(
-          (e) => e.week_id === w.id && e.student_id === student.id && criteriaKeys.includes(e.criterion_key),
-        );
-        if (!entries.length) return null;
-        const result = scoreStudent({ entries, criteria, weights });
-        if (result.score == null) return null;
-        const { hours, source: hoursSource } = resolveHours({ baseline, weeklyUpdates: updates, weekNumber: w.week_number });
-        const h = weightedHours(hours, typeWeights);
-        const factor = commitmentFactor(h, rate, cap);
-        const { adjusted, capped } = adjust(result.score, factor);
-        return {
-          week_id: w.id,
-          week_number: w.week_number,
-          raw: result.score,
-          hours,
-          hours_source: hoursSource,
-          weighted_hours: h,
-          factor,
-          adjusted,
-          capped,
-          parts: result.parts,
-          missingKeys: result.missingKeys,
-        };
-      })
-      .filter(Boolean);
-  }
-
-  function buildRows(snap, { weekId, windowMode, rollingN, weights, criteriaKeys, nameMode }) {
-    const criteria = snap.criteria.filter((c) => criteriaKeys.includes(c.key));
-    const wks = windowWeeks(snap.weeks, weekId, windowMode, rollingN);
-    const rows = [];
-    for (const s of snap.students) {
-      const weekRows = studentWeeks(snap, s, wks, criteria, criteriaKeys, weights);
-      if (!weekRows.length) continue;
-      const last = weekRows[weekRows.length - 1];
-      const normalisedByKey = Object.fromEntries(last.parts.map((p) => [p.key, p.normalised ?? -1]));
-      rows.push({
-        student_id: s.id,
-        display_name: displayName(s, nameMode),
-        full_name: s.display_name,
-        score: mean(weekRows.map((r) => r.adjusted)),
-        raw: mean(weekRows.map((r) => r.raw)),
-        factor: mean(weekRows.map((r) => r.factor)),
-        weighted_hours: mean(weekRows.map((r) => r.weighted_hours)),
-        capped: weekRows.some((r) => r.capped),
-        hours_source: last.hours_source,
-        weeks: weekRows,
-        parts: last.parts,
-        missingKeys: last.missingKeys,
-        normalisedByKey,
-      });
-    }
-    return rankRows(rows, snap.settings.tieBreakers || []);
-  }
-
   /** One class's digest block: students whose state changed since the prior week, worst first. */
   async function digestGroup(klass, week, instructorId) {
     const current = await evaluateClass(klass.id, week);
@@ -288,41 +198,6 @@ export function createApi({ source, store, latency = 'realistic', failRate = 0, 
       .filter((r) => r.status !== 'quiet')
       .sort((a, b) => LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level) || a.display_name.localeCompare(b.display_name));
     return { classId: klass.id, className: klass.name, week: current.week, comparedWith: prior.week, rows };
-  }
-
-  /** Rank movement compares adjusted ranks week to week: positive means the student moved up. */
-  function previousRanks(snap, weekId, view) {
-    const idx = snap.weeks.findIndex((x) => x.id === weekId);
-    if (idx <= 0) return new Map();
-    const prev = buildRows(snap, { ...view, weekId: snap.weeks[idx - 1].id });
-    return new Map(prev.map((r) => [r.student_id, r.rank]));
-  }
-
-  function explainerExample(typeWeights, rate, cap) {
-    const { raw, hours } = EXPLAINER_EXAMPLE;
-    const h = weightedHours(hours, typeWeights);
-    const factor = commitmentFactor(h, rate, cap);
-    return { raw, hours, weighted_hours: h, factor, adjusted: adjust(raw, factor).adjusted };
-  }
-
-  /** A student may never receive another student's raw score, factor or hours. */
-  function scopeRow(row, caller) {
-    const publicRow = {
-      student_id: row.student_id,
-      display_name: row.display_name,
-      score: row.score,
-      rank: row.rank,
-      tied: row.tied,
-      rank_delta: row.rank_delta,
-      gap_to_next: row.gap_to_next,
-      gap_to_below: row.gap_to_below,
-      missing: row.missing,
-      is_self: row.is_self,
-    };
-    if (caller.role === 'instructor' || row.student_id === caller.studentId) {
-      return { ...publicRow, raw: row.raw, factor: row.factor, weighted_hours: row.weighted_hours, capped: row.capped, hours_source: row.hours_source };
-    }
-    return publicRow;
   }
 
   return {
@@ -348,128 +223,28 @@ export function createApi({ source, store, latency = 'realistic', failRate = 0, 
         criteria: snap.criteria,
         weights: snap.settings.weights || defaults,
         defaultWeights: defaults,
-        settings: { typeWeights: snap.settings.typeWeights, rate: snap.settings.rate, cap: snap.settings.cap },
-        tieBreakers: (snap.settings.tieBreakers || []).map((k) => (snap.criteria.find((c) => c.key === k) || { label: k }).label),
         accounts: source.listAccounts ? await source.listAccounts() : [],
         weeksWithData: [...new Set(snap.entries.map((e) => e.week_id))],
         latestCompleteWeekId: latestCompleteWeek(snap),
         source: this.describeSource(),
         lastUpdated: snap.at,
         issues: snap.issues || [],
-        rollingN: DEFAULT_ROLLING_N,
       };
     },
 
-    /** GET /classes/{id}/ranking?week=&criteria=&window= */
-    async getRanking({
-      classId = 'c1', weekId, windowMode = 'week', rollingN = DEFAULT_ROLLING_N,
-      criteriaKeys, weights, nameMode = 'full', caller = { role: 'instructor' },
-    }) {
-      await delay(120, 320);
-      const snap = await load(classId);
-      if (caller.role === 'student' && caller.classId && caller.classId !== classId) {
-        throw new ApiError('That class is not yours to read.', 403);
-      }
-      const keys = allKeysUnlessGiven(criteriaKeys, snap.criteria);
-      const w = resolvedWeights(snap, keys, weights);
-      const view = { windowMode, rollingN, weights: w, criteriaKeys: keys, nameMode };
-      const rows = buildRows(snap, { weekId, ...view });
-      const prevRank = previousRanks(snap, weekId, view);
-
-      const decorated = rows.map((r, i) => scopeRow({
-        ...r,
-        rank_delta: prevRank.has(r.student_id) ? prevRank.get(r.student_id) - r.rank : null,
-        missing: r.missingKeys,
-        gap_to_next: gapToNext(rows, i),
-        gap_to_below: gapToBelow(rows, i),
-        is_self: caller.role === 'student' && caller.studentId === r.student_id,
-      }, caller));
-
-      return {
-        classId, weekId, windowMode, rollingN,
-        criteriaKeys: keys,
-        weights: w,
-        rows: decorated,
-        weekCount: windowWeeks(snap.weeks, weekId, windowMode, rollingN).length,
-        lastUpdated: snap.at,
-        stale: !!snap.stale,
-        issues: snap.issues || [],
-      };
-    },
-
-    /** GET /classes/{id}/students/{sid}/explanation — role-checked server-side. */
-    async getExplanation({
-      classId = 'c1', studentId, weekId, windowMode = 'week', rollingN = DEFAULT_ROLLING_N,
-      criteriaKeys, weights, nameMode = 'full', caller = { role: 'instructor' },
-    }) {
-      requireOwnStudent(caller, studentId, 'A student may only open their own breakdown.');
-      await delay(100, 240);
-      const snap = await load(classId);
-      const keys = allKeysUnlessGiven(criteriaKeys, snap.criteria);
-      const w = resolvedWeights(snap, keys, weights);
-      const rows = buildRows(snap, { weekId, windowMode, rollingN, weights: w, criteriaKeys: keys, nameMode });
-      const i = rows.findIndex((r) => r.student_id === studentId);
-      if (i < 0) throw new ApiError('No entries for that student in this window.', 404);
-      const row = rows[i];
-      const focus = row.weeks[row.weeks.length - 1];
-      return {
-        student_id: studentId,
-        display_name: row.display_name,
-        rank: row.rank,
-        tied: row.tied,
-        score: row.score,
-        raw: row.raw,
-        focusRaw: focus.raw,
-        focusAdjusted: focus.adjusted,
-        focusCapped: focus.capped,
-        factor: row.factor,
-        weighted_hours: row.weighted_hours,
-        capped: row.capped,
-        hours: focus.hours,
-        hours_source: focus.hours_source,
-        typeWeights: snap.settings.typeWeights,
-        rate: snap.settings.rate,
-        cap: snap.settings.cap,
-        focusWeek: focus.week_number,
-        parts: focus.parts,
-        weeks: row.weeks.map((r) => ({
-          week_number: r.week_number, raw: r.raw, weighted_hours: r.weighted_hours,
-          factor: r.factor, adjusted: r.adjusted, capped: r.capped,
-        })),
-        gap_to_next: gapToNext(rows, i),
-        gap_to_below: gapToBelow(rows, i),
-        above: rows.slice(0, i).reverse().find((r) => r.rank < row.rank)?.display_name ?? null,
-        weekId, windowMode,
-      };
-    },
-
-    /** GET /classes/{id}/explainer — the formula and its current values, no personal data. */
-    async getExplainer(classId = 'c1') {
-      await delay(60, 140);
-      const snap = await load(classId);
-      const { typeWeights, rate, cap } = snap.settings;
-      return {
-        typeWeights, rate, cap,
-        table: EXPLAINER_TABLE_HOURS.map((h) => ({ hours: h, factor: commitmentFactor(h, rate, cap) })),
-        example: explainerExample(typeWeights, rate, cap),
-      };
-    },
-
-    /** GET /me/commitments — own hours, status and factor by week. */
+    /** GET /me/commitments — own hours and status by week. */
     async getCommitments({ classId = 'c1', studentId, caller = { role: 'instructor' } }) {
       requireOwnStudent(caller, studentId, 'A student may only read their own commitments.');
       await delay(80, 180);
       const snap = await load(classId);
       const { baseline, weeklyUpdates } = await store.getCommitments(classId, studentId);
-      const { typeWeights, rate, cap } = snap.settings;
       return {
         studentId,
         baseline,
         weeklyUpdates,
         byWeek: snap.weeks.map((w) => {
           const { hours, source: src } = resolveHours({ baseline, weeklyUpdates, weekNumber: w.week_number });
-          const h = weightedHours(hours, typeWeights);
-          return { week_number: w.week_number, hours, source: src, weighted_hours: h, factor: commitmentFactor(h, rate, cap) };
+          return { week_number: w.week_number, hours, source: src };
         }),
       };
     },
@@ -562,7 +337,7 @@ export function createApi({ source, store, latency = 'realistic', failRate = 0, 
       };
     },
 
-    /** PUT /classes/{id}/settings — weights and adjustment parameters. */
+    /** PUT /classes/{id}/settings — criterion weights. */
     async saveSettings(classId, patch) {
       await delay(150, 300);
       const next = { ...patch };

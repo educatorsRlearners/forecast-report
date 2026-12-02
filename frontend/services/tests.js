@@ -3,10 +3,7 @@
 // interfaces only — any adapter (toy today, Sheets and SQLite later) must pass
 // them unchanged.
 
-import {
-  normalise, scoreStudent, rankRows, gapToNext, normaliseWeights, displayName,
-  resolveHours, weightedHours, commitmentFactor, adjust, mean,
-} from './scoring.js';
+import { normalise, scoreStudent, normaliseWeights, resolveHours, mean } from './scoring.js';
 import { createApi, ApiError } from './api.js';
 import { createToySource, createToyAppStore, WEEK_COUNT } from './mockSource.js';
 import { evaluateSignals, levelFor, diffState, DEFAULT_THRESHOLDS, SIGNAL_KEYS } from './risk.js';
@@ -76,133 +73,48 @@ scoringSuite.it('breakdown parts add up exactly to the score shown', () => {
   assert(approx(r.parts.reduce((a, p) => a + p.effectiveWeight, 0), 100, 1e-9), 'effective weights total 100');
 });
 
-/* ------------------------------------------------ commitment adjustment */
+/* ------------------------------------------------------ commitment hours */
 
-const factorSuite = suite('Commitment adjustment');
-const TW = { work: 1, childcare: 1, eldercare: 1 };
+const hoursSuite = suite('Commitment hours');
+const total = (hours) => hours.work + hours.childcare + hours.eldercare;
 
-factorSuite.it('combines hours by type into weighted hours', () => {
-  assert(weightedHours({ work: 12, childcare: 6, eldercare: 0 }, TW) === 18, 'expected 18');
-  assert(weightedHours({ work: 12, childcare: 6 }, { work: 1, childcare: 0.5, eldercare: 1 }) === 15, 'type weights apply');
-});
-
-factorSuite.it('follows the published factor table', () => {
-  const f = (h) => commitmentFactor(h, 0.01, 1.25);
-  assert(approx(f(0), 1.0), 'f(0) = 1.00');
-  assert(approx(f(10), 1.1), 'f(10) = 1.10');
-  assert(approx(f(20), 1.2), 'f(20) = 1.20');
-  assert(approx(f(25), 1.25), 'f(25) = 1.25');
-});
-
-factorSuite.it('never exceeds the cap, whatever hours are entered', () => {
-  for (const h of [26, 60, 120, 1000]) {
-    assert(commitmentFactor(h, 0.01, 1.25) === 1.25, `cap broken at ${h} hours`);
-  }
-});
-
-factorSuite.it('matches the worked example: raw 80, 18 hours → 94.4', () => {
-  const h = weightedHours({ work: 12, childcare: 6, eldercare: 0 }, TW);
-  const f = commitmentFactor(h, 0.01, 1.25);
-  const { adjusted, capped } = adjust(80, f);
-  assert(h === 18 && approx(f, 1.18), `got H=${h} f=${f}`);
-  assert(approx(adjusted, 94.4, 1e-9), `got ${adjusted}`);
-  assert(!capped, 'this example is not capped');
-});
-
-factorSuite.it('clips at 100 and says so: raw 92 at ×1.20 → 100', () => {
-  const { adjusted, capped } = adjust(92, 1.2);
-  assert(adjusted === 100, `got ${adjusted}`);
-  assert(capped === true, 'the cap was not reported');
-});
-
-factorSuite.it('is neutral when nothing is entered or the baseline is not approved', () => {
+hoursSuite.it('is zero when nothing is entered or the baseline is not approved', () => {
   const none = resolveHours({ baseline: null, weekNumber: 5 });
-  assert(weightedHours(none.hours, TW) === 0, 'no baseline must be neutral');
+  assert(total(none.hours) === 0, 'no baseline must count as zero hours');
   const pending = resolveHours({ baseline: { status: 'pending', work_hours: 20, childcare_hours: 0, eldercare_hours: 0 }, weekNumber: 5 });
-  assert(weightedHours(pending.hours, TW) === 0, 'a pending baseline must not count');
-  assert(commitmentFactor(0, 0.01, 1.25) === 1, 'the neutral factor is 1.00');
+  assert(total(pending.hours) === 0, 'a pending baseline must not count');
 });
 
-factorSuite.it('respects the effective week chosen at approval', () => {
+hoursSuite.it('respects the effective week chosen at approval', () => {
   const baseline = { status: 'approved', effective_from_week: 6, work_hours: 8, childcare_hours: 0, eldercare_hours: 0 };
-  assert(weightedHours(resolveHours({ baseline, weekNumber: 5 }).hours, TW) === 0, 'earlier weeks keep a factor of 1.00');
-  assert(weightedHours(resolveHours({ baseline, weekNumber: 6 }).hours, TW) === 8, 'the effective week counts');
+  assert(total(resolveHours({ baseline, weekNumber: 5 }).hours) === 0, 'earlier weeks have no hours');
+  assert(total(resolveHours({ baseline, weekNumber: 6 }).hours) === 8, 'the effective week counts');
 });
 
-factorSuite.it('lets a weekly update replace the baseline for one week only', () => {
+hoursSuite.it('lets a weekly update replace the baseline for one week only', () => {
   const baseline = { status: 'approved', effective_from_week: 1, work_hours: 6, childcare_hours: 4, eldercare_hours: 0 };
   const updates = [{ week_number: 10, work_hours: 20, childcare_hours: 4, eldercare_hours: 0, reversed_at: null }];
-  assert(weightedHours(resolveHours({ baseline, weeklyUpdates: updates, weekNumber: 10 }).hours, TW) === 24, 'week 10 should use the update');
-  assert(weightedHours(resolveHours({ baseline, weeklyUpdates: updates, weekNumber: 11 }).hours, TW) === 10, 'week 11 should fall back to the baseline');
+  assert(total(resolveHours({ baseline, weeklyUpdates: updates, weekNumber: 10 }).hours) === 24, 'week 10 should use the update');
+  assert(total(resolveHours({ baseline, weeklyUpdates: updates, weekNumber: 11 }).hours) === 10, 'week 11 should fall back to the baseline');
 });
 
-factorSuite.it('ignores a reversed weekly update', () => {
+hoursSuite.it('ignores a reversed weekly update', () => {
   const baseline = { status: 'approved', effective_from_week: 1, work_hours: 10, childcare_hours: 0, eldercare_hours: 2 };
   const updates = [{ week_number: 9, work_hours: 46, childcare_hours: 0, eldercare_hours: 2, reversed_at: '2026-09-01T08:30:00Z' }];
   const r = resolveHours({ baseline, weeklyUpdates: updates, weekNumber: 9 });
-  assert(weightedHours(r.hours, TW) === 12 && r.source === 'baseline', 'a reversal must restore the baseline');
+  assert(total(r.hours) === 12 && r.source === 'baseline', 'a reversal must restore the baseline');
 });
 
-factorSuite.it('averages weekly adjusted scores, so an average never exceeds 100', () => {
-  assert(mean([100, 100, 100]) === 100, 'three capped weeks average to 100');
+hoursSuite.it('averages weekly scores', () => {
+  assert(mean([100, 100, 100]) === 100, 'three equal weeks average to themselves');
   assert(approx(mean([94.4, 100, 80]), (94.4 + 100 + 80) / 3), 'plain mean');
   assert(mean([]) === null, 'an empty window has no score');
 });
 
-/* ------------------------------------------------------------- ranking */
-
-const rankSuite = suite('Ranking and ties');
-
-rankSuite.it('ties share a rank and the next place skips (1, 1, 3)', () => {
-  const ranked = rankRows([
-    { student_id: 'a', display_name: 'A', score: 80, raw: 80 },
-    { student_id: 'b', display_name: 'B', score: 80, raw: 80 },
-    { student_id: 'c', display_name: 'C', score: 70, raw: 70 },
-  ]);
-  assert(ranked.map((r) => r.rank).join(',') === '1,1,3', ranked.map((r) => r.rank).join(','));
-  assert(ranked[0].tied && ranked[1].tied && !ranked[2].tied, 'both tied rows are marked');
-});
-
-rankSuite.it('orders students capped at 100 by the higher raw score', () => {
-  const ranked = rankRows([
-    { student_id: 'a', display_name: 'A', score: 100, raw: 88 },
-    { student_id: 'b', display_name: 'B', score: 100, raw: 96 },
-  ]);
-  assert(ranked[0].student_id === 'b', 'the higher raw score shows first');
-  assert(ranked[0].rank === 1 && ranked[1].rank === 1, 'the rank is still shared');
-});
-
-rankSuite.it('falls through to the stated tie-breaker criteria', () => {
-  const ranked = rankRows(
-    [
-      { student_id: 'a', display_name: 'A', score: 80, raw: 80, normalisedByKey: { attendance: 60 } },
-      { student_id: 'b', display_name: 'B', score: 80, raw: 80, normalisedByKey: { attendance: 95 } },
-    ],
-    ['attendance'],
-  );
-  assert(ranked[0].student_id === 'b', 'higher attendance shows first');
-});
-
-rankSuite.it('reports the gap to the place above', () => {
-  const ranked = rankRows([
-    { student_id: 'a', display_name: 'A', score: 90, raw: 90 },
-    { student_id: 'b', display_name: 'B', score: 84.5, raw: 84.5 },
-  ]);
-  assert(gapToNext(ranked, 1) === 5.5, 'expected 5.5');
-  assert(gapToNext(ranked, 0) === null, 'the leader has no gap above');
-});
-
-rankSuite.it('rescales weights to total 100 while keeping proportions', () => {
+scoringSuite.it('rescales weights to total 100 while keeping proportions', () => {
   const w = normaliseWeights({ a: 10, b: 30 });
   assert(approx(w.a + w.b, 100), 'totals 100');
   assert(approx(w.b / w.a, 3), 'proportions kept');
-});
-
-rankSuite.it('switches display names for the privacy toggle', () => {
-  const s = { display_name: 'Amara Okonkwo', nickname: 'Ammo' };
-  assert(displayName(s, 'full') === 'Amara Okonkwo');
-  assert(displayName(s, 'initials') === 'Amara O.');
-  assert(displayName(s, 'nickname') === 'Ammo');
 });
 
 /* --------------------------------------------------------- risk engine */
@@ -407,277 +319,20 @@ apiSuite.it('lists the instructor’s classes', async () => {
   assert(classes.length === 2 && classes.every((c) => c.instructor_id === 'i1'), 'class switcher has nothing to switch');
 });
 
-apiSuite.it('bootstraps with weeks, criteria, weights, parameters and a source label', async () => {
+apiSuite.it('bootstraps with weeks, criteria, weights and a source label', async () => {
   const boot = await makeApi().getBootstrap('c1');
   assert(boot.weeks.length === WEEK_COUNT && boot.criteria.length === 5, 'shape');
   assert(Math.round(Object.values(boot.weights).reduce((a, b) => a + b, 0)) === 100, 'weights total 100');
-  assert(boot.settings.cap === 1.25 && boot.settings.rate === 0.01, 'adjustment parameters missing');
+  assert(Object.keys(boot).length === 12, `unexpected bootstrap fields: ${Object.keys(boot)}`);
   assert(boot.source.demo === true, 'demo data must be labelled');
-  assert(boot.tieBreakers.length >= 1, 'the tie-breaker order must be stateable on screen');
 });
 
-apiSuite.it('returns a fully ranked table for a week', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w5', weights: boot.weights });
-  assert(res.rows.length === 24, `got ${res.rows.length} rows`);
-  assert(res.rows[0].rank === 1, 'first row is rank 1');
-  for (let i = 1; i < res.rows.length; i++) {
-    assert(res.rows[i].score <= res.rows[i - 1].score + 1e-9, 'rows are not in descending score order');
-    assert(res.rows[i].rank >= res.rows[i - 1].rank, 'ranks are not monotonic');
-  }
-  assert(res.rows.every((r) => r.score >= 0 && r.score <= 100), 'scores out of range');
-});
-
-apiSuite.it('no adjusted score anywhere exceeds 100', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  for (const mode of ['week', 'cumulative', 'rolling']) {
-    for (const w of ['w5', 'w9', 'w12']) {
-      const res = await api.getRanking({ weekId: w, windowMode: mode, weights: boot.weights });
-      assert(res.rows.every((r) => r.score <= 100 + 1e-9), `${mode} ${w} broke the ceiling`);
-    }
-  }
-});
-
-apiSuite.it('applies the factor, and reports it with the hours behind it', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w7', weights: boot.weights });
-  const adjusted = res.rows.find((r) => r.factor > 1.0001);
-  assert(adjusted, 'nobody has an adjustment — the seed is wrong');
-  assert(adjusted.weighted_hours > 0, 'a factor above 1 needs hours behind it');
-  assert(res.rows.every((r) => r.factor <= 1.25 + 1e-9), 'the cap leaked');
-  const neutral = res.rows.find((r) => approx(r.factor, 1, 1e-9));
-  assert(neutral && neutral.weighted_hours === 0, 'a neutral factor must mean no hours');
-});
-
-apiSuite.it('shows the cap biting in the seeded week', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w5', weights: boot.weights });
-  const capped = res.rows.filter((r) => r.capped);
-  assert(capped.length >= 1, 'no capped score in week 5');
-  assert(capped.every((r) => approx(r.score, 100, 1e-9)), 'a capped score must read 100');
-});
-
-apiSuite.it('a pending baseline has no effect on the table', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w8', weights: boot.weights });
-  const students = await createToySource().listStudents('c1');
-  const pending = res.rows.find((r) => r.student_id === students[2].id);
-  assert(pending && approx(pending.factor, 1, 1e-9), 'an unapproved baseline changed the score');
-});
-
-apiSuite.it('an approved baseline starts at its effective week, not before', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const sid = (await createToySource().listStudents('c1'))[4].id;
-  const before = await api.getRanking({ weekId: 'w5', weights: boot.weights });
-  const after = await api.getRanking({ weekId: 'w6', weights: boot.weights });
-  assert(approx(before.rows.find((r) => r.student_id === sid).factor, 1, 1e-9), 'week 5 should still be neutral');
-  assert(after.rows.find((r) => r.student_id === sid).factor > 1, 'week 6 should carry the baseline');
-});
-
-apiSuite.it('produces the seeded tie as a shared rank in week 9', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w9', weights: boot.weights });
-  const tied = res.rows.filter((r) => r.tied);
-  assert(tied.length >= 2, 'no tie found in the seeded week');
-  assert(new Set(tied.map((r) => r.rank)).size < tied.length, 'tied rows do not share a rank');
-});
-
-apiSuite.it('measures rank movement against the previous week', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const prev = await api.getRanking({ weekId: 'w4', weights: boot.weights });
-  const now = await api.getRanking({ weekId: 'w5', weights: boot.weights });
-  const prevRank = new Map(prev.rows.map((r) => [r.student_id, r.rank]));
-  for (const r of now.rows) {
-    if (r.rank_delta == null) continue;
-    assert(prevRank.get(r.student_id) - r.rank === r.rank_delta, `wrong delta for ${r.student_id}`);
-  }
-  assert(now.rows.some((r) => r.rank_delta !== 0), 'nothing moved — suspicious');
-});
-
-apiSuite.it('gives a student who joined mid-semester no delta on their first week', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w4', weights: boot.weights });
-  const joiner = res.rows.find((r) => r.display_name === 'Isla Bennett');
-  assert(joiner && joiner.rank_delta === null, 'a first appearance has no previous rank');
-});
-
-apiSuite.it('the three windows cover the weeks they say they do', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const week = await api.getRanking({ weekId: 'w8', weights: boot.weights });
-  const rolling = await api.getRanking({ weekId: 'w8', windowMode: 'rolling', rollingN: 4, weights: boot.weights });
-  const cume = await api.getRanking({ weekId: 'w8', windowMode: 'cumulative', weights: boot.weights });
-  assert(week.weekCount === 1 && rolling.weekCount === 4 && cume.weekCount === 8, `${week.weekCount}/${rolling.weekCount}/${cume.weekCount}`);
-  const order = (r) => r.rows.map((x) => x.student_id).join();
-  assert(order(week) !== order(rolling) && order(rolling) !== order(cume), 'the windows produce identical tables');
-});
-
-apiSuite.it('a rolling window is the mean of its weekly adjusted scores', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const rolling = await api.getRanking({ weekId: 'w8', windowMode: 'rolling', rollingN: 4, weights: boot.weights });
-  const row = rolling.rows[0];
-  const ex = await api.getExplanation({ studentId: row.student_id, weekId: 'w8', windowMode: 'rolling', rollingN: 4, weights: boot.weights });
-  assert(ex.weeks.length === 4, `got ${ex.weeks.length} weeks`);
-  assert(approx(mean(ex.weeks.map((w) => w.adjusted)), row.score, 1e-9), 'the window score is not the weekly mean');
-});
-
-apiSuite.it('an early week’s rolling window is short, not padded', async () => {
-  const api = makeApi();
-  const res = await api.getRanking({ weekId: 'w2', windowMode: 'rolling', rollingN: 4 });
-  assert(res.weekCount === 2, `got ${res.weekCount}`);
-});
-
-apiSuite.it('re-ranks when the weights change', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const before = await api.getRanking({ weekId: 'w5', weights: boot.weights });
-  const after = await api.getRanking({ weekId: 'w5', weights: { homework: 100, attendance: 0, participation: 0, project: 0, quizzes: 0 } });
-  assert(before.rows.map((r) => r.student_id).join() !== after.rows.map((r) => r.student_id).join(), 'weights had no effect on the order');
-  assert(Math.round(Object.values(after.weights).reduce((a, b) => a + b, 0)) === 100, 'returned weights total 100');
-});
-
-apiSuite.it('re-ranks when the adjustment parameters change', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const before = await api.getRanking({ weekId: 'w7', weights: boot.weights });
-  await api.saveSettings('c1', { rate: 0.05, cap: 2 });
-  const after = await api.getRanking({ weekId: 'w7', weights: boot.weights });
-  const b = before.rows.find((r) => r.weighted_hours > 0);
-  const a = after.rows.find((r) => r.student_id === b.student_id);
-  assert(a.factor > b.factor, 'a higher rate did not raise the factor');
-});
-
-apiSuite.it('single-criterion view scores exactly that criterion', async () => {
-  const api = makeApi();
-  const res = await api.getRanking({ weekId: 'w5', criteriaKeys: ['attendance'] });
-  const ex = await api.getExplanation({ studentId: res.rows[0].student_id, weekId: 'w5', criteriaKeys: ['attendance'] });
-  assert(ex.parts.length === 1 && ex.parts[0].key === 'attendance', 'other criteria leaked in');
-  assert(approx(ex.raw, ex.parts[0].points, 1e-9), 'the raw score is not the single criterion');
-});
-
-apiSuite.it('explanation parts add up to the raw score, and the factor explains the rest', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w7', weights: boot.weights });
-  for (const row of res.rows.slice(0, 6)) {
-    const ex = await api.getExplanation({ studentId: row.student_id, weekId: 'w7', weights: boot.weights });
-    assert(approx(ex.parts.reduce((a, p) => a + p.points, 0), ex.raw, 1e-9), 'parts do not add to the raw score');
-    assert(approx(ex.score, Math.min(100, ex.raw * ex.factor), 1e-9), 'adjusted ≠ min(100, raw × factor)');
-    assert(approx(ex.score, row.score, 1e-9), 'the breakdown disagrees with the table');
-    assert(approx(ex.weighted_hours, Object.keys(ex.typeWeights).reduce((s, k) => s + ex.typeWeights[k] * ex.hours[k], 0), 1e-9), 'the hours do not produce the weighted total');
-  }
-});
-
-apiSuite.it('in a multi-week window the parts still add up to the week they describe', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w11', windowMode: 'rolling', rollingN: 4, weights: boot.weights });
-  for (const row of res.rows.slice(0, 5)) {
-    const ex = await api.getExplanation({ studentId: row.student_id, weekId: 'w11', windowMode: 'rolling', rollingN: 4, weights: boot.weights });
-    assert(approx(ex.parts.reduce((a, p) => a + p.points, 0), ex.focusRaw, 1e-9), 'parts do not add to the focus week’s raw score');
-    assert(approx(ex.focusAdjusted, Math.min(100, ex.focusRaw * ex.weeks[ex.weeks.length - 1].factor), 1e-9), 'the focus week’s adjusted score does not follow from its own raw score');
-    assert(approx(ex.score, mean(ex.weeks.map((w) => w.adjusted)), 1e-9), 'the ranked score is not the window mean');
-  }
-});
-
-apiSuite.it('marks the missing entry rather than scoring it zero', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const res = await api.getRanking({ weekId: 'w7', weights: boot.weights });
-  const students = await createToySource().listStudents('c1');
-  const row = res.rows.find((r) => r.student_id === students[17].id);
-  assert(row.missing.includes('participation'), 'missing criterion not reported');
-  const ex = await api.getExplanation({ studentId: row.student_id, weekId: 'w7', weights: boot.weights });
-  const part = ex.parts.find((p) => p.key === 'participation');
-  assert(part.missing && part.points === 0 && part.effectiveWeight === 0, 'missing part should carry no weight');
-  assert(approx(ex.parts.reduce((a, p) => a + p.effectiveWeight, 0), 100, 1e-9), 'remaining weights not rescaled to 100');
-});
-
-apiSuite.it('reports the gap to the place above and below', async () => {
-  const api = makeApi();
-  const res = await api.getRanking({ weekId: 'w6' });
-  assert(res.rows[0].gap_to_next === null, 'the leader has nobody above');
-  assert(res.rows[res.rows.length - 1].gap_to_below === null, 'the last place has nobody below');
-  const mid = res.rows[5];
-  assert(mid.gap_to_next >= 0 && mid.gap_to_below >= 0, 'a mid-table row needs both gaps');
-});
-
-apiSuite.it('never sends a student another student’s raw score, factor or hours', async () => {
-  const api = makeApi();
-  const caller = { role: 'student', studentId: 's01', classId: 'c1' };
-  const res = await api.getRanking({ weekId: 'w7', caller });
-  for (const r of res.rows) {
-    if (r.student_id === 's01') {
-      assert(r.raw != null && r.factor != null, 'a student must see their own figures');
-    } else {
-      assert(r.raw === undefined && r.factor === undefined && r.weighted_hours === undefined, `leaked figures for ${r.student_id}`);
-      assert(r.score != null && r.rank != null, 'the public row still needs rank and adjusted score');
-    }
-  }
-});
-
-apiSuite.it('refuses a student who asks for another student’s breakdown', async () => {
-  const api = makeApi();
-  let status = null;
-  try {
-    await api.getExplanation({ studentId: 's02', weekId: 'w5', caller: { role: 'student', studentId: 's01' } });
-  } catch (err) {
-    status = err instanceof ApiError ? err.status : 'wrong-error';
-  }
-  assert(status === 403, `expected 403, got ${status}`);
-  const own = await api.getExplanation({ studentId: 's01', weekId: 'w5', caller: { role: 'student', studentId: 's01' } });
-  assert(own.student_id === 's01', 'a student must still see their own breakdown');
-});
-
-apiSuite.it('refuses a student who asks for another class', async () => {
-  const api = makeApi();
-  let status = null;
-  try {
-    await api.getRanking({ classId: 'c2', weekId: 'w5', caller: { role: 'student', studentId: 's01', classId: 'c1' } });
-  } catch (err) {
-    status = err.status;
-  }
-  assert(status === 403, `expected 403, got ${status}`);
-});
-
-apiSuite.it('no ranking response carries another class’s students', async () => {
-  const api = makeApi();
-  const [a, b] = await Promise.all([
-    api.getRanking({ classId: 'c1', weekId: 'w6' }),
-    api.getRanking({ classId: 'c2', weekId: 'w6' }),
-  ]);
-  const aIds = new Set(a.rows.map((r) => r.student_id));
-  assert(b.rows.every((r) => !aIds.has(r.student_id)), 'classes are mixed');
-});
-
-apiSuite.it('applies the privacy name mode server-side', async () => {
-  const api = makeApi();
-  const res = await api.getRanking({ weekId: 'w5', nameMode: 'initials' });
-  assert(res.rows.every((r) => /^[^ ]+ [A-Z]\.$/.test(r.display_name)), `got ${res.rows[0].display_name}`);
-});
-
-apiSuite.it('publishes an explainer with no personal data in it', async () => {
-  const ex = await makeApi().getExplainer('c1');
-  assert(ex.table.length === 4 && approx(ex.table[3].factor, 1.25), 'the factor table is wrong');
-  assert(approx(ex.example.adjusted, 94.4, 1e-9), `worked example got ${ex.example.adjusted}`);
-  assert(!JSON.stringify(ex).includes('student'), 'the explainer mentions students');
-});
-
-apiSuite.it('returns a student’s own commitments and factor by week', async () => {
+apiSuite.it('returns a student’s own commitments and hours by week', async () => {
   const api = makeApi();
   const own = await api.getCommitments({ classId: 'c1', studentId: 's01', caller: { role: 'student', studentId: 's01' } });
-  assert(own.byWeek.length === WEEK_COUNT, 'every week needs a factor');
-  assert(approx(own.byWeek[0].factor, 1.18), `week 1 factor ${own.byWeek[0].factor}`);
+  assert(own.byWeek.length === WEEK_COUNT, 'every week needs its hours');
+  assert(total(own.byWeek[0].hours) === 18 && own.byWeek[0].source === 'baseline', 'week 1 hours');
+  assert(Object.keys(own.byWeek[0]).sort().join() === 'hours,source,week_number', 'byWeek carries only hours and source');
   let status = null;
   try {
     await api.getCommitments({ classId: 'c1', studentId: 's02', caller: { role: 'student', studentId: 's01' } });
@@ -809,21 +464,20 @@ apiSuite.it('refuses a student who asks for another student’s standing', async
   assert(status === 403, `expected 403, got ${status}`);
 });
 
-apiSuite.it('saves weights and parameters as app settings, and uses them as the default', async () => {
+apiSuite.it('saves weights as app settings, and uses them as the default', async () => {
   const api = makeApi();
   await api.getBootstrap();
-  await api.saveSettings('c1', { weights: { homework: 50, attendance: 10, participation: 10, project: 20, quizzes: 10 }, cap: 1.4 });
+  await api.saveSettings('c1', { weights: { homework: 50, attendance: 10, participation: 10, project: 20, quizzes: 10 } });
   const boot = await api.getBootstrap();
   assert(Math.round(boot.weights.homework) === 50, `got ${boot.weights.homework}`);
-  assert(boot.settings.cap === 1.4, 'the cap did not persist');
 });
 
 apiSuite.it('settings are per class and do not cross over', async () => {
   const api = makeApi();
-  await api.saveSettings('c1', { cap: 1.5 });
+  await api.saveSettings('c1', { weights: { homework: 50, attendance: 10, participation: 10, project: 20, quizzes: 10 } });
   const a = await api.getBootstrap('c1');
   const b = await api.getBootstrap('c2');
-  assert(a.settings.cap === 1.5 && b.settings.cap === 1.25, `c2 cap is ${b.settings.cap}`);
+  assert(Math.round(a.weights.homework) === 50 && Math.round(b.weights.homework) !== 50, `c2 homework is ${b.weights.homework}`);
 });
 
 apiSuite.it('serves the last good snapshot when the source is unreachable', async () => {
@@ -832,10 +486,11 @@ apiSuite.it('serves the last good snapshot when the source is unreachable', asyn
   api.__forceError('Source unreachable');
   const refreshed = await api.refresh();
   assert(refreshed.stale === true, 'a failed refresh should report stale data');
-  const res = await api.getRanking({ weekId: 'w5' });
-  assert(res.rows.length === 24, 'the table went blank instead of serving the cache');
-  assert(res.stale === true, 'the response is not marked stale');
-  assert(typeof res.lastUpdated === 'number', 'no "last updated" time to show');
+  const own = await api.getCommitments({ classId: 'c1', studentId: 's01' });
+  assert(own.byWeek.length === WEEK_COUNT, 'the screen went blank instead of serving the cache');
+  const status = api.getStatus('c1');
+  assert(status.stale === true, 'the status is not marked stale');
+  assert(typeof status.lastUpdated === 'number', 'no "last updated" time to show');
   api.__clearError();
 });
 
@@ -854,21 +509,7 @@ apiSuite.it('runs a data check and reports issues instead of failing', async () 
   assert(boot.issues.length === 0, 'the seeded data should be clean');
 });
 
-apiSuite.it('returns an empty table, not an error, for an unknown week', async () => {
-  const res = await makeApi().getRanking({ weekId: 'w99' });
-  assert(Array.isArray(res.rows) && res.rows.length === 0, 'an unknown week should simply be empty');
-});
-
-apiSuite.it('ranks 24 students over 16 cumulative weeks well inside the budget', async () => {
-  const api = makeApi();
-  const boot = await api.getBootstrap();
-  const t0 = performance.now();
-  await api.getRanking({ weekId: 'w12', windowMode: 'cumulative', weights: boot.weights });
-  const ms = performance.now() - t0;
-  assert(ms < 500, `took ${ms.toFixed(0)}ms`);
-});
-
-export const SUITES = [scoringSuite, factorSuite, rankSuite, riskSuite, contractSuite, apiSuite];
+export const SUITES = [scoringSuite, hoursSuite, riskSuite, contractSuite, apiSuite];
 
 export async function runAll() {
   const results = [];

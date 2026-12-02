@@ -105,7 +105,7 @@ function buildEntries(classId, students, weeks) {
   const ability = {};
   students.forEach((s, i) => {
     ability[s.id] = {};
-    // Indices 0 and 1 are strong, so the cap and the cap-tie are reachable.
+    // Indices 0 and 1 are strong students.
     const base = i <= 1 ? 0.9 : 0.55 + rng() * 0.42;
     for (const c of criteria) {
       ability[s.id][c.key] = Math.min(0.99, Math.max(0.12, base + (rng() - 0.5) * 0.28));
@@ -122,7 +122,6 @@ function buildEntries(classId, students, weeks) {
         const noise = (rng() - 0.5) * 0.26;
         let frac = Math.min(1, Math.max(0, ability[s.id][c.key] + noise));
         if (i === 0 && w.week_number === 5) frac = 1;     // a perfect week
-        if (i === 1 && w.week_number === 5) frac = 0.92;  // raw 92 × cap 1.25 → clipped to 100
         if (i === 12 && w.week_number === 6) frac = 0;    // a zero week
         if (i === 17 && c.key === 'participation' && w.week_number === 7) return; // a missing entry
         entries.push({
@@ -139,16 +138,6 @@ function buildEntries(classId, students, weeks) {
     }
   }
 
-  // An exact tie in week 9 between two students who report no commitments,
-  // so the tie survives the adjustment factor.
-  const a = students[10];
-  const b = students[11];
-  for (const e of entries) {
-    if (e.week_id === 'w9' && e.student_id === b.id) {
-      const twin = entries.find((x) => x.week_id === 'w9' && x.student_id === a.id && x.criterion_key === e.criterion_key);
-      if (twin) e.earned = twin.earned;
-    }
-  }
   return entries;
 }
 
@@ -200,16 +189,9 @@ export function createToySource() {
 
 /* ------------------------------------------------------------- AppStore */
 
-const DEFAULT_SETTINGS = () => ({
-  typeWeights: { work: 1, childcare: 1, eldercare: 1 },
-  rate: 0.01,
-  cap: 1.25,
-  tieBreakers: ['attendance', 'homework'],
-});
-
 /**
  * The commitment seed covers: no entry, a pending baseline, an approved
- * baseline, a factor that reaches the cap, a later effective week, a weekly
+ * baseline, a heavy load, a later effective week, a weekly
  * update, a reversed update and a rejected baseline.
  */
 function seedCommitments(classId) {
@@ -246,7 +228,6 @@ function seedNotes(classId) {
 }
 
 export function createToyAppStore() {
-  const settings = Object.fromEntries(CLASSES.map((c) => [c.id, DEFAULT_SETTINGS()]));
   const weights = {};
   const commitments = Object.fromEntries(CLASSES.map((c) => [c.id, seedCommitments(c.id)]));
   const riskSettings = Object.fromEntries(CLASSES.map((c) => [c.id, seedRiskSettings()]));
@@ -261,12 +242,10 @@ export function createToyAppStore() {
     kind: 'memory',
     label: 'In memory',
     async getLeagueSettings(classId) {
-      return { ...settings[classId], weights: weights[classId] || null };
+      return { weights: weights[classId] || null };
     },
     async saveLeagueSettings(classId, patch) {
       if (patch.weights) weights[classId] = patch.weights;
-      const { weights: _w, ...rest } = patch;
-      settings[classId] = { ...settings[classId], ...rest };
       return this.getLeagueSettings(classId);
     },
     async listBaselines(classId) {

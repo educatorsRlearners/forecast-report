@@ -45,7 +45,8 @@ def test_bootstrap_shape(instructor):
     assert len(boot["weeks"]) == 16 and len(boot["criteria"]) == 5
     assert round(sum(boot["weights"].values())) == 100
     assert boot["source"]["demo"] is True
-    assert not {"settings", "tieBreakers", "rollingN"} & set(boot)
+    assert set(boot) == {"klass", "classes", "weeks", "criteria", "weights", "defaultWeights", "accounts",
+                         "weeksWithData", "latestCompleteWeekId", "source", "lastUpdated", "issues"}
     assert boot["latestCompleteWeekId"] is not None
 
 
