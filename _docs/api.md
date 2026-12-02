@@ -11,10 +11,7 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | `GET /login/options` | public (no token) | Classes and student rosters (id + display name only) for the login picker |
 | `GET /classes` | instructor | Classes the instructor teaches |
 | `GET /classes/{id}/bootstrap` | signed in (students: own class) | Weeks, criteria, weights, settings, accounts, source, and issues in one call |
-| `GET /classes/{id}/ranking?week=&criteria=&window=` | signed in (students: own class; rows scoped) | Ranked adjusted scores for a week, cumulative or rolling window |
-| `GET /classes/{id}/students/{sid}/explanation` | instructor, or the student themselves | The full breakdown, including hours, factor, and cap |
-| `GET /classes/{id}/explainer` | signed in | The formula and current parameters, with no personal data |
-| `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours/factor/source by week, and which weeks are editable |
+| `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours and source by week, and which weeks are editable |
 | `PUT /me/commitments/baseline?classId=&studentId=` | the student themselves | Submit/change the semester baseline (0-80h per type, half-hour steps, ≤120 total); pending until an instructor decides |
 | `PUT /me/commitments/weeks/{weekNumber}?classId=&studentId=` | the student themselves | Replace one week's hours; only the current or previous calendar week is editable |
 | `GET /classes/{id}/commitments/pending` | instructor | Queue of pending baselines awaiting a decision |
@@ -27,7 +24,7 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | `POST /classes/{id}/students/{sid}/notes` | instructor | Log private outreach (body trimmed, empty rejected) |
 | `GET`/`PUT /classes/{id}/risk-settings` | instructor | Per-class risk thresholds and active signals |
 | `GET /me/standing?classId=&studentId=` | the student themselves | Own level, active signals, and help — nothing else |
-| `PUT /classes/{id}/settings` | instructor | Criterion weights and adjustment parameters (weights normalised to 100) |
+| `PUT /classes/{id}/settings` | instructor | Criterion weights (normalised to 100); other fields are ignored |
 | `GET /classes/{id}/status`, `POST /classes/{id}/refresh` | signed in | Data freshness and cache refresh (rate-limited, stale fallback) |
 
 ## Auth
@@ -43,5 +40,5 @@ The demo accepts opaque tokens:
 For example:
 
 ```sh
-curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/ranking?week=w5"
+curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/bootstrap"
 ```

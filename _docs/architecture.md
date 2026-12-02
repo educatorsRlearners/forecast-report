@@ -7,7 +7,7 @@ How the pieces fit and where files live.
 ```mermaid
 flowchart LR
   UI["Browser<br/>frontend/League Table.dc.html"] -->|"httpApi.js<br/>Authorization: Bearer"| API["FastAPI<br/>backend/"]
-  API --> S["Scoring, adjustment, ranking,<br/>risk, cache and roles"]
+  API --> S["Raw score,<br/>risk, cache and roles"]
   S --> DS["DataSource<br/>read-only scores"]
   S --> AS["AppStore<br/>settings, commitments, risk, notes"]
   DS --> M["Toy scores<br/>seeded demo classes"]
