@@ -128,16 +128,43 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
 
 def test_league_settings_json_columns_round_trip(stack):
     with httpx.Client(base_url=BASE_URL, timeout=5.0) as client:
-        patch = {"typeWeights": {"work": 2, "childcare": 1, "eldercare": 3}, "tieBreakers": ["homework"]}
+        patch = {"weights": {"homework": 50, "attendance": 10, "participation": 10, "project": 20, "quizzes": 10}}
         r = client.put("/classes/c2/settings", json=patch, headers=_auth("i1"))
         assert r.status_code == 200, r.text
-        assert r.json()["typeWeights"] == patch["typeWeights"]
+        assert r.json()["weights"] == patch["weights"]
 
         # Read the JSON column back directly to make sure Postgres round-trips
         # the nested structure (not e.g. double-encoded as a JSON string).
         row = _row("league_settings", class_id="c2")
-        assert row["type_weights"] == patch["typeWeights"]
-        assert row["tie_breakers"] == patch["tieBreakers"]
+        assert row["weights"] == patch["weights"]
+        assert not {"type_weights", "rate", "cap", "tie_breakers"} & set(row)
+
+
+def test_v1_league_settings_columns_are_dropped_on_startup(stack):
+    """A Postgres database made by the v1 build starts with this one and can still save settings."""
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        for ddl in (
+            "ALTER TABLE league_settings ADD COLUMN IF NOT EXISTS type_weights JSON NOT NULL DEFAULT '{}'",
+            "ALTER TABLE league_settings ADD COLUMN IF NOT EXISTS rate DOUBLE PRECISION NOT NULL DEFAULT 0.01",
+            "ALTER TABLE league_settings ADD COLUMN IF NOT EXISTS cap DOUBLE PRECISION NOT NULL DEFAULT 1.25",
+            "ALTER TABLE league_settings ADD COLUMN IF NOT EXISTS tie_breakers JSON NOT NULL DEFAULT '[]'",
+            *(f"ALTER TABLE league_settings ALTER COLUMN {c} DROP DEFAULT"
+              for c in ("type_weights", "rate", "cap", "tie_breakers")),
+        ):
+            conn.execute(ddl)
+    assert "type_weights" in _row("league_settings", class_id="c2")
+
+    restart = _compose("restart", "backend")
+    assert restart.returncode == 0, restart.stderr
+    _wait_until_healthy()
+
+    row = _row("league_settings", class_id="c2")
+    assert not {"type_weights", "rate", "cap", "tie_breakers"} & set(row)
+    with httpx.Client(base_url=BASE_URL, timeout=5.0) as client:
+        weights = {"homework": 40, "attendance": 15, "participation": 15, "project": 20, "quizzes": 10}
+        r = client.put("/classes/c2/settings", json={"weights": weights}, headers=_auth("i1"))
+        assert r.status_code == 200, r.text
+    assert _row("league_settings", class_id="c2")["weights"] == weights
 
 
 def _active_baseline_id(client: httpx.Client) -> str:

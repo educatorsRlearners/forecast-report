@@ -1,6 +1,6 @@
 """Read-write AppStore matching frontend createToyAppStore contract.
 
-League settings: {weights|None, typeWeights, rate, cap, tieBreakers}
+League settings: {weights|None}
 Baselines: {id, student_id, work_hours, childcare_hours, eldercare_hours,
   status, effective_from_week, submitted_at, decided_by, decided_at}
 Weekly updates: {id, student_id, week_id, week_number, work_hours,
@@ -35,14 +35,7 @@ from app.db_models import (
 from app.risk import DEFAULT_ACTIVE, DEFAULT_THRESHOLDS
 from app.scoring import resolve_hours
 
-
-def default_league_settings() -> dict:
-    return {
-        "typeWeights": {"work": 1, "childcare": 1, "eldercare": 1},
-        "rate": 0.01,
-        "cap": 1.25,
-        "tieBreakers": ["attendance", "homework"],
-    }
+RETIRED_LEAGUE_SETTINGS_COLUMNS = ("type_weights", "rate", "cap", "tie_breakers")
 
 
 def default_risk_settings() -> dict:
@@ -109,9 +102,7 @@ def _hours_columns(hours: dict) -> dict:
 
 
 def _new_league_row(class_id: str) -> LeagueSettingsRow:
-    defaults = default_league_settings()
-    return LeagueSettingsRow(class_id=class_id, type_weights=defaults["typeWeights"], rate=defaults["rate"],
-                             cap=defaults["cap"], tie_breakers=defaults["tieBreakers"], weights=None)
+    return LeagueSettingsRow(class_id=class_id, weights=None)
 
 
 def _new_risk_row(class_id: str, settings: dict | None = None) -> RiskSettingsRow:
@@ -144,6 +135,7 @@ class SqlAlchemyStore:
         self._engine = engine or make_engine(database_url)
         Base.metadata.create_all(self._engine)
         self._add_missing_columns()
+        self._drop_retired_columns()
         self._Session = make_session_factory(self._engine)
         self._seed(class_ids or [], seed or {})
 
@@ -153,6 +145,18 @@ class SqlAlchemyStore:
         if "superseded_by" not in columns:
             with self._engine.begin() as conn:
                 conn.execute(text("ALTER TABLE weekly_updates ADD COLUMN superseded_by VARCHAR"))
+
+    def _drop_retired_columns(self) -> None:
+        """Databases made by v1 still hold the retired league_settings columns (type weights,
+        commitment rate and cap, tie-breakers). Their NOT NULL constraints would reject new
+        rows, so drop them. Idempotent: a fresh or already-upgraded table is left alone."""
+        present = {c["name"] for c in inspect(self._engine).get_columns("league_settings")}
+        # SQLite has no DROP COLUMN IF EXISTS, so it is only issued after checking the column exists.
+        if_exists = "IF EXISTS " if self._engine.dialect.name == "postgresql" else ""
+        with self._engine.begin() as conn:
+            for column in RETIRED_LEAGUE_SETTINGS_COLUMNS:
+                if column in present:
+                    conn.execute(text(f"ALTER TABLE league_settings DROP COLUMN {if_exists}{column}"))
 
     # session helper
 
@@ -165,12 +169,7 @@ class SqlAlchemyStore:
         with self._lock, self._session() as session:
             for cid in class_ids:
                 if session.get(LeagueSettingsRow, cid) is None:
-                    settings = seed.get("settings", {}).get(cid, default_league_settings())
-                    weights = seed.get("weights", {}).get(cid)
-                    session.add(LeagueSettingsRow(
-                        class_id=cid, type_weights=settings["typeWeights"], rate=settings["rate"],
-                        cap=settings["cap"], tie_breakers=settings["tieBreakers"], weights=weights,
-                    ))
+                    session.add(LeagueSettingsRow(class_id=cid, weights=seed.get("weights", {}).get(cid)))
                 if session.get(RiskSettingsRow, cid) is None:
                     session.add(_new_risk_row(cid, seed.get("risk_settings", {}).get(cid)))
                 for b in seed.get("baselines", {}).get(cid, []):
@@ -198,10 +197,6 @@ class SqlAlchemyStore:
     @staticmethod
     def _league_dict(row: LeagueSettingsRow) -> dict:
         return {
-            "typeWeights": dict(row.type_weights),
-            "rate": row.rate,
-            "cap": row.cap,
-            "tieBreakers": list(row.tie_breakers),
             "weights": dict(row.weights) if row.weights is not None else None,
         }
 
@@ -217,10 +212,6 @@ class SqlAlchemyStore:
             row = self._get_or_create_league_row(session, class_id)
             if "weights" in patch and patch["weights"] is not None:
                 row.weights = dict(patch["weights"])
-            for key, column in (("typeWeights", "type_weights"), ("rate", "rate"),
-                                ("cap", "cap"), ("tieBreakers", "tie_breakers")):
-                if key in patch and patch[key] is not None:
-                    setattr(row, column, patch[key])
             session.commit()
             session.refresh(row)
             return self._league_dict(row)

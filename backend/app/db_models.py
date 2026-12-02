@@ -13,10 +13,6 @@ class LeagueSettingsRow(Base):
     __tablename__ = "league_settings"
 
     class_id: Mapped[str] = mapped_column(String, primary_key=True)
-    type_weights: Mapped[dict] = mapped_column(JSON, default=dict)
-    rate: Mapped[float] = mapped_column(Float, default=0.01)
-    cap: Mapped[float] = mapped_column(Float, default=1.25)
-    tie_breakers: Mapped[list] = mapped_column(JSON, default=list)
     weights: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 

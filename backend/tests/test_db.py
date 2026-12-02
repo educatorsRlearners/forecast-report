@@ -93,3 +93,41 @@ def test_pre_ping_replaces_stale_pooled_connection():
     with engine.connect() as c:
         assert c.execute(text("select 1")).scalar() == 1
         assert c.connection.dbapi_connection is not stale_dbapi
+
+
+def test_v1_league_settings_columns_are_dropped_and_settings_still_save(tmp_path):
+    """A database made by the v1 build has four extra NOT NULL columns; the new build drops them."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'v1.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE league_settings (class_id VARCHAR NOT NULL PRIMARY KEY, type_weights JSON NOT NULL, "
+            "rate FLOAT NOT NULL, cap FLOAT NOT NULL, tie_breakers JSON NOT NULL, weights JSON)"
+        ))
+        conn.execute(text(
+            "INSERT INTO league_settings VALUES ('c1', '{\"work\": 2}', 0.02, 1.5, '[\"homework\"]', '{\"homework\": 100}')"
+        ))
+    engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c9"])
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights"}
+    assert store.get_league_settings("c1") == {"weights": {"homework": 100}}  # existing data kept
+    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}}
+    assert store.get_league_settings("c-new") == {"weights": None}  # a new row inserts without the old columns
+    store._engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])  # a second start is a no-op
+    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}}
+
+
+def test_fresh_database_has_no_retired_league_settings_columns():
+    from sqlalchemy import inspect
+
+    from app.store import SqlAlchemyStore
+
+    store = SqlAlchemyStore(class_ids=["c1"])
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights"}
