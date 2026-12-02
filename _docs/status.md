@@ -6,7 +6,7 @@ Forecast Report is being refactored from League Table (tag `v1-league-table`). T
 
 - [x] FastAPI backend implementing the whole OpenAPI contract, on toy scores and a SQLAlchemy-backed store (SQLite by default, `DATABASE_URL`-configured)
 - [x] Frontend wired to the real backend over HTTP (`httpApi.js`) instead of the in-browser mock
-- [x] Raw score per student and week, with criterion weights normalised to 100 (the ranking, podium, and commitment adjustment were removed in #125)
+- [x] Raw score per student and week, with criterion weights normalised to 100 (the table, podium, and commitment factor were removed in #125)
 - [x] Risk digest, risk records with evidence and history, instructor notes, student standing
 - [x] Roles and privacy scoping enforced on the server
 - [x] Student self-service for commitments (baseline submission, weekly updates) with instructor approval, effective-week choice, and reversal
