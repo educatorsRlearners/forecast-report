@@ -268,3 +268,34 @@ def test_stale_on_source_failure(app, instructor, clock):
         assert instructor.get("/classes/c1/status").json()["stale"] is True
     finally:
         app.state.ctx.db.fail = False
+
+
+def test_me_requires_a_token(anon):
+    assert anon.get("/me").status_code == 401
+
+
+def test_me_for_the_instructor(instructor):
+    body = instructor.get("/me").json()
+    assert body == {"role": "instructor", "displayName": "Demo instructor", "classIds": ["c1", "c2"]}
+
+
+def test_me_for_a_student(ada):
+    body = ada.get("/me").json()
+    assert body["role"] == "student"
+    assert body["studentId"] == "s01"
+    assert body["classIds"] == ["c1"]
+    assert body["displayName"]
+
+
+def test_me_for_a_student_in_the_second_class(app):
+    from tests.conftest import _client
+
+    body = _client(app, "t01").get("/me").json()
+    assert body["classIds"] == ["c2"]
+
+
+def test_me_rejects_an_unknown_code(app):
+    from tests.conftest import _client
+
+    assert _client(app, "nonsense").get("/me").status_code == 401
+    assert _client(app, "s99").get("/me").status_code == 401

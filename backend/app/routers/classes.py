@@ -12,6 +12,7 @@ from app.models import (
     LeagueSettings,
     LeagueSettingsPatch,
     LoginOptions,
+    Me,
 )
 from app.scoring import normalise_weights
 from app.service import latest_complete_week_id
@@ -31,6 +32,23 @@ def get_login_options(ctx=Depends(get_ctx)):
             "students": [{"id": s.id, "display_name": s.display_name} for s in students],
         })
     return {"classes": classes}
+
+
+@router.get("/me", response_model=Me, response_model_exclude_none=True, tags=["login"],
+            responses={401: {"description": "Missing/invalid Bearer token"}})
+def get_me(caller: Caller = Depends(get_caller), ctx=Depends(get_ctx)):
+    """Who the token belongs to, so the browser never parses the token itself."""
+    if caller.role == "student":
+        sid = caller.studentId or ""
+        class_ids = student_class_ids(ctx, sid)
+        if not class_ids:
+            raise HTTPException(status_code=401, detail="Unknown student.")
+        student = next((s for c in class_ids for s in ctx.db.list_students(c) if s.id == sid), None)
+        return {"role": "student", "displayName": student.display_name if student else sid,
+                "studentId": sid, "classIds": class_ids}
+    iid = instructor_id_of(caller)
+    return {"role": caller.role, "displayName": "Demo instructor" if iid == "i1" else "Instructor",
+            "classIds": [c.id for c in ctx.db.list_classes(iid)]}
 
 
 @router.get("/classes", response_model=list[Class], tags=["classes"],

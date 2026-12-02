@@ -118,6 +118,7 @@ def validate_body(registry, schema_name, payload):
 def test_response_bodies_match_declared_schemas(registry, authed):
     checks = [
         ("Bootstrap", authed.get("/classes/c1/bootstrap")),
+        ("Me", authed.get("/me")),
         ("Commitments", authed.get("/me/commitments", params={"classId": "c1", "studentId": "s01"})),
     ]
     for schema_name, res in checks:

@@ -1,25 +1,11 @@
 openapi: 3.1.0
 info:
-  title: League Table Backend (as expected by frontend/services/api.js)
+  title: League Table Backend
   version: 1.0.0
   description: |
-    Backend contract derived exclusively from the frontend API client
-    (`frontend/services/api.js`, `mockSource.js`, `scoring.js`, `risk.js`,
-    `tests.js`, and callers in `frontend/League Table.dc.html`).
-
-    Note on `.claude/settings.json`: it only enables editor plugins
-    (`typescript-lsp`, `code-simplifier`) — there are no extra data-source
-    tools to consult, so this spec is grounded in the files above.
-
-    Conventions used by the frontend:
-    - `createApi({ source, store })` fans out reads to a DataSource
-      (students/criteria/weeks/entries) and an AppStore (settings,
-      commitments, risk, notes). The HTTP surface below is what a FastAPI
-      service must expose to replace it.
-    - Every method sends a `caller` object (`{ role: 'instructor' }` or
-      `{ role: 'student', studentId, classId }`). Over HTTP this maps to the
-      Bearer JWT identity; role/ownership rules are documented per endpoint.
-    - Scores: raw 0-100 weighted sum (missing criteria excluded + rescaled).
+    Backend contract for the League Table web app (the React client in `frontend/`
+    generates its types from this document). Every client route lives under
+    `/app/`, so none collides with a path below.
 servers:
   - url: http://localhost:8000
 security:
@@ -50,6 +36,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginOptions'
+
+  /me:
+    get:
+      tags: [login]
+      summary: The signed-in caller
+      description: |
+        Any signed-in caller. Returns the role, display name, student id (students
+        only) and the ids of the classes the caller belongs to or teaches, so the
+        browser never parses the token to learn the role. 401 without a valid
+        token, or for a student id that is not on any roster.
+      responses:
+        '200':
+          description: The caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /classes:
     get:
@@ -783,6 +788,15 @@ components:
         name: { type: string, example: 'PHYS 204 · Mechanics' }
         instructor_id: { type: string, example: i1 }
         students: { type: array, items: { $ref: '#/components/schemas/LoginStudent' } }
+
+    Me:
+      type: object
+      required: [role, displayName, classIds]
+      properties:
+        role: { type: string, enum: [student, instructor, advisor], example: student }
+        displayName: { type: string, example: Amara Okafor }
+        studentId: { type: string, example: s01, description: Present for students only }
+        classIds: { type: array, items: { type: string }, example: [c1] }
 
     LoginOptions:
       type: object

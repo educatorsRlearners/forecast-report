@@ -37,6 +37,13 @@ class LoginOptions(BaseModel):
     classes: list[LoginClass]
 
 
+class Me(BaseModel):
+    role: Literal["student", "instructor", "advisor"]
+    displayName: str
+    studentId: str | None = None
+    classIds: list[str]
+
+
 class Week(BaseModel):
     id: str
     term_id: str
