@@ -1,0 +1,152 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { assertNoBannedWords } from "../wording/bannedWords";
+import { axeViolations } from "./axe";
+import { json, mockApi, renderApp } from "./harness";
+
+const LEVEL = { key: "support_recommended", label: "Support recommended", code: "-" };
+const factor = (key: string, label: string, opposite: string, band: string, value: number | null, unit: string, recent: { week: number; value: number | null }[]) => ({
+  key, label, opposite, band, bandLabel: band.replace("_", " "), code: band === "needs_support" ? "-" : "+", value, unit,
+  baseline: `${label}: ${band.replace("_", " ")} · 7 of 24 students`, recent,
+});
+const note = (id: string, extra = {}) => ({
+  id, authorId: "i1", authorName: "Demo instructor", authorRole: "instructor", body: `Body ${id}`, goalAgreed: null, goalMetAt: null,
+  createdAt: "2025-11-03T11:20:00Z", ...extra,
+});
+const REPORT = {
+  classId: "c1", studentId: "s04", displayName: "Dara Whitfield", week: 11, level: LEVEL,
+  focusArea: { key: "work_submitted", label: "Work handed in", goal: "Hand in the next 10 homework tasks to move work handed in toward 80%." },
+  focusText: "Work handed in", moveUp: "Attendance back to 70% would move this to Check-in could help",
+  forecast: { state: "available", label: "60-69 likely", message: null, caption: "x" },
+  factors: [
+    factor("work_submitted", "Work handed in", "missed assignments", "needs_support", 70.9, "%", [{ week: 10, value: 70 }, { week: 11, value: 70.9 }]),
+    factor("manageable_workload", "Manageable workload", "heavy week", "not_reported", null, "hours", [{ week: 11, value: null }]),
+  ],
+  legend: [{ key: "work_submitted", label: "Work handed in", text: "The share of set homework handed in, term to date." }],
+  context: { reported: false, totalHours: null, categories: [], activities: [], otherClasses: [], studyPlan: null, messages: [] },
+  history: [{ week: 10, level: LEVEL, focusArea: "Work handed in" }, { week: 11, level: LEVEL, focusArea: null }],
+  notes: [] as unknown[],
+  referrals: [],
+};
+
+function api(over: { notes?: unknown[]; report?: () => Response; post?: (body: Record<string, string>) => Response; patch?: () => Response } = {}) {
+  return mockApi(undefined, async (url, init) => {
+    if (url.pathname === "/classes/c1/students/s04/support") return over.report?.() ?? json({ ...REPORT, notes: over.notes ?? [] });
+    if (url.pathname === "/classes/c1/resources" || url.pathname === "/classes/c1/students/s04/referrals") return json([]);
+    if (url.pathname === "/classes/c1/settings") return json({ show_focus: false });
+    if (url.pathname === "/classes/c1/students/s04/notes" && init?.method === "POST")
+      return over.post?.(JSON.parse(String(init.body))) ?? json(note("n3", JSON.parse(String(init.body))), 201);
+    if (url.pathname.startsWith("/classes/c1/students/s04/notes/") && init?.method === "PATCH")
+      return over.patch?.() ?? json(note("n3", { goalAgreed: "Hand in 2 tasks", goalMetAt: "2025-12-01T10:00:00Z" }));
+    return undefined;
+  });
+}
+const URL_ = "/app/instructor/students/s04/support?class=c1&week=11&back=%2Fapp%2Finstructor%2Fdigest%3Fweek%3D11";
+afterEach(() => vi.unstubAllGlobals());
+
+describe("support report", () => {
+  it("shows the sections in order with text for every colour, and passes axe", async () => {
+    api({ notes: [note("n2")] });
+    renderApp(URL_, { token: "i1" });
+    await screen.findByRole("heading", { level: 1, name: "Support report: Dara Whitfield" });
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Summary, week 11", "Factors", "Context", "History", "Notes", "Referrals"]);
+    expect(screen.getByText("Focus area: Work handed in")).toBeVisible();
+    expect(screen.getByText(/Attendance back to 70% would move this/)).toBeVisible();
+    const table = screen.getByRole("table", { name: /Factors for Dara/ });
+    expect(within(table).getByText("(missed assignments)")).toBeVisible();
+    expect(within(table).getByText(/Needs support/)).toBeVisible();
+    expect(within(table).getByText("Work handed in: needs support · 7 of 24 students")).toBeVisible();
+    expect(within(table).getByText("Week 11: no entry")).toBeVisible();
+    expect(screen.getByText(/Weekly hours: not reported/)).toBeVisible();
+    expect(await screen.findByText("No referrals yet")).toBeVisible();
+    expect(screen.getByText(/rules applied to this class's data, not a prediction about the student/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/app/instructor/digest?week=11");
+    assertNoBannedWords(document.body.textContent ?? "");
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("states empty notes, load failure with retry, and 403", async () => {
+    api();
+    renderApp(URL_, { token: "i1" });
+    expect(await screen.findByText("No notes yet.")).toBeVisible();
+    vi.unstubAllGlobals();
+    api({ report: () => json({ message: "boom" }, 500) });
+    renderApp(URL_, { token: "i1" });
+    expect(await screen.findByText("The support report could not be loaded.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    vi.unstubAllGlobals();
+    api({ report: () => json({ message: "Instructor only." }, 403) });
+    renderApp(URL_, { token: "i1" });
+    expect(await screen.findByText("This page is for instructors.")).toBeVisible();
+  });
+
+  it("adds a note with a goal, counts the goal, and moves focus to the new note", async () => {
+    const user = userEvent.setup();
+    const fetchMock = api({ notes: [note("n2")] });
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+    expect(await axeViolations()).toEqual([]);
+    await user.type(within(dialog).getByLabelText("What was discussed and what support was offered"), "Talked");
+    await user.type(within(dialog).getByLabelText("Goal agreed (optional)"), "Hand in 2 tasks");
+    expect(within(dialog).getByText("15 of 140 characters")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2));
+    const heading = screen.getAllByRole("heading", { level: 3 })[0];
+    expect(heading.id).toBe("note-n3-heading");
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ body: "Talked", goalAgreed: "Hand in 2 tasks" });
+  });
+
+  it("shows an empty-note error beside the field and focuses it, and a server error", async () => {
+    const user = userEvent.setup();
+    api({ post: () => json({ message: "Goal agreed can have at most 140 characters.", errors: [{ field: "goalAgreed", message: "Goal agreed can have at most 140 characters." }] }, 422) });
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("What was discussed and what support was offered"));
+    await user.type(within(dialog).getByLabelText("What was discussed and what support was offered"), "x");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Goal agreed can have at most 140 characters.")).toBeVisible();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Goal agreed (optional)"));
+  });
+
+  it("marks a goal met for the author only", async () => {
+    const user = userEvent.setup();
+    api({ notes: [note("n3", { goalAgreed: "Hand in 2 tasks" }), note("n4", { authorName: "Instructor", goalAgreed: "Other goal" })] });
+    renderApp(URL_, { token: "i1" });
+    await screen.findByText("Goal agreed: Hand in 2 tasks");
+    expect(screen.getAllByRole("button", { name: "Mark goal met" })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Mark goal met" }));
+    expect(await screen.findByText("Goal met on 2025-12-01")).toBeVisible();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole("heading", { level: 3 })[0]));
+  });
+
+  it("is reached from a class view row", async () => {
+    const user = userEvent.setup();
+    mockApi(undefined, (url) => {
+      if (url.pathname === "/classes/c1/students") {
+        return json({ classId: "c1", week: 11, students: [{ studentId: "s04", displayName: "Dara Whitfield", score: 75.1, band: { label: "70-79", lower: 70, upper: 79 }, movement: null,
+          forecast: { state: "unavailable", label: null, message: "x", caption: null }, level: LEVEL, focusArea: null, workload: { hours: null, band: "not_reported" }, approval: "none" }] });
+      }
+      if (url.pathname === "/classes/c1/students/s04/support") return json(REPORT);
+      return undefined;
+    });
+    renderApp("/app/instructor/class?class=c1&week=11", { token: "i1" });
+    await user.click(await screen.findByRole("link", { name: "Support report for Dara Whitfield" }));
+    await screen.findByRole("heading", { level: 1, name: "Support report: Dara Whitfield" });
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/app/instructor/class?class=c1&week=11");
+  });
+
+  it("sends a student home", async () => {
+    api();
+    renderApp(URL_, { token: "s01" });
+    await screen.findByRole("heading", { level: 1, name: "My progress" });
+  });
+});

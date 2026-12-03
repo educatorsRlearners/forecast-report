@@ -57,6 +57,28 @@ def test_old_weekly_updates_table_gains_superseded_by_column(tmp_path):
     assert "superseded_by" in {c["name"] for c in inspect(store._engine).get_columns("weekly_updates")}
 
 
+def test_old_notes_table_gains_goal_and_role_columns(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'notes.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE notes (pk INTEGER PRIMARY KEY AUTOINCREMENT, id VARCHAR, instructor_id VARCHAR, "
+            "class_id VARCHAR, student_id VARCHAR, body TEXT, created_at VARCHAR)"))
+        conn.execute(text("INSERT INTO notes (id, instructor_id, class_id, student_id, body, created_at) "
+                          "VALUES ('n1', 'i1', 'c1', 's13', 'old', '2025-11-03T11:20:00Z')"))
+    engine.dispose()
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
+    assert {"author_role", "goal_agreed", "goal_met_at"} <= {c["name"] for c in inspect(store._engine).get_columns("notes")}
+    [note] = store.list_notes("c1", "s13")
+    assert (note["author_role"], note["goal_agreed"], note["goal_met_at"]) == ("instructor", None, None)
+    store._engine.dispose()
+    SqlAlchemyStore(database_url=url, class_ids=["c1"])._engine.dispose()  # a second start is a no-op
+
+
 def test_resolve_database_url_leaves_explicit_driver_alone():
     assert resolve_database_url("postgresql+psycopg2://user:pw@host:5432/db") == (
         "postgresql+psycopg2://user:pw@host:5432/db"
