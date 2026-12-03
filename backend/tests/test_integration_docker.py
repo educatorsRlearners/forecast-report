@@ -194,6 +194,42 @@ def test_stored_risk_settings_are_ignored_on_startup(stack):
         assert r.status_code == 200 and len(r.json()["students"]) == 24
 
 
+def test_support_reports_hand_calculated_on_postgres(stack):
+    expected = {"s04": ("Support recommended", "Work handed in"), "s10": ("Priority support", "Steady progress"),
+                "s02": ("Support recommended", "Manageable workload"), "s11": ("On track", None)}
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        for sid, (level, focus) in expected.items():
+            r = client.get(f"/classes/c1/students/{sid}/support", params={"week": 11}, headers=_auth("i1"))
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body["level"]["label"] == level and (body["focusArea"] or {}).get("label") == focus
+            assert body["referrals"] == []
+        assert client.get("/classes/c1/students/s04/support", headers=_auth("s01")).status_code == 403
+
+
+def test_notes_with_goal_persist_and_old_notes_table_is_upgraded(stack):
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        r = client.post("/classes/c1/students/s04/notes", json={"body": "Talked", "goalAgreed": "Hand in 2 tasks"},
+                        headers=_auth("i1"))
+        assert r.status_code == 201, r.text
+        note_id = r.json()["id"]
+        assert client.patch(f"/classes/c1/students/s04/notes/{note_id}", json={"goalMet": True},
+                            headers=_auth("i1")).status_code == 200
+    row = _row("notes", id=note_id)
+    assert row["author_role"] == "instructor" and row["goal_agreed"] == "Hand in 2 tasks" and row["goal_met_at"]
+    assert _row("change_log", action="note.goal_met", student_id="s04") is not None
+
+    # A database made before this slice has no goal or role columns; the next start adds them, keeping rows.
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        for column in ("author_role", "goal_agreed", "goal_met_at"):
+            conn.execute(f"ALTER TABLE notes DROP COLUMN {column}")
+    restart = _compose("restart", "backend")
+    assert restart.returncode == 0, restart.stderr
+    _wait_until_healthy()
+    old = _row("notes", id="n1")
+    assert old["author_role"] == "instructor" and old["goal_agreed"] is None and old["goal_met_at"] is None
+
+
 def _active_baseline_id(client: httpx.Client) -> str:
     r = client.get("/me/commitments", params={"classId": "c1", "studentId": "s01"}, headers=_auth("s01"))
     assert r.status_code == 200
