@@ -196,7 +196,7 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
             aria-invalid={error?.field === "goal"}
             aria-describedby={error?.field === "goal" ? "note-error note-goal-count" : "note-goal-count"}
           />
-          <span id="note-goal-count" className="text-note">
+          <span id="note-goal-count">
             {goal.length} of {GOAL_MAX} characters
           </span>
           {error?.field === "goal" && (

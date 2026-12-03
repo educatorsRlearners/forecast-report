@@ -80,7 +80,7 @@ def _sort_key(status: str, row: dict) -> tuple:
     return (group, score, row["student"].display_name)
 
 
-def _digest_group(ctx, snap, klass, instructor_id: str, week: int) -> dict:
+def _digest_group(ctx, snap, klass, week: int) -> dict:
     class_time = ctx.store.get_commitment_settings(klass.id)["class_time"]
     now = class_support(snap, class_time, week)
     before = {r["student"].id: r for r in class_support(snap, class_time, week - 1)} if week > 1 else {}
@@ -118,7 +118,7 @@ def get_digest(week: int | None = WeekQuery, caller: Caller = Depends(require_in
     groups = []
     for klass in ctx.db.list_classes(instructor_id):
         snap = need_class(ctx, klass.id)
-        groups.append(_digest_group(ctx, snap, klass, instructor_id,
+        groups.append(_digest_group(ctx, snap, klass,
                                     week if week is not None else evaluation_week_number(snap)))
     return {"groups": groups}
 
