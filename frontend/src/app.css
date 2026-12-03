@@ -117,3 +117,19 @@ a { color: var(--color-accent-700); }
 /* Table headings: the design system's 60% ink fails 4.5:1; row headers are the row's identifier, so they read as body text. */
 .table th { color: var(--color-neutral-800); }
 .table tbody th { font-size: inherit; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--color-text); }
+
+/* Support screens: the table sorts from its headers; chips carry text and a code beside the colour. */
+.sort-button { background: none; border: 0; padding: var(--space-1) 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-decoration: underline; }
+.sort-button:focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: 2px; }
+th[aria-sort="ascending"] .sort-button::after { content: " (ascending)"; font-weight: 400; }
+th[aria-sort="descending"] .sort-button::after { content: " (descending)"; font-weight: 400; }
+.filter-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.filter-row > .field { min-width: 10rem; }
+.level-chip { border: 2px solid var(--color-neutral-700); color: var(--color-text); white-space: nowrap; }
+.level-on_track { background: var(--color-accent-2-100); }
+.level-check_in { background: var(--color-accent-100); }
+.level-support_recommended { background: var(--color-accent-200); border-color: var(--color-accent-800); }
+.level-priority_support { background: var(--color-accent-800); border-color: var(--color-text); color: var(--color-bg); }
+.level-none { background: var(--color-neutral-200); }
+.level-code { font-weight: 700; }
+.progress-note { margin: var(--space-1) 0 0; font-weight: 600; }

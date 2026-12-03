@@ -180,6 +180,20 @@ def test_v1_league_settings_columns_are_dropped_on_startup(stack):
     assert _row("league_settings", class_id="c2")["weights"] == weights
 
 
+def test_stored_risk_settings_are_ignored_on_startup(stack):
+    """A Postgres database made before risk settings were removed still holds the table and starts fine."""
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS risk_settings "
+                     "(class_id VARCHAR NOT NULL PRIMARY KEY, thresholds JSON, active JSON)")
+        conn.execute("INSERT INTO risk_settings VALUES ('c1', '{}', '{}') ON CONFLICT DO NOTHING")
+    restart = _compose("restart", "backend")
+    assert restart.returncode == 0, restart.stderr
+    _wait_until_healthy()
+    with httpx.Client(base_url=BASE_URL, timeout=5.0) as client:
+        r = client.get("/classes/c1/students", params={"week": 11}, headers=_auth("i1"))
+        assert r.status_code == 200 and len(r.json()["students"]) == 24
+
+
 def _active_baseline_id(client: httpx.Client) -> str:
     r = client.get("/me/commitments", params={"classId": "c1", "studentId": "s01"}, headers=_auth("s01"))
     assert r.status_code == 200

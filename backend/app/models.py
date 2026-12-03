@@ -409,71 +409,6 @@ class StudentWeeklyUpdate(BaseModel):
     display_name: str
 
 
-class Signal(BaseModel):
-    key: str
-    label: str
-    active: bool
-    on: bool
-    summary: str
-    evidence: list[dict[str, str]]
-
-
-class RiskMetrics(BaseModel):
-    declineRun: int = 0
-    missedAssignments: int = 0
-    attendancePct: float | None = None
-    participationPct: float | None = None
-    projected: float | None = None
-    hours: float | None = None
-    missingRun: int = 0
-
-
-class RiskThresholds(BaseModel):
-    declineWeeks: int = 3
-    missedAssignments: int = 2
-    attendancePct: float = 70
-    participationPct: float = 50
-    projectedGrade: float = 60
-    commitmentHours: float = 20
-    missingWeeks: int = 2
-
-
-class RiskSettings(BaseModel):
-    thresholds: RiskThresholds = Field(default_factory=RiskThresholds)
-    active: dict[str, bool] = Field(default_factory=lambda: {
-        "downward_trend": True, "missed_engagement": True, "low_projected_grade": True,
-        "heavy_commitments": True, "missing_data": True})
-
-
-class RiskSettingsPatch(BaseModel):
-    thresholds: dict[str, float | int] | None = None
-    active: dict[str, bool] | None = None
-
-
-class DigestRow(BaseModel):
-    student_id: str
-    display_name: str
-    level: str
-    status: Literal["new", "still", "cleared"]
-    priorLevel: str | None = None
-    signals: list[str] = Field(default_factory=list)
-    notes: int = 0
-
-
-class DigestGroup(BaseModel):
-    classId: str
-    className: str
-    week: int
-    comparedWith: int | None = None
-    rows: list[DigestRow] = Field(default_factory=list)
-
-
-class Digest(BaseModel):
-    instructorId: str
-    groups: list[DigestGroup] = Field(default_factory=list)
-    computedAt: str
-
-
 class Note(BaseModel):
     id: str
     instructor_id: str
@@ -487,29 +422,68 @@ class NoteRequest(BaseModel):
     body: str
 
 
-class RiskRecord(BaseModel):
+class LevelView(BaseModel):
+    key: Literal["on_track", "check_in", "support_recommended", "priority_support"]
+    label: str
+    code: str
+
+
+class FocusAreaView(BaseModel):
+    key: str
+    label: str
+    goal: str
+
+
+class WorkloadView(BaseModel):
+    hours: float | None = None
+    band: Literal["on_track", "could_help", "needs_support", "not_reported"]
+
+
+class ClassViewRow(BaseModel):
+    studentId: str
+    displayName: str
+    score: float | None = None
+    band: BandLabel | None = None
+    movement: str | None = None
+    forecast: ForecastView
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    workload: WorkloadView
+    approval: Literal["approved", "pending", "rejected", "none"]
+
+
+class ClassView(BaseModel):
+    classId: str
+    week: int
+    students: list[ClassViewRow]
+
+
+class DigestRow(BaseModel):
+    studentId: str
+    displayName: str
     classId: str
     className: str
-    student_id: str
-    display_name: str
-    week: int
-    level: str
-    oneAway: str | None = None
-    signals: list[Signal]
-    metrics: RiskMetrics
-    thresholds: RiskThresholds
-    history: list[dict[str, Any]] = Field(default_factory=list)
-    notes: list[Note] = Field(default_factory=list)
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    status: Literal["new", "still", "back_on_track"]
+    statusLabel: str
+    progressNote: str | None = None
+    notes: int = 0
+    referrals: int = 0
 
 
-class Standing(BaseModel):
-    student_id: str
-    display_name: str
+class DigestGroup(BaseModel):
+    classId: str
+    className: str
     week: int
-    level: str
-    signals: list[Signal]
-    metrics: RiskMetrics
-    help: str
+    comparedWith: int | None = None
+    header: str
+    message: str | None = None
+    rows: list[DigestRow]
+
+
+class StaffDigest(BaseModel):
+    groups: list[DigestGroup]
 
 
 class RefreshResult(BaseModel):

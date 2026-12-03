@@ -111,6 +111,6 @@ def save_settings(classId: str, patch: LeagueSettingsPatch,
         except InvalidBands as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     saved = ctx.store.save_league_settings(classId, data)
-    # bust cache so bootstrap and risk use new settings
+    # bust cache so bootstrap and scores use new settings
     ctx.service.invalidate(classId)
     return {"weights": saved.get("weights"), "bands": saved.get("bands") or DEFAULT_BANDS}

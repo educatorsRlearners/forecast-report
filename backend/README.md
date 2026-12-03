@@ -2,7 +2,7 @@
 
 FastAPI service implementing `../openapi.yaml`, running on a seeded in-memory
 toy data source until a real adapter replaces it. Read-write state (league
-settings, commitments, risk settings, notes) lives in a SQLAlchemy-backed
+settings, commitments, notes) lives in a SQLAlchemy-backed
 `AppStore`; set `DATABASE_URL` to point it at a real database (defaults to an
 in-memory SQLite DB, so a fresh, empty store every run).
 
@@ -48,14 +48,14 @@ The server also serves `../frontend`, so open http://localhost:8000 for the app.
 | --- | --- |
 | `app/main.py` | `create_app(db, store, clock, ...)`, so tests and later adapters can inject their own |
 | `app/datasource.py` | The read-only `DataSource` interface an adapter implements |
-| `app/store.py` | The read-write `AppStore` interface and `SqlAlchemyStore`: league settings, baselines, weekly updates, risk settings/snapshots, notes |
+| `app/store.py` | The read-write `AppStore` interface and `SqlAlchemyStore`: league settings, baselines, weekly updates, notes |
 | `app/db.py`, `app/db_models.py` | SQLAlchemy engine/session setup (`DATABASE_URL`-configured, database-agnostic) and the ORM tables `SqlAlchemyStore` uses |
 | `app/auth.py` | Bearer caller parsing (`Caller`) + instructor guard |
 | `app/mock_db.py`, `app/toy_seed.py` | The toy `DataSource` and seeded demo classes (2 × 24 students, 16 weeks) with commitments and notes, |
 | `app/scoring.py` | Pure scoring: weighted raw, hours resolution, factor/cap, windows, competition ranks, gaps |
-| `app/risk.py` | Pure risk engine: five signals, levels, digest diff |
+| `app/support.py` | Pure support engine: seven factors, levels, focus area, goal, digest status |
 | `app/service.py` | 60 s cache, stale-snapshot fallback, data check, refresh cooldown, ranking/risk helpers |
-| `app/routers/` | `classes.py` (classes/bootstrap/explainer/settings), `ranking.py`, `risk.py` (commitments/digest/risk/notes/standing), `data.py` (refresh/status) |
+| `app/routers/` | `classes.py` (classes/bootstrap/explainer/settings), `ranking.py`, `commitments.py`, `notes.py`, `scores.py`, `support.py` (class view and digest), `data.py` (refresh/status) |
 
 To point the store at Postgres or another SQLAlchemy-supported database, just change
 `DATABASE_URL` — `SqlAlchemyStore` doesn't assume SQLite. To swap in a real scores

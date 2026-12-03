@@ -306,7 +306,7 @@ def test_students_cannot_see_other_students_hours(app, instructor, ada):
         text = json.dumps(payload)
         assert "old_values" not in text and "new_values" not in text and "s02" not in text
 
-    assert ada.get("/classes/c1/students/s02/risk").status_code == 403
+    assert ada.get("/classes/c1/students/s02/progress").status_code == 403
     assert ada.post("/classes/c1/commitments/weekly-updates/c1-u1/reverse").status_code == 403
 
 

@@ -196,6 +196,11 @@ def validate_bands(bands: list[dict]) -> list[dict]:
     return out
 
 
+def pass_mark(bands: list[dict]) -> int:
+    """Lower boundary of the lowest passing band (the second band): 60 by default. Spec 4.2."""
+    return bands[1]["lower"]
+
+
 def band_label(band: dict) -> str:
     return f"{band['lower']}-{band['upper']}"
 

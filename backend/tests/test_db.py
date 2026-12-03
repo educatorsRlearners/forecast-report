@@ -131,3 +131,24 @@ def test_fresh_database_has_no_retired_league_settings_columns():
 
     store = SqlAlchemyStore(class_ids=["c1"])
     assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands"}
+
+
+def test_stored_risk_settings_are_ignored_on_open(tmp_path):
+    """A database made before risk settings were removed still holds the table; the store leaves it alone."""
+    from sqlalchemy import create_engine, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE risk_settings (class_id VARCHAR NOT NULL PRIMARY KEY, thresholds JSON, active JSON)"))
+        conn.execute(text("INSERT INTO risk_settings VALUES ('c1', '{\"attendancePct\": 70}', '{}')"))
+    engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
+    assert store.get_league_settings("c1") == {"weights": None, "bands": None}
+    assert not hasattr(store, "get_risk_settings")
+    with store._engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM risk_settings")).scalar() == 1
+    store._engine.dispose()

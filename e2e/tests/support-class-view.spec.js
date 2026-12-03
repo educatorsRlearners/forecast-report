@@ -1,0 +1,94 @@
+// Class view and digest (#181): the instructor sorts and filters every student, then opens the
+// digest. Read-only, so the seed is left as found. Axe, keyboard and 375 px checks run here too.
+
+const { test, expect } = require("@playwright/test");
+const { CODES, loginAsInstructor, loginAsStudent } = require("./support/auth");
+const { expectAccessible } = require("./support/axe");
+
+const CLASS_C1_WEEK_11 = "/app/instructor/class?class=c1&week=11";
+const asToken = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+
+const rowHeaders = (page) => page.getByRole("table", { name: /every student/ }).locator("tbody th");
+
+test("the instructor sorts and filters the class view, then opens the digest", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.getByRole("link", { name: "Class view" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Class view" })).toBeVisible();
+
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  const dara = page.getByRole("row", { name: /Dara Whitfield/ });
+  await expect(dara.getByText("Support recommended")).toBeVisible();
+  await expect(dara.getByText("Work handed in")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Support levels" })).toBeVisible();
+  await expectAccessible(page, { label: "class view, week 11" });
+
+  await page.getByRole("button", { name: "Score" }).click();
+  await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
+  await expect(rowHeaders(page).first()).toHaveText("Tessa Vermeulen");
+
+  await page.locator("#filter-level").selectOption("Priority support");
+  await expect(rowHeaders(page)).toHaveText(["Tessa Vermeulen", "Jonas Reuter", "Rosa Ibarra"]);
+  await expectAccessible(page, { label: "class view filtered to Priority support" });
+
+  await page.goto("/app/instructor/digest");
+  await expect(page.getByRole("heading", { level: 1, name: "Digest" })).toBeVisible();
+  await page.getByLabel("Week").selectOption("11");
+  await expect(page.getByText("13 of 24 students have a focus area this week.")).toBeVisible();
+  const greta = page.getByRole("row", { name: /Greta Lindqvist/ });
+  await expect(greta.getByText("Back on track", { exact: true })).toBeVisible();
+  await expect(greta.getByText("Back on track this week.")).toBeVisible();
+  await expectAccessible(page, { label: "digest, week 11" });
+});
+
+test("the class view and digest pass axe", async ({ page }) => {
+  await loginAsInstructor(page);
+  await expectAccessible(page, { route: "/app/instructor/class" });
+  await expectAccessible(page, { route: "/app/instructor/digest" });
+});
+
+test("sorting and filtering work from the keyboard alone", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  const score = page.getByRole("button", { name: "Score" });
+  await score.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
+  await page.locator("#filter-level").selectOption("On track"); // a native select, operable by keyboard
+  await expect(rowHeaders(page).first()).not.toHaveText("Tessa Vermeulen");
+  await page.goto("/app/instructor/digest");
+  await page.getByLabel("Week").selectOption("11");
+  const link = page.getByRole("link", { name: /^Students at / }).first();
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/app\/instructor\/class\?class=c1&week=11&level=priority_support/);
+  await expect(rowHeaders(page)).toHaveCount(3);
+});
+
+test("the pages fit at 375 px; the wide table scrolls inside its own region", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await loginAsInstructor(page);
+  for (const route of [CLASS_C1_WEEK_11, "/app/instructor/digest?week=11"]) {
+    await page.goto(route);
+    await expect(page.getByRole("table").first()).toBeVisible();
+    const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+    expect(widths.doc, route).toBeLessThanOrEqual(widths.view);
+    await expectAccessible(page, { label: `${route} at 375 px` });
+  }
+  await page.goto(CLASS_C1_WEEK_11);
+  const region = page.getByRole("region", { name: /every student/ });
+  await expect(region).toHaveAttribute("tabindex", "0");
+});
+
+test("a student gets 403 from both endpoints and is sent home from both screens", async ({ page, request }) => {
+  expect((await request.get("/classes/c1/students?week=11", asToken(CODES.student))).status()).toBe(403);
+  expect((await request.get("/staff/digest?week=11", asToken(CODES.student))).status()).toBe(403);
+  expect((await request.get("/staff/digest?week=17", asToken(CODES.instructor))).status()).toBe(422);
+  await loginAsStudent(page);
+  for (const route of ["/app/instructor/class", "/app/instructor/digest"]) {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/app\/student$/);
+    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
+  }
+});

@@ -899,7 +899,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/instructor/digest": {
+    "/classes/{classId}/students": {
         parameters: {
             query?: never;
             header?: never;
@@ -907,39 +907,57 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cross-class risk digest
-         * @description Frontend: `getDigest({ week })`.
-         *     Auth: instructor-only. The instructor is identified by the Bearer
-         *     token, not a client-supplied id. Covers every class taught. Each
-         *     class group is evaluated at `week` (or, if omitted, that class's own
-         *     latest complete week) and compared against week `week - 1`
-         *     (`comparedWith: null` when `week` is 1). Only rows with status
-         *     new|still|cleared (never `quiet`) are returned, sorted by level
-         *     severity.
+         * Class view (instructor)
+         * @description Frontend: `getClassView({ classId, week })`. Auth: instructor of the
+         *     class only; a student gets 403 and no token gets 401. One row per
+         *     active student who has joined by `week` (default: the latest complete
+         *     week). Derived on each request, nothing is stored. The score is the
+         *     exact term-to-date score, the band a range, the forecast the same
+         *     label and state the progress endpoint returns (never a number). In a
+         *     week in which nobody has entries, `score` and `level` are null.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Week number to evaluate. Defaults to each class's own latest complete week. */
                     week?: number;
                 };
                 header?: never;
-                path?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Digest payload */
+                /** @description The class view */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Digest"];
+                        "application/json": components["schemas"]["ClassView"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
+                /** @description Unknown class */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The week is outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
@@ -950,7 +968,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/classes/{classId}/students/{studentId}/risk": {
+    "/staff/digest": {
         parameters: {
             query?: never;
             header?: never;
@@ -958,46 +976,40 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Risk record (instructor) / own standing source (student)
-         * @description Frontend: `getRiskRecord({ classId, studentId, caller })`.
-         *     Auth: instructor gets everything incl. `notes`; student only own record
-         *     and receives `notes: []`. Other student's record -> 403. Unknown
-         *     student -> 404. Includes 5 signals (on or off) with summaries+evidence,
-         *     metrics, thresholds in force, and per-week level history.
+         * Weekly digest (instructor)
+         * @description Frontend: `getDigest({ week })`. Auth: instructor only (an advisor or
+         *     a student gets 403). Covers every class the instructor teaches. Each
+         *     group compares `week` with the week before (`comparedWith` is null in
+         *     week 1). Rows are ordered Priority support, Support recommended,
+         *     Check-in could help, then back on track; within a group, lowest
+         *     term-to-date score first, then name. `message` is set when `rows` is
+         *     empty.
          */
         get: {
             parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    classId: components["parameters"]["ClassId"];
-                    studentId: components["parameters"]["StudentId"];
+                query?: {
+                    /** @description Week number. Defaults to each class's own latest complete week. */
+                    week?: number;
                 };
+                header?: never;
+                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Risk record */
+                /** @description The digest */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["RiskRecord"];
+                        "application/json": components["schemas"]["StaffDigest"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
-                /** @description Student opened another student's standing */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description No such student in this class */
-                404: {
+                403: components["responses"]["Forbidden"];
+                /** @description The week is outside 1 to 16 */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1079,139 +1091,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/classes/{classId}/risk-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get per-class risk thresholds
-         * @description Frontend: `getRiskSettings(classId)`. Per-class; never crosses over.
-         *     Auth: instructor.
-         */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    classId: components["parameters"]["ClassId"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Risk settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RiskSettings"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-            };
-        };
-        /**
-         * Save per-class risk thresholds
-         * @description Frontend: `saveRiskSettings(classId, patch)`. Partial `{ thresholds,
-         *     active }` merged server-side. Recomputes going forward; stored
-         *     snapshots keep levels in effect at the time (history not rewritten).
-         *     Auth: instructor.
-         */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    classId: components["parameters"]["ClassId"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RiskSettingsPatch"];
-                };
-            };
-            responses: {
-                /** @description Saved risk settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RiskSettings"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/me/standing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Student's own level and signals, nothing else
-         * @description Frontend: `getMyStanding({ classId, studentId, caller })`.
-         *     Auth: student own only -> else 403. Lists only signals that are on,
-         *     plus `help` pointer. Contains no `notes`, no comparison with
-         *     classmates, no other student data.
-         */
-        get: {
-            parameters: {
-                query: {
-                    classId: string;
-                    studentId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Own standing */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Standing"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                /** @description Student asked for another student's standing */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1975,94 +1854,86 @@ export interface components {
             student_id: string;
             display_name: string;
         };
-        Signal: {
+        /** @description A support level (spec 9.2). Instructor-only; never in a student response. */
+        SupportLevel: {
             /** @enum {string} */
-            key: "downward_trend" | "missed_engagement" | "low_projected_grade" | "heavy_commitments" | "missing_data";
+            key: "on_track" | "check_in" | "support_recommended" | "priority_support";
+            /** @example Support recommended */
             label: string;
-            active: boolean;
-            on: boolean;
-            summary: string;
-            evidence: {
-                label: string;
-                value: string;
-            }[];
+            /**
+             * @description Text equivalent of the colour
+             * @enum {string}
+             */
+            code: "+" | "avg" | "-" | "- -";
         };
-        RiskMetrics: {
-            declineRun?: number;
-            missedAssignments?: number;
-            attendancePct?: number | null;
-            participationPct?: number | null;
-            projected?: number | null;
-            hours?: number | null;
-            missingRun?: number;
+        /** @description The needs-support factor furthest into its band (spec 9.4, MVP rule), with its goal. */
+        FocusArea: {
+            /** @example work_submitted */
+            key: string;
+            /** @example Work handed in */
+            label: string;
+            /** @example Hand in the next 10 homework tasks to reach 80%. */
+            goal: string;
         };
-        RiskThresholds: {
-            /** @example 3 */
-            declineWeeks: number;
-            /** @example 2 */
-            missedAssignments: number;
-            /** @example 70 */
-            attendancePct: number;
-            /** @example 50 */
-            participationPct: number;
-            /** @example 60 */
-            projectedGrade: number;
-            /** @example 20 */
-            commitmentHours: number;
-            /** @example 2 */
-            missingWeeks: number;
+        Workload: {
+            /** @description Weekly total hours; null when not reported */
+            hours: number | null;
+            /** @enum {string} */
+            band: "on_track" | "could_help" | "needs_support" | "not_reported";
         };
-        RiskSettings: {
-            thresholds: components["schemas"]["RiskThresholds"];
-            active: {
-                downward_trend: boolean;
-                missed_engagement: boolean;
-                low_projected_grade: boolean;
-                heavy_commitments: boolean;
-                missing_data: boolean;
-            };
+        ClassViewRow: {
+            studentId: string;
+            displayName: string;
+            /** @description Term-to-date score to one decimal */
+            score: number | null;
+            band: components["schemas"]["BandLabel"] | null;
+            /** @example same band */
+            movement: string | null;
+            forecast: components["schemas"]["Forecast"];
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
+            workload: components["schemas"]["Workload"];
+            /** @enum {string} */
+            approval: "approved" | "pending" | "rejected" | "none";
         };
-        RiskSettingsPatch: {
-            thresholds?: {
-                declineWeeks?: number;
-                missedAssignments?: number;
-                attendancePct?: number;
-                participationPct?: number;
-                projectedGrade?: number;
-                commitmentHours?: number;
-                missingWeeks?: number;
-            };
-            active?: {
-                downward_trend?: boolean;
-                missed_engagement?: boolean;
-                low_projected_grade?: boolean;
-                heavy_commitments?: boolean;
-                missing_data?: boolean;
-            };
+        ClassView: {
+            classId: string;
+            week: number;
+            students: components["schemas"]["ClassViewRow"][];
         };
         DigestRow: {
-            student_id: string;
-            display_name: string;
+            studentId: string;
+            displayName: string;
+            classId: string;
+            className: string;
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
             /** @enum {string} */
-            level: "Not flagged" | "Watch" | "At risk" | "High risk";
+            status: "new" | "still" | "back_on_track";
             /** @enum {string} */
-            status: "new" | "still" | "cleared";
-            priorLevel?: string | null;
-            /** @description Labels of signals on */
-            signals: string[];
+            statusLabel: "New" | "Still" | "Back on track";
+            /**
+             * @description Set on back-on-track rows
+             * @example Back on track: attendance now 78%.
+             */
+            progressNote: string | null;
             notes: number;
+            /** @description 0 until referrals exist */
+            referrals: number;
         };
-        Digest: {
-            instructorId: string;
-            groups: {
-                classId: string;
-                className: string;
-                week: number;
-                comparedWith: number | null;
-                rows: components["schemas"]["DigestRow"][];
-            }[];
-            /** Format: date-time */
-            computedAt: string;
+        DigestGroup: {
+            classId: string;
+            className: string;
+            week: number;
+            comparedWith: number | null;
+            /** @example 13 of 24 students have a focus area this week. */
+            header: string;
+            /** @example No students need a check-in this week */
+            message: string | null;
+            rows: components["schemas"]["DigestRow"][];
+        };
+        StaffDigest: {
+            groups: components["schemas"]["DigestGroup"][];
         };
         Note: {
             id: string;
@@ -2072,35 +1943,6 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
-        };
-        RiskRecord: {
-            classId: string;
-            className: string;
-            student_id: string;
-            display_name: string;
-            week: number;
-            level: string;
-            oneAway?: string | null;
-            signals: components["schemas"]["Signal"][];
-            metrics: components["schemas"]["RiskMetrics"];
-            thresholds: components["schemas"]["RiskThresholds"];
-            history: {
-                week_number: number;
-                level: string;
-                count: number;
-            }[];
-            /** @description Instructor-private; always [] for a student caller */
-            notes: components["schemas"]["Note"][];
-        };
-        Standing: {
-            student_id: string;
-            display_name: string;
-            week: number;
-            level: string;
-            /** @description Only signals with on=true */
-            signals: components["schemas"]["Signal"][];
-            metrics: components["schemas"]["RiskMetrics"];
-            help: string;
         };
     };
     responses: {

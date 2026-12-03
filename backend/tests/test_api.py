@@ -1,6 +1,5 @@
 """Functional tests for the spec endpoints."""
 
-import json
 
 from fastapi.testclient import TestClient
 
@@ -157,82 +156,11 @@ def test_weekly_update_edit_window_and_reversal(instructor, ben):
     assert after["byWeek"][-1]["source"] == "baseline"
 
 
-def test_digest(instructor):
-    digest = instructor.get("/instructor/digest").json()
-    assert len(digest["groups"]) == 2
-    for g in digest["groups"]:
-        assert g["rows"]
-        assert len(g["rows"]) <= 12
-        assert all(r["status"] in ("new", "still", "cleared") for r in g["rows"])
-        assert g["comparedWith"] == g["week"] - 1 or (g["week"] == 1 and g["comparedWith"] is None)
-    second = instructor.get("/instructor/digest").json()
-    assert second == digest
-
-
-def test_digest_week_param(instructor):
-    digest = instructor.get("/instructor/digest", params={"week": 5}).json()
-    for g in digest["groups"]:
-        assert g["week"] == 5
-        assert g["comparedWith"] == 4
-
-
-def test_risk_record(instructor, ada):
-    rec = instructor.get("/classes/c1/students/s01/risk").json()
-    assert rec["level"] == "Not flagged"
-    assert len(rec["signals"]) == 5
-    assert rec["thresholds"]["projectedGrade"] == 60
-    assert len(rec["history"]) > 1
-    assert rec["notes"] is not None
-    own = ada.get("/classes/c1/students/s01/risk").json()
-    assert own["notes"] == []
-    assert ada.get("/classes/c1/students/s02/risk").status_code == 403
-    assert instructor.get("/classes/c1/students/s99/risk").status_code == 404
-
-
-def test_risk_settings_per_class(instructor):
-    instructor.put("/classes/c1/risk-settings", json={"thresholds": {"commitmentHours": 5}})
-    a = instructor.get("/classes/c1/risk-settings").json()
-    b = instructor.get("/classes/c2/risk-settings").json()
-    assert a["thresholds"]["commitmentHours"] == 5 and b["thresholds"]["commitmentHours"] == 20
-
-
-def test_heavy_commitments_turns_on_at_the_threshold_using_plain_hours(instructor):
-    """s01 commits 12 work + 6 childcare hours: 18 hours, however the types were once weighted."""
-    def signal(threshold):
-        instructor.put("/classes/c1/risk-settings", json={"thresholds": {"commitmentHours": threshold}})
-        rec = instructor.get("/classes/c1/students/s01/risk").json()
-        return next(s for s in rec["signals"] if s["key"] == "heavy_commitments")
-
-    at = signal(18)
-    assert at["on"] is True
-    assert "18.0 hours" in at["summary"]
-    assert signal(18.5)["on"] is False
-    assert "weighted" not in json.dumps([at, signal(30)]).lower()
-
-
 def test_notes(instructor, ada):
-    before = instructor.get("/classes/c1/students/s13/risk").json()
     note = instructor.post("/classes/c1/students/s13/notes", json={"body": "  Called home 22 Sep  "}).json()
     assert note["body"] == "Called home 22 Sep"
-    after = instructor.get("/classes/c1/students/s13/risk").json()
-    assert len(after["notes"]) == len(before["notes"]) + 1
     assert instructor.post("/classes/c1/students/s13/notes", json={"body": "   "}).status_code == 400
     assert ada.post("/classes/c1/students/s13/notes", json={"body": "x"}).status_code == 403
-    own = ada.get("/classes/c1/students/s01/risk").json()
-    assert own["notes"] == []
-
-
-def test_standing(ada):
-    s = ada.get("/me/standing", params={"classId": "c1", "studentId": "s02",
-                                        }).status_code
-    assert s == 403
-    standing = ada.get("/me/standing", params={"classId": "c1", "studentId": "s01"}).json()
-    assert standing["signals"] == [x for x in standing["signals"] if x["on"]]
-    assert standing["help"]
-    text = json.dumps(standing).lower()
-    assert "notes" not in standing
-    for word in ["rank", "classmate", "fail", "likely to"]:
-        assert word not in text
 
 
 def test_settings_per_class(instructor):

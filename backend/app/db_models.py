@@ -18,14 +18,6 @@ class LeagueSettingsRow(Base):
     bands: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
 
-class RiskSettingsRow(Base):
-    __tablename__ = "risk_settings"
-
-    class_id: Mapped[str] = mapped_column(String, primary_key=True)
-    thresholds: Mapped[dict] = mapped_column(JSON, default=dict)
-    active: Mapped[dict] = mapped_column(JSON, default=dict)
-
-
 class BaselineRow(Base):
     __tablename__ = "baselines"
 

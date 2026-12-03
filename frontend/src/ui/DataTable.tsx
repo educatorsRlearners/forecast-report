@@ -7,6 +7,13 @@ export interface Column<Row> {
   cell: (row: Row) => ReactNode;
   /** Makes this column's cells `<th scope="row">`. */
   isRowHeader?: boolean;
+  /** Turns the header into a button that calls `onSort`. The caller sorts the rows. */
+  sortable?: boolean;
+}
+
+export interface SortState {
+  columnId: string;
+  direction: "ascending" | "descending";
 }
 
 export interface DataTableProps<Row> {
@@ -17,13 +24,17 @@ export interface DataTableProps<Row> {
   getRowId: (row: Row) => string;
   /** Shown in a single row when `rows` is empty. Required. */
   emptyText: string;
+  /** The current sort, shown with `aria-sort` on its column. */
+  sort?: SortState;
+  /** Called when a sortable header is pressed. */
+  onSort?: (columnId: string) => void;
 }
 
 // A scrolling region must take focus so keyboard users can scroll it (WCAG 2.1.1). Held in a
 // constant because jsx-a11y accepts an expression here but not a bare literal on a region.
 const SCROLL_REGION_TAB_INDEX = 0;
 
-export function DataTable<Row>({ caption, columns, rows, getRowId, emptyText }: DataTableProps<Row>) {
+export function DataTable<Row>({ caption, columns, rows, getRowId, emptyText, sort, onSort }: DataTableProps<Row>) {
   return (
     <div className="table-scroll" role="region" aria-label={caption} tabIndex={SCROLL_REGION_TAB_INDEX}>
       <table className="table">
@@ -31,8 +42,14 @@ export function DataTable<Row>({ caption, columns, rows, getRowId, emptyText }: 
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.id} scope="col">
-                {c.header}
+              <th key={c.id} scope="col" aria-sort={c.sortable ? (sort?.columnId === c.id ? sort.direction : "none") : undefined}>
+                {c.sortable ? (
+                  <button type="button" className="sort-button" onClick={() => onSort?.(c.id)}>
+                    {c.header}
+                  </button>
+                ) : (
+                  c.header
+                )}
               </th>
             ))}
           </tr>
