@@ -21,6 +21,7 @@ const studentDetailPaths = (studentId) => [
 const INSTRUCTOR_ONLY = [
   "/staff/digest",
   "/classes/c1/students",
+  "/classes/c1/students/s04/support",
   "/classes/c1/commitments/pending",
   "/classes/c1/commitments/weekly-updates",
   "/classes/c1/commitments/change-log",

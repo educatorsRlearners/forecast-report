@@ -16,3 +16,17 @@ export const getClassView = (classId: string, week: number, signal?: AbortSignal
 
 export const getDigest = (week: number, signal?: AbortSignal) =>
   request<StaffDigest>(`/staff/digest?week=${week}`, { signal });
+
+export type SupportReport = components["schemas"]["SupportReport"];
+export type ReportNote = components["schemas"]["Note"];
+
+const student = (classId: string, studentId: string) => `/classes/${enc(classId)}/students/${enc(studentId)}`;
+
+export const getSupportReport = (classId: string, studentId: string, week: number | null, signal?: AbortSignal) =>
+  request<SupportReport>(`${student(classId, studentId)}/support${week === null ? "" : `?week=${week}`}`, { signal });
+
+export const addNote = (classId: string, studentId: string, body: { body: string; goalAgreed?: string }) =>
+  request<ReportNote>(`${student(classId, studentId)}/notes`, { method: "POST", body });
+
+export const markGoalMet = (classId: string, studentId: string, noteId: string) =>
+  request<ReportNote>(`${student(classId, studentId)}/notes/${enc(noteId)}`, { method: "PATCH", body: { goalMet: true } });

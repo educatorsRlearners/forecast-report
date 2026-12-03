@@ -19,8 +19,10 @@ function describeViolations(violations) {
     .join("\n\n");
 }
 
-async function expectAccessible(page, { route, label } = {}) {
-  if (route) await page.goto(route);
+// A route with a parameter (":studentId") cannot be opened as written: pass the address to open as `goto`,
+// or `goto: false` to check the page as it is now (after clicks, or with a dialog open).
+async function expectAccessible(page, { route, label, goto = route } = {}) {
+  if (goto) await page.goto(goto);
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   const where = label ?? route ?? page.url();
   expect(

@@ -72,6 +72,10 @@ class NoteRow(Base):
     student_id: Mapped[str] = mapped_column(String, index=True)
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(String)
+    # instructor_id holds the author's id whatever the role (an advisor, #132, writes here too).
+    author_role: Mapped[str] = mapped_column(String, default="instructor", server_default="instructor")
+    goal_agreed: Mapped[str | None] = mapped_column(String, nullable=True)
+    goal_met_at: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class ChangeLogRow(Base):
