@@ -388,7 +388,12 @@ function parseRoutes(source) {
     if (!value || value.type !== "string" || value.terminated === false) {
       throw new Error(`${ROUTES_EXPORT}.${keyToken.value} in ${ROUTES_PATH} has a non-string-literal value; every route value must be a string literal`);
     }
-    if (entry.length > 3) throw new Error(`${ROUTES_EXPORT}.${keyToken.value} in ${ROUTES_PATH} has unparseable content after its value`);
+    // allow a trailing `as const` on an individual string-literal value
+    const rest = entry.slice(3);
+    const restOk =
+      rest.length === 0 ||
+      (rest.length === 2 && rest[0].type === "ident" && rest[0].value === "as" && rest[1].type === "ident" && rest[1].value === "const");
+    if (!restOk) throw new Error(`${ROUTES_EXPORT}.${keyToken.value} in ${ROUTES_PATH} has unparseable content after its value`);
     const route = normalizeRouteValue(value.value);
     if (!seen.has(route)) { seen.add(route); routes.push(route); }
   }

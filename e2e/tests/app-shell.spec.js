@@ -163,7 +163,7 @@ test.describe("accessibility (axe, WCAG 2.0 to 2.2 A and AA)", () => {
     await loginAsStudent(page);
     await page.goto("/app/instructor");
     await expect(page.getByRole("heading", { level: 1, name: "You do not have access to this page" })).toBeVisible();
-    await expectAccessible(page, { label: "403 screen" });
+    await expectAccessible(page, { label: "403 screen", route: "/app/instructor" });
   });
 
   test("404", async ({ page }) => {
