@@ -12,7 +12,7 @@ from app.service import evaluation_week_number
 router = APIRouter()
 ROLE = "instructor"  # the only author role until advisors (#132)
 
-NOTE_ERRORS = {401: {}, 403: {}, 404: {}, 422: {}}
+NOTE_ERRORS: dict[int | str, dict] = {401: {}, 403: {}, 404: {}, 422: {}}
 
 
 def author_name(author_id: str) -> str:
