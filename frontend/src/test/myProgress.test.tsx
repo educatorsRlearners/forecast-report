@@ -195,7 +195,7 @@ describe("My progress", () => {
     expect(screen.getByText(CAPTION)).toBeInTheDocument();
     expect(screen.getByText("As of week 12")).toBeInTheDocument();
     const movement = screen.getByText("Movement since last week: up one band");
-    const heading = screen.getByRole("heading", { level: 2, name: "Where you are heading" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Where you may finish this term" });
     expect(movement.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     assertNoBannedWords(pageText());
     expect(pageText()).not.toMatch(/\b[A-F][+-]?\s+(grade|band)\b/);

@@ -18,6 +18,7 @@ test.describe("My progress", () => {
     await expect(page.locator(".big-band")).toHaveText("80-89");
     await expect(page.getByText("1 points to 90-100")).toBeVisible();
     await expect(page.getByText(/likely$/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Where you may finish this term" })).toBeVisible();
     await expect(page.getByText(/^A projection from your scores so far this term/)).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(page.getByText("How your band is worked out")).toBeFocused();

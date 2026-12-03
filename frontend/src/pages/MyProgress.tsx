@@ -90,11 +90,9 @@ function Forecast({ progress }: { progress: StudentProgress }) {
   const { forecast, week } = progress;
   return (
     <section aria-labelledby="forecast-heading" className="card stack">
-      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final band" : "Where you are heading"}</h2>
+      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final band" : "Where you may finish this term"}</h2>
       {forecast.label ? (
-        <p>
-          <strong>{forecast.label}</strong>
-        </p>
+        <p className="forecast-range">{forecast.label}</p>
       ) : (
         <p>{forecast.message}</p>
       )}
