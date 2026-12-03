@@ -53,9 +53,10 @@ def test_bootstrap_shape(instructor):
 def test_commitments(instructor, ada):
     own = ada.get("/me/commitments", params={"classId": "c1", "studentId": "s01"}).json()
     assert len(own["byWeek"]) == 16
-    assert own["byWeek"][0]["hours"] == {"work": 12, "childcare": 6, "eldercare": 0}
+    assert {k: own["byWeek"][0]["hours"][k] for k in ("work", "childcare", "eldercare")} == {
+        "work": 12, "childcare": 6, "eldercare": 0}
     assert own["byWeek"][0]["source"] == "baseline"
-    assert set(own["byWeek"][0]) == {"week_number", "hours", "source"}
+    assert set(own["byWeek"][0]) == {"week_number", "hours", "source", "total", "band"}
     assert ada.get("/me/commitments", params={"classId": "c1", "studentId": "s02"}).status_code == 403
     full = instructor.get("/me/commitments", params={"classId": "c1", "studentId": "s02"}).json()
     assert full["studentId"] == "s02"
@@ -70,12 +71,12 @@ def test_baseline_submission_is_neutral_until_approved(app, instructor):
     assert set(before["editableWeeks"]) == {15, 16}
 
     r = liam.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s10"},
-                json={"work": 10, "childcare": 2, "eldercare": 0})
+                json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6})
     assert r.status_code == 200
     comm = r.json()
     assert comm["baseline"]["status"] == "pending"
     assert comm["activeBaseline"] is None
-    assert comm["byWeek"][-1]["hours"] == {"work": 0, "childcare": 0, "eldercare": 0}
+    assert comm["byWeek"][-1]["hours"]["work"] == 0 and comm["byWeek"][-1]["total"] is None
     assert comm["byWeek"][-1]["source"] == "none"
 
     pending = instructor.get("/classes/c1/commitments/pending").json()
@@ -91,7 +92,7 @@ def test_baseline_submission_is_neutral_until_approved(app, instructor):
 
     after = liam.get("/me/commitments", params={"classId": "c1", "studentId": "s10"}).json()
     assert after["activeBaseline"]["status"] == "approved"
-    assert after["byWeek"][-1]["hours"] == {"work": 10, "childcare": 2, "eldercare": 0}
+    assert after["byWeek"][-1]["hours"]["work"] == 10 and after["byWeek"][-1]["hours"]["childcare"] == 2
 
     # a second decision on the same (now-approved) baseline is a conflict
     assert instructor.post(f"/classes/c1/commitments/baselines/{baseline_id}/decide",
@@ -103,7 +104,7 @@ def test_baseline_rejection_and_ownership(app, instructor):
     mira.headers.update({"Authorization": "Bearer s13"})
 
     mira.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s13"},
-             json={"work": 5, "childcare": 0, "eldercare": 0})
+             json={"work": 5, "childcare": 0, "eldercare": 0, "study_this": 6})
     baseline_id = instructor.get("/classes/c1/commitments/pending").json()
     baseline_id = next(p["baseline"]["id"] for p in baseline_id if p["student_id"] == "s13")
 
@@ -116,16 +117,16 @@ def test_baseline_rejection_and_ownership(app, instructor):
 
     # only the owning student may submit or edit their own commitments
     assert instructor.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s13"},
-                          json={"work": 1, "childcare": 0, "eldercare": 0}).status_code == 403
+                          json={"work": 1, "childcare": 0, "eldercare": 0, "study_this": 6}).status_code == 403
     other = TestClient(app)
     other.headers.update({"Authorization": "Bearer s14"})
     assert other.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s13"},
-                     json={"work": 1, "childcare": 0, "eldercare": 0}).status_code == 403
+                     json={"work": 1, "childcare": 0, "eldercare": 0, "study_this": 6}).status_code == 403
 
 
 def test_commitment_hours_validation(ada):
     over_total = ada.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s01"},
-                         json={"work": 80, "childcare": 40, "eldercare": 1})
+                         json={"work": 80, "childcare": 40, "eldercare": 1, "study_this": 6})
     assert over_total.status_code == 422
     bad_step = ada.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s01"},
                        json={"work": 10.25, "childcare": 0, "eldercare": 0})
@@ -137,7 +138,7 @@ def test_commitment_hours_validation(ada):
 
 def test_weekly_update_edit_window_and_reversal(instructor, ben):
     assert ben.put("/me/commitments/weeks/1", params={"classId": "c1", "studentId": "s02"},
-                   json={"work": 3, "childcare": 0, "eldercare": 0}).status_code == 400
+                   json={"work": 3, "childcare": 0, "eldercare": 0}).status_code == 422
 
     r = ben.put("/me/commitments/weeks/16", params={"classId": "c1", "studentId": "s02"},
                json={"work": 3, "childcare": 0, "eldercare": 0})

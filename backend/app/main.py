@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.deps import AppContext, set_ctx
 from app.errors import install_handlers
-from app.routers import classes, data, risk
+from app.routers import classes, commitments, data, risk
 from app.service import LeagueService
 from app.store import SqlAlchemyStore
 
@@ -49,7 +49,7 @@ def create_app(
     app.state.ctx = ctx
     install_handlers(app)
 
-    for module in (classes, risk, data):
+    for module in (classes, commitments, risk, data):
         app.include_router(module.router)
 
     # Align the served OpenAPI with openapi.yaml: global Bearer auth.

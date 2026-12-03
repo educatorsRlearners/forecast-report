@@ -23,17 +23,18 @@ from typing import Protocol
 from sqlalchemy import inspect, select, text
 from sqlalchemy.engine import Engine
 
+from app.commitments import DEFAULT_ACTIVITY_TYPES, DEFAULT_STUDY_RATIO, resolve_week
 from app.db import Base, make_engine, make_session_factory
 from app.db_models import (
     BaselineRow,
     ChangeLogRow,
+    CommitmentSettingsRow,
     LeagueSettingsRow,
     NoteRow,
     RiskSettingsRow,
     WeeklyUpdateRow,
 )
 from app.risk import DEFAULT_ACTIVE, DEFAULT_THRESHOLDS
-from app.scoring import resolve_hours
 
 RETIRED_LEAGUE_SETTINGS_COLUMNS = ("type_weights", "rate", "cap", "tie_breakers")
 
@@ -51,13 +52,15 @@ class AppStore(Protocol):
     def list_baselines(self, class_id: str) -> list[dict]: ...
     def list_weekly_updates(self, class_id: str) -> list[dict]: ...
     def get_commitments(self, class_id: str, student_id: str) -> dict: ...
+    def get_commitment_settings(self, class_id: str) -> dict: ...
+    def save_commitment_settings(self, class_id: str, patch: dict) -> dict: ...
     def save_baseline(self, *, class_id: str, student_id: str, hours: dict, submitted_at: str,
                       actor_id: str | None = None) -> dict: ...
     def save_weekly_update(self, *, class_id: str, student_id: str, week_id: str, week_number: int,
                            hours: dict, entered_at: str, actor_id: str | None = None) -> dict: ...
     def list_pending_baselines(self, class_id: str) -> list[dict]: ...
     def decide_baseline(self, *, class_id: str, baseline_id: str, status: str, effective_from_week: int | None,
-                        decided_by: str, decided_at: str) -> dict: ...
+                        decided_by: str, decided_at: str, message: str | None = None) -> dict: ...
     def reverse_weekly_update(self, *, class_id: str, update_id: str, reversed_by: str, reversed_at: str) -> dict: ...
     def get_risk_settings(self, class_id: str) -> dict: ...
     def save_risk_settings(self, class_id: str, patch: dict) -> dict: ...
@@ -69,16 +72,22 @@ class AppStore(Protocol):
 _BASELINE_FIELDS = (
     "id", "student_id", "work_hours", "childcare_hours", "eldercare_hours",
     "status", "effective_from_week", "submitted_at", "decided_by", "decided_at",
+    "activities", "other_classes", "study_this_hours", "study_other_hours", "message",
 )
 _UPDATE_FIELDS = (
     "id", "student_id", "week_id", "week_number", "work_hours",
     "childcare_hours", "eldercare_hours", "entered_at", "reversed_by", "reversed_at",
+    "activities", "other_classes",
 )
-_LOG_FIELDS = ("id", "actor_id", "action", "student_id", "week_id", "old_values", "new_values", "at")
+# Seed rows made before the baseline grew activities, other classes and a study plan omit these.
+_SEED_DEFAULTS = {"activities": [], "other_classes": [], "study_this_hours": 0, "study_other_hours": 0,
+                  "message": None}
+_LOG_FIELDS = ("id", "actor_id", "actor_role", "action", "student_id", "week_id", "old_values", "new_values", "at")
 _NOTE_FIELDS = ("id", "instructor_id", "class_id", "student_id", "body", "created_at")
 
 
-_LOG_HOURS_KEYS = {"work": "work_hours", "childcare": "childcare_hours", "eldercare": "eldercare_hours"}
+_LOG_HOURS_KEYS = {"work": "work_hours", "childcare": "childcare_hours", "eldercare": "eldercare_hours",
+                   "study_this": "study_this_hours", "study_other": "study_other_hours"}
 
 
 def _log_hours_keys(values: dict | None) -> dict | None:
@@ -89,16 +98,29 @@ def _log_hours_keys(values: dict | None) -> dict | None:
 
 
 def _row_to_dict(row, fields: tuple[str, ...]) -> dict:
-    return {f: getattr(row, f) for f in fields}
+    out = {f: getattr(row, f) for f in fields}
+    for key in ("activities", "other_classes"):
+        if key in out:
+            out[key] = [dict(item) for item in out[key] or []]
+    for key in ("study_this_hours", "study_other_hours"):
+        if key in out:
+            out[key] = out[key] or 0
+    return out
 
 
-def _hours_columns(hours: dict) -> dict:
-    """Map a {work, childcare, eldercare} hours dict to row columns, treating missing or None as 0."""
-    return {
+def _hours_columns(hours: dict, *, study: bool = False) -> dict:
+    """Map an hours dict to row columns, treating missing or None as 0 or empty."""
+    cols = {
         "work_hours": hours.get("work", 0) or 0,
         "childcare_hours": hours.get("childcare", 0) or 0,
         "eldercare_hours": hours.get("eldercare", 0) or 0,
+        "activities": [dict(a) for a in hours.get("activities") or []],
+        "other_classes": [dict(c) for c in hours.get("other_classes") or []],
     }
+    if study:
+        cols["study_this_hours"] = hours.get("study_this", 0) or 0
+        cols["study_other_hours"] = hours.get("study_other", 0) or 0
+    return cols
 
 
 def _new_league_row(class_id: str) -> LeagueSettingsRow:
@@ -112,6 +134,20 @@ def _new_risk_row(class_id: str, settings: dict | None = None) -> RiskSettingsRo
 
 def _risk_dict(row: RiskSettingsRow) -> dict:
     return {"thresholds": dict(row.thresholds), "active": dict(row.active)}
+
+
+def _new_settings_row(class_id: str, settings: dict | None = None) -> CommitmentSettingsRow:
+    settings = settings or {}
+    return CommitmentSettingsRow(
+        class_id=class_id, credits=settings.get("credits"), class_time=settings.get("class_time"),
+        study_ratio=settings.get("study_ratio", DEFAULT_STUDY_RATIO),
+        activity_types=settings.get("activity_types") or [dict(t) for t in DEFAULT_ACTIVITY_TYPES],
+    )
+
+
+def _settings_dict(row: CommitmentSettingsRow) -> dict:
+    return {"credits": row.credits, "class_time": row.class_time, "study_ratio": row.study_ratio,
+            "activity_types": [dict(t) for t in row.activity_types or DEFAULT_ACTIVITY_TYPES]}
 
 
 def _next_id(existing_ids: list[str], prefix: str) -> str:
@@ -140,11 +176,20 @@ class SqlAlchemyStore:
         self._seed(class_ids or [], seed or {})
 
     def _add_missing_columns(self) -> None:
-        """create_all adds tables but not columns; upgrade files made before superseded_by."""
-        columns = {c["name"] for c in inspect(self._engine).get_columns("weekly_updates")}
-        if "superseded_by" not in columns:
-            with self._engine.begin() as conn:
-                conn.execute(text("ALTER TABLE weekly_updates ADD COLUMN superseded_by VARCHAR"))
+        """create_all adds tables but not columns; upgrade databases made before these columns."""
+        added = {
+            "weekly_updates": [("superseded_by", "VARCHAR"), ("activities", "JSON"), ("other_classes", "JSON")],
+            "baselines": [("activities", "JSON"), ("other_classes", "JSON"),
+                          ("study_this_hours", "FLOAT NOT NULL DEFAULT 0"),
+                          ("study_other_hours", "FLOAT NOT NULL DEFAULT 0"), ("message", "TEXT")],
+            "change_log": [("actor_role", "VARCHAR")],
+        }
+        for table, columns in added.items():
+            present = {c["name"] for c in inspect(self._engine).get_columns(table)}
+            for name, sql_type in columns:
+                if name not in present:
+                    with self._engine.begin() as conn:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
 
     def _drop_retired_columns(self) -> None:
         """Databases made by v1 still hold the retired league_settings columns (type weights,
@@ -172,12 +217,16 @@ class SqlAlchemyStore:
                     session.add(LeagueSettingsRow(class_id=cid, weights=seed.get("weights", {}).get(cid)))
                 if session.get(RiskSettingsRow, cid) is None:
                     session.add(_new_risk_row(cid, seed.get("risk_settings", {}).get(cid)))
+                if session.get(CommitmentSettingsRow, cid) is None:
+                    session.add(_new_settings_row(cid, seed.get("commitment_settings", {}).get(cid)))
                 for b in seed.get("baselines", {}).get(cid, []):
                     if session.scalar(select(BaselineRow).where(BaselineRow.id == b["id"])) is None:
-                        session.add(BaselineRow(class_id=cid, **{k: b[k] for k in _BASELINE_FIELDS}))
+                        session.add(BaselineRow(class_id=cid, **{k: b.get(k, _SEED_DEFAULTS.get(k))
+                                                                 for k in _BASELINE_FIELDS}))
                 for u in seed.get("weekly_updates", {}).get(cid, []):
                     if session.scalar(select(WeeklyUpdateRow).where(WeeklyUpdateRow.id == u["id"])) is None:
-                        session.add(WeeklyUpdateRow(class_id=cid, **{k: u[k] for k in _UPDATE_FIELDS}))
+                        session.add(WeeklyUpdateRow(class_id=cid, **{k: u.get(k, _SEED_DEFAULTS.get(k))
+                                                                     for k in _UPDATE_FIELDS}))
             for n in seed.get("notes", []):
                 if session.scalar(select(NoteRow).where(NoteRow.id == n["id"])) is None:
                     session.add(NoteRow(**{k: n[k] for k in _NOTE_FIELDS}))
@@ -220,15 +269,27 @@ class SqlAlchemyStore:
 
     @staticmethod
     def _hours_dict(row) -> dict:
-        return {"work": row.work_hours, "childcare": row.childcare_hours, "eldercare": row.eldercare_hours}
+        """What a change-log row records for a baseline or weekly update (study only for a baseline)."""
+        values = {"work": row.work_hours, "childcare": row.childcare_hours, "eldercare": row.eldercare_hours,
+                  "activities": [dict(a) for a in row.activities or []],
+                  "other_classes": [dict(c) for c in row.other_classes or []]}
+        if isinstance(row, BaselineRow):
+            values["study_this"] = row.study_this_hours or 0
+            values["study_other"] = row.study_other_hours or 0
+        return values
 
-    def _add_log(self, session, *, class_id: str, actor_id: str, action: str, student_id: str,
+    @staticmethod
+    def _weekly_values(hours: dict) -> dict:
+        """The part of resolved hours a weekly update can change (the study plan is baseline-only)."""
+        return {k: hours[k] for k in ("work", "childcare", "eldercare", "activities", "other_classes")}
+
+    def _add_log(self, session, *, class_id: str, actor_id: str, actor_role: str, action: str, student_id: str,
                  week_id: str | None, old_values: dict | None, new_values: dict | None, at: str) -> None:
         """Stage a log entry in the caller's session so it commits with the change."""
         existing_ids = session.scalars(select(ChangeLogRow.id).where(ChangeLogRow.class_id == class_id)).all()
         session.add(ChangeLogRow(
             id=_next_id(list(existing_ids), f"{class_id}-log"), class_id=class_id, actor_id=actor_id,
-            action=action, student_id=student_id, week_id=week_id, old_values=old_values,
+            actor_role=actor_role, action=action, student_id=student_id, week_id=week_id, old_values=old_values,
             new_values=new_values, at=at,
         ))
 
@@ -241,17 +302,14 @@ class SqlAlchemyStore:
                 .order_by(WeeklyUpdateRow.pk))
 
     def _hours_in_effect(self, session, class_id: str, student_id: str, week_number: int) -> dict:
-        """resolve_hours over the student's live rows (autoflush makes pending changes visible)."""
-        approved = session.scalars(
-            select(BaselineRow).where(BaselineRow.class_id == class_id, BaselineRow.student_id == student_id,
-                                      BaselineRow.status == "approved").order_by(BaselineRow.pk)
+        """resolve_week over the student's live rows (autoflush makes pending changes visible)."""
+        baselines = session.scalars(
+            select(BaselineRow).where(BaselineRow.class_id == class_id, BaselineRow.student_id == student_id)
+            .order_by(BaselineRow.pk)
         ).all()
         updates = session.scalars(self._student_live_updates(class_id, student_id)).all()
-        return resolve_hours(
-            baseline=_row_to_dict(approved[-1], _BASELINE_FIELDS) if approved else None,
-            weekly_updates=[_row_to_dict(u, _UPDATE_FIELDS) for u in updates],
-            week_number=week_number,
-        )
+        return resolve_week([_row_to_dict(b, _BASELINE_FIELDS) for b in baselines],
+                            [_row_to_dict(u, _UPDATE_FIELDS) for u in updates], week_number)
 
     def list_change_log(self, class_id: str, student_id: str | None = None) -> list[dict]:
         with self._lock, self._session() as session:
@@ -264,6 +322,34 @@ class SqlAlchemyStore:
             for key in ("old_values", "new_values"):
                 entry[key] = _log_hours_keys(entry[key])
         return entries
+
+    # commitment settings
+
+    def get_commitment_settings(self, class_id: str) -> dict:
+        with self._lock, self._session() as session:
+            row = session.get(CommitmentSettingsRow, class_id)
+            if row is None:
+                row = _new_settings_row(class_id)
+                session.add(row)
+                session.commit()
+            return _settings_dict(row)
+
+    def save_commitment_settings(self, class_id: str, patch: dict) -> dict:
+        with self._lock, self._session() as session:
+            row = session.get(CommitmentSettingsRow, class_id)
+            if row is None:
+                row = _new_settings_row(class_id)
+                session.add(row)
+            for key in ("credits", "class_time"):
+                if key in patch:
+                    setattr(row, key, patch[key])
+            if patch.get("study_ratio") is not None:
+                row.study_ratio = patch["study_ratio"]
+            if patch.get("activity_types") is not None:
+                row.activity_types = [dict(t) for t in patch["activity_types"]]
+            session.commit()
+            session.refresh(row)
+            return _settings_dict(row)
 
     # commitments
 
@@ -295,8 +381,13 @@ class SqlAlchemyStore:
             baseline = _row_to_dict(baselines[-1], _BASELINE_FIELDS) if baselines else None
             active_baseline = _row_to_dict(approved[-1], _BASELINE_FIELDS) if approved else None
             updates = session.scalars(self._student_live_updates(class_id, student_id)).all()
+            history = session.scalars(
+                select(BaselineRow).where(BaselineRow.class_id == class_id, BaselineRow.student_id == student_id)
+                .order_by(BaselineRow.pk)
+            ).all()
             return {"baseline": baseline, "activeBaseline": active_baseline,
-                    "weeklyUpdates": [_row_to_dict(u, _UPDATE_FIELDS) for u in updates]}
+                    "weeklyUpdates": [_row_to_dict(u, _UPDATE_FIELDS) for u in updates],
+                    "baselines": [_row_to_dict(b, _BASELINE_FIELDS) for b in history]}
 
     def save_baseline(self, *, class_id: str, student_id: str, hours: dict, submitted_at: str,
                       actor_id: str | None = None) -> dict:
@@ -310,11 +401,15 @@ class SqlAlchemyStore:
             ).all()
             row = BaselineRow(
                 id=_next_id(list(existing_ids), f"{class_id}-b"), class_id=class_id, student_id=student_id,
-                **_hours_columns(hours), status="pending", effective_from_week=None,
-                submitted_at=submitted_at, decided_by=None, decided_at=None,
+                **_hours_columns(hours, study=True), status="pending", effective_from_week=None,
+                submitted_at=submitted_at, decided_by=None, decided_at=None, message=None,
             )
             session.add(row)
-            self._add_log(session, class_id=class_id, actor_id=actor_id or student_id, action="baseline.submit",
+            if previous is not None and previous.status == "pending":
+                # A new submission replaces the one still waiting, so the queue holds one per student.
+                previous.status = "superseded"
+            self._add_log(session, class_id=class_id, actor_id=actor_id or student_id, actor_role="student",
+                          action="baseline.submit",
                           student_id=student_id, week_id=None,
                           old_values=self._hours_dict(previous) if previous else None,
                           new_values=self._hours_dict(row), at=submitted_at)
@@ -345,9 +440,10 @@ class SqlAlchemyStore:
                 # Keep the earlier value (hidden from listings) so a reversal can restore it.
                 current.superseded_by = row.id
             applies = before["source"] in ("baseline", "weekly")
-            self._add_log(session, class_id=class_id, actor_id=actor_id or student_id, action="weekly.set",
+            self._add_log(session, class_id=class_id, actor_id=actor_id or student_id, actor_role="student",
+                          action="weekly.set",
                           student_id=student_id, week_id=week_id,
-                          old_values=dict(before["hours"]) if applies else None,
+                          old_values=self._weekly_values(before["hours"]) if applies else None,
                           new_values=self._hours_dict(row), at=entered_at)
             session.commit()
             session.refresh(row)
@@ -363,7 +459,7 @@ class SqlAlchemyStore:
             return [_row_to_dict(r, _BASELINE_FIELDS) for r in rows]
 
     def decide_baseline(self, *, class_id: str, baseline_id: str, status: str, effective_from_week: int | None,
-                        decided_by: str, decided_at: str) -> dict:
+                        decided_by: str, decided_at: str, message: str | None = None) -> dict:
         with self._lock, self._session() as session:
             row = session.scalar(
                 select(BaselineRow).where(BaselineRow.class_id == class_id, BaselineRow.id == baseline_id)
@@ -388,10 +484,13 @@ class SqlAlchemyStore:
             row.status = status
             row.decided_by = decided_by
             row.decided_at = decided_at
+            row.message = message or None
             new_values = self._hours_dict(row)
             if status == "approved":
                 new_values["effective_from_week"] = effective_from_week
-            self._add_log(session, class_id=class_id, actor_id=decided_by,
+            if message:
+                new_values["message"] = message
+            self._add_log(session, class_id=class_id, actor_id=decided_by, actor_role="instructor",
                           action="baseline.approve" if status == "approved" else "baseline.reject",
                           student_id=row.student_id, week_id=None, old_values=old_values,
                           new_values=new_values, at=decided_at)
@@ -421,9 +520,10 @@ class SqlAlchemyStore:
             if replaced is not None:
                 replaced.superseded_by = None
             now = self._hours_in_effect(session, class_id, row.student_id, row.week_number)
-            self._add_log(session, class_id=class_id, actor_id=reversed_by, action="weekly.reverse",
+            self._add_log(session, class_id=class_id, actor_id=reversed_by, actor_role="instructor",
+                          action="weekly.reverse",
                           student_id=row.student_id, week_id=row.week_id, old_values=old_values,
-                          new_values=dict(now["hours"]), at=reversed_at)
+                          new_values=self._weekly_values(now["hours"]), at=reversed_at)
             session.commit()
             session.refresh(row)
             return _row_to_dict(row, _UPDATE_FIELDS)

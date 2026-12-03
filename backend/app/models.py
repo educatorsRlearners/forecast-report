@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Error(BaseModel):
@@ -112,17 +112,33 @@ class Bootstrap(BaseModel):
     issues: list[Issue] = Field(default_factory=list)
 
 
+class Activity(BaseModel):
+    type: str
+    hours: float
+
+
+class OtherClass(BaseModel):
+    name: str
+    credits: float
+    class_time: float
+
+
 class Baseline(BaseModel):
     id: str | None = None
     student_id: str
     work_hours: float = 0
     childcare_hours: float = 0
     eldercare_hours: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
+    study_this_hours: float = 0
+    study_other_hours: float = 0
     status: str
     effective_from_week: int | None = None
     submitted_at: str | None = None
     decided_by: str | None = None
     decided_at: str | None = None
+    message: str | None = None
 
 
 class WeeklyUpdate(BaseModel):
@@ -133,6 +149,8 @@ class WeeklyUpdate(BaseModel):
     work_hours: float = 0
     childcare_hours: float = 0
     eldercare_hours: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
     entered_at: str | None = None
     reversed_by: str | None = None
     reversed_at: str | None = None
@@ -141,12 +159,31 @@ class WeeklyUpdate(BaseModel):
 class ChangeLogEntry(BaseModel):
     id: str
     actor_id: str
+    actor_role: Literal["student", "instructor"] | None = None
     action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse"]
     student_id: str
     week_id: str | None = None
-    old_values: dict[str, float | int | None] | None = None
-    new_values: dict[str, float | int | None] | None = None
+    old_values: dict[str, Any] | None = None
+    new_values: dict[str, Any] | None = None
     at: str
+
+
+class WeekHours(BaseModel):
+    work: float = 0
+    childcare: float = 0
+    eldercare: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
+    study_this: float = 0
+    study_other: float = 0
+
+
+class WeekCommitments(BaseModel):
+    week_number: int
+    hours: WeekHours
+    source: str
+    total: float | None = None
+    band: Literal["on_track", "could_help", "needs_support"] | None = None
 
 
 class Commitments(BaseModel):
@@ -154,40 +191,145 @@ class Commitments(BaseModel):
     baseline: Baseline | None = None
     activeBaseline: Baseline | None = None
     weeklyUpdates: list[WeeklyUpdate] = Field(default_factory=list)
-    byWeek: list[dict[str, Any]]
+    byWeek: list[WeekCommitments]
     editableWeeks: list[int] = Field(default_factory=list)
 
 
-class CommitmentHoursInput(BaseModel):
-    """A student's submitted hours: 0-80 per type, half-hour steps, <=120 total."""
+def _half_hour(v: float) -> float:
+    if round(v * 2) != v * 2:
+        raise ValueError("Hours must be in half-hour steps.")
+    return v
 
+
+class ActivityInput(BaseModel):
+    """One extracurricular activity: a type from the class's list, never free text."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(min_length=1, max_length=60)
+    hours: float = Field(ge=0, le=40)
+
+    @field_validator("hours")
+    @classmethod
+    def _step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class OtherClassInput(BaseModel):
+    """One other class. The name is the only free text: a course code or short title."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=40)
+    credits: float = Field(ge=0, le=10)
+    class_time: float = Field(ge=0, le=20)
+
+    @field_validator("name")
+    @classmethod
+    def _trim(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Enter a course code or short title.")
+        return v
+
+    @field_validator("class_time")
+    @classmethod
+    def _step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class WeeklyHoursInput(BaseModel):
+    """Hours a weekly update replaces. The study plan is baseline-only, so it is refused here."""
+
+    model_config = ConfigDict(extra="forbid")
     work: float = Field(0, ge=0, le=80)
     childcare: float = Field(0, ge=0, le=80)
     eldercare: float = Field(0, ge=0, le=80)
+    activities: list[ActivityInput] = Field(default_factory=list, max_length=10)
+    other_classes: list[OtherClassInput] = Field(default_factory=list, max_length=10)
 
     @field_validator("work", "childcare", "eldercare")
     @classmethod
     def _half_hour_steps(cls, v: float) -> float:
-        if round(v * 2) != v * 2:
-            raise ValueError("Hours must be in half-hour steps.")
-        return v
+        return _half_hour(v)
 
-    @model_validator(mode="after")
-    def _check_total(self) -> CommitmentHoursInput:
-        if self.work + self.childcare + self.eldercare > 120:
-            raise ValueError("Total hours across work, childcare and eldercare cannot exceed 120.")
-        return self
+
+class CommitmentHoursInput(WeeklyHoursInput):
+    """A semester baseline: the weekly hours plus the study plan (minimums are checked against class settings)."""
+
+    study_this: float = Field(0, ge=0, le=120)
+    study_other: float = Field(0, ge=0, le=120)
+
+    @field_validator("study_this", "study_other")
+    @classmethod
+    def _study_step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class ActivityType(BaseModel):
+    id: str
+    label: str
+    hidden: bool = False
+
+
+class CommitmentSettings(BaseModel):
+    credits: float | None = None
+    class_time: float | None = None
+    study_ratio: float = 2
+    activity_types: list[ActivityType]
+    ready: bool = False
+
+
+class ActivityTypeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, max_length=40)
+    label: str = Field(min_length=1, max_length=40)
+    hidden: bool = False
+
+
+class CommitmentSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    credits: float | None = Field(default=None, gt=0, le=10)
+    class_time: float | None = Field(default=None, ge=0, le=20)
+    study_ratio: float | None = Field(default=None, ge=1, le=4)
+    activity_types: list[ActivityTypeInput] | None = Field(default=None, max_length=30)
+
+    @field_validator("study_ratio", "class_time")
+    @classmethod
+    def _step(cls, v: float | None) -> float | None:
+        return v if v is None else _half_hour(v)
 
 
 class BaselineDecisionRequest(BaseModel):
     decision: Literal["approved", "rejected"]
     effectiveFromWeek: int | None = None
+    message: str | None = Field(default=None, max_length=500)
 
 
 class PendingBaseline(BaseModel):
     baseline: Baseline
     student_id: str
     display_name: str
+    weekly_total: float
+    workload_band: Literal["on_track", "could_help", "needs_support"]
+    flagged: bool
+
+
+class TimeRange(BaseModel):
+    label: str
+    count: int
+    mine: bool
+
+
+class TimeCategory(BaseModel):
+    key: str
+    label: str
+    ranges: list[TimeRange]
+
+
+class TimeDistribution(BaseModel):
+    week: int
+    categories: list[TimeCategory]
+    not_reported: int
+    you_reported: bool
 
 
 class StudentWeeklyUpdate(BaseModel):

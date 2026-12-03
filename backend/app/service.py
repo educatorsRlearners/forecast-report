@@ -8,11 +8,12 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
+from app.commitments import resolve_week
 from app.datasource import DataSource, Snapshot, SourceUnavailable
 from app.errors import ClassNotFound, RefreshTooSoon
 from app.models import Issue, Week
 from app.risk import evaluate_signals
-from app.scoring import normalise_weights, resolve_hours, score_student
+from app.scoring import normalise_weights, score_student
 
 CACHE_TTL_SECONDS = 60
 REFRESH_COOLDOWN_SECONDS = 10
@@ -118,10 +119,10 @@ def risk_weekly(snapshot: Snapshot, student, up_to_week: int) -> list[dict]:
 
 def hours_at(snapshot: Snapshot, student, week_number: int) -> float:
     """Plain sum of work, childcare and eldercare hours in a week."""
-    baseline = active_baseline(snapshot.baselines, student.id)
+    baselines = [b for b in snapshot.baselines if b["student_id"] == student.id]
     updates = [u for u in snapshot.weekly_updates if u["student_id"] == student.id]
-    resolved = resolve_hours(baseline=baseline, weekly_updates=updates, week_number=week_number)
-    return sum(resolved["hours"].values())
+    hours = resolve_week(baselines, updates, week_number)["hours"]
+    return hours["work"] + hours["childcare"] + hours["eldercare"]
 
 
 class LeagueService:
