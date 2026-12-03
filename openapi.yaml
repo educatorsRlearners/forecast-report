@@ -644,14 +644,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /classes/{classId}/students/{studentId}/support:
+    get:
+      tags: [support]
+      summary: Individual support report (instructor)
+      description: |
+        Frontend: `getSupportReport({ classId, studentId, week })`. Auth:
+        instructor of the class only (a student gets 403, also for their own
+        report). `week` defaults to the class's evaluation week; a week above
+        it, or before the student joined, is 422. Derived on each request.
+        `referrals` is always empty until Slice C.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class or student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The week is above the evaluation week, or before the student joined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /classes/{classId}/students/{studentId}/notes:
     post:
       tags: [notes]
-      summary: Log outreach (instructor-private note)
+      summary: Add an outreach note with an optional agreed goal (instructor-private)
       description: |
-        Frontend: `addNote({ classId, studentId, body, caller })`.
-        Auth: instructor-only -> student 403. Empty body -> 400. Body is
-        trimmed server-side. Notes never travel to a student.
+        Frontend: `addNote({ classId, studentId, body, goalAgreed })`.
+        Auth: instructor of the class; a student gets 403. `body` and
+        `goalAgreed` are trimmed; an empty `goalAgreed` is stored as no goal.
+        Notes never travel to a student. Writes a "Note added" change-log row
+        without the text.
       parameters:
         - $ref: '#/components/parameters/ClassId'
         - $ref: '#/components/parameters/StudentId'
@@ -663,7 +706,8 @@ paths:
               type: object
               required: [body]
               properties:
-                body: { type: string, minLength: 1, example: 'Called home 22 Sep' }
+                body: { type: string, minLength: 1, maxLength: 1000, example: Called home 22 Sep }
+                goalAgreed: { type: string, nullable: true, maxLength: 140 }
       responses:
         '201':
           description: Created note
@@ -671,16 +715,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Note'
-        '400':
-          description: Empty note body
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class, or the student is not in it
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '401': 
+        '422':
+          description: Empty body, body over 1000 characters, or goal over 140
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/notes/{noteId}:
+    patch:
+      tags: [notes]
+      summary: Mark a note's goal met (the note's author only)
+      description: |
+        Frontend: `markGoalMet({ classId, studentId, noteId })`. Body is
+        `{ goalMet: true }`; there is no way to un-mark a goal. 409 when the
+        note has no goal or the goal is already met. Writes a "Goal marked
+        met" change-log row.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - name: noteId
+          in: path
+          required: true
+          schema: { type: string, example: n1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goalMet]
+              properties:
+                goalMet: { type: boolean, enum: [true] }
+      responses:
+        '200':
+          description: The updated note
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+        '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Only an instructor can log outreach
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class, or no such note for this student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The note has no goal, or the goal is already met
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: goalMet is not true
           content:
             application/json:
               schema:
@@ -1209,7 +1310,7 @@ components:
         actor_role: { type: string, enum: [student, instructor], nullable: true }
         action:
           type: string
-          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse]
+          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse, note.add, note.goal_met]
         student_id: { type: string }
         week_id: { type: string, nullable: true, description: Null for baseline actions }
         old_values:
@@ -1494,11 +1595,123 @@ components:
 
     Note:
       type: object
-      required: [id, instructor_id, class_id, student_id, body, created_at]
+      required: [id, authorId, authorName, authorRole, body, goalAgreed, goalMetAt, createdAt]
       properties:
         id: { type: string }
-        instructor_id: { type: string }
-        class_id: { type: string }
-        student_id: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        authorRole: { type: string, enum: [instructor, advisor], description: Always instructor until advisors exist }
+        body: { type: string, maxLength: 1000 }
+        goalAgreed: { type: string, nullable: true, maxLength: 140 }
+        goalMetAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    FactorRecent:
+      type: object
+      required: [week, value]
+      properties:
+        week: { type: integer }
+        value: { type: number, nullable: true, description: Null when there is no entry for that week }
+
+    FactorRow:
+      type: object
+      required: [key, label, opposite, band, bandLabel, code, value, unit, baseline, recent]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        opposite: { type: string }
+        band: { type: string, enum: [on_track, could_help, needs_support, not_reported] }
+        bandLabel: { type: string, example: needs support }
+        code: { type: string, example: '-' }
+        value: { type: number, nullable: true }
+        unit: { type: string, example: '%' }
+        baseline: { type: string, example: 'Attendance: needs support · 7 of 24 students' }
+        recent: { type: array, items: { $ref: '#/components/schemas/FactorRecent' }, description: Up to the last 6 weeks }
+
+    LegendRow:
+      type: object
+      required: [key, label, text]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        text: { type: string }
+
+    HoursRow:
+      type: object
+      required: [key, label, hours]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        hours: { type: number }
+
+    ReportActivity:
+      type: object
+      required: [type, label, hours]
+      properties:
+        type: { type: string }
+        label: { type: string }
+        hours: { type: number }
+
+    StudyPlan:
+      type: object
+      required: [thisHours, thisMinimum, otherHours, otherMinimum]
+      properties:
+        thisHours: { type: number }
+        thisMinimum: { type: number, nullable: true }
+        otherHours: { type: number }
+        otherMinimum: { type: number, nullable: true }
+
+    ReportMessage:
+      type: object
+      required: [body, at]
+      properties:
         body: { type: string }
-        created_at: { type: string, format: date-time }
+        at: { type: string, nullable: true }
+
+    ReportContext:
+      type: object
+      required: [reported, totalHours, categories, activities, otherClasses, studyPlan, messages]
+      properties:
+        reported: { type: boolean, description: False when the student has no approved baseline for the week }
+        totalHours: { type: number, nullable: true }
+        categories: { type: array, items: { $ref: '#/components/schemas/HoursRow' } }
+        activities: { type: array, items: { $ref: '#/components/schemas/ReportActivity' } }
+        otherClasses:
+          type: array
+          items:
+            type: object
+            required: [name, credits, class_time]
+            properties:
+              name: { type: string }
+              credits: { type: number }
+              class_time: { type: number }
+        studyPlan: { allOf: [{ $ref: '#/components/schemas/StudyPlan' }], nullable: true }
+        messages: { type: array, items: { $ref: '#/components/schemas/ReportMessage' } }
+
+    HistoryRow:
+      type: object
+      required: [week, level, focusArea]
+      properties:
+        week: { type: integer }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { type: string, nullable: true, description: Focus area label, null when none }
+
+    SupportReport:
+      type: object
+      required: [classId, studentId, displayName, week, level, focusArea, focusText, moveUp, forecast, factors, legend, context, history, notes, referrals]
+      properties:
+        classId: { type: string }
+        studentId: { type: string }
+        displayName: { type: string }
+        week: { type: integer }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { allOf: [{ $ref: '#/components/schemas/FocusArea' }], nullable: true }
+        focusText: { type: string, example: 'No focus area: all on track' }
+        moveUp: { type: string, nullable: true, example: Attendance back to 70% would move this to Check-in could help, description: Null for On track }
+        forecast: { $ref: '#/components/schemas/Forecast' }
+        factors: { type: array, items: { $ref: '#/components/schemas/FactorRow' } }
+        legend: { type: array, items: { $ref: '#/components/schemas/LegendRow' } }
+        context: { $ref: '#/components/schemas/ReportContext' }
+        history: { type: array, items: { $ref: '#/components/schemas/HistoryRow' } }
+        notes: { type: array, items: { $ref: '#/components/schemas/Note' }, description: Newest first }
+        referrals: { type: array, items: { type: object }, description: Always empty until Slice C }

@@ -16,7 +16,6 @@ without code changes here.
 from __future__ import annotations
 
 import threading
-from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import inspect, select, text

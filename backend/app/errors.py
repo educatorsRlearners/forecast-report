@@ -28,7 +28,7 @@ _FIELD_LABELS = {
     "work": "Work", "childcare": "Child care", "eldercare": "Elder care",
     "study_this": "Study for this class", "study_other": "Study for other classes",
     "hours": "Hours", "name": "Name", "label": "Name", "type": "Type", "message": "Message",
-    "activities": "Activities", "other_classes": "Other classes", "activity_types": "Activity types",
+    "body": "Note", "goalAgreed": "Goal agreed", "activities": "Activities", "other_classes": "Other classes", "activity_types": "Activity types",
 }
 
 
@@ -57,6 +57,8 @@ def _readable(error: dict) -> dict:
         text = f"{label} must be more than {_num(ctx['gt'])}."
     elif kind in ("string_too_long", "too_long"):
         text = f"{label} can have at most {ctx.get('max_length')} {'characters' if kind == 'string_too_long' else 'items'}."
+    elif kind == "string_too_short" and ctx.get("min_length") == 1:
+        text = f"{label} cannot be empty."
     elif kind in ("string_too_short", "too_short"):
         text = f"{label} needs at least {ctx.get('min_length')} {'characters' if kind == 'string_too_short' else 'items'}."
     elif kind == "missing":
