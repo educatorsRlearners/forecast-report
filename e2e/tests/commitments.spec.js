@@ -64,6 +64,69 @@ test("class settings are usable and accessible", async ({ page }) => {
   await expect(page.getByText("Saved.")).toBeVisible();
 });
 
+test("class settings show a plain inline message for credits above 10", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/settings");
+  const credits = page.getByLabel("Credits", { exact: true });
+  const original = await credits.inputValue();
+  await credits.fill("11");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Credits can be at most 10.")).toBeVisible();
+  await expect(credits).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("body")).not.toContainText("less_than_equal");
+  await expectAccessible(page, { label: "class settings with an inline error" });
+  await credits.fill(original);
+});
+
+test("a bad effective week is explained next to its field", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/approvals");
+  await expect(page.getByRole("heading", { level: 1, name: "Approvals" })).toBeVisible();
+  const week = page.getByLabel(/Counts from week/).first();
+  if ((await page.getByLabel(/Counts from week/).count()) === 0) return; // nothing waiting
+  await week.fill("99");
+  await expect(week).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("Enter a whole week from 1 to 16.").first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("effectiveFromWeek");
+});
+
+test("a student sees not ready yet while the instructor has not set credits", async ({ page, browser }) => {
+  const instructor = await browser.newPage();
+  await loginAsInstructor(instructor);
+  await instructor.goto("/app/instructor/settings");
+  const credits = instructor.getByLabel("Credits", { exact: true });
+  const original = await credits.inputValue();
+  try {
+    await credits.fill("");
+    await instructor.getByRole("button", { name: "Save settings" }).click();
+    await expect(instructor.getByText("Saved.")).toBeVisible();
+
+    await loginAsStudent(page, "s10");
+    await page.goto("/app/student/commitments");
+    await expect(page.getByText(/Not ready yet/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send for approval" })).toHaveCount(0);
+    await expectAccessible(page, { label: "my commitments, not ready yet" });
+    await page.setViewportSize({ width: 375, height: 800 });
+    const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+    expect(widths.doc).toBeLessThanOrEqual(widths.view);
+  } finally {
+    await instructor.goto("/app/instructor/settings");
+    await instructor.getByLabel("Credits", { exact: true }).fill(original);
+    await instructor.getByRole("button", { name: "Save settings" }).click();
+    await expect(instructor.getByText("Saved.")).toBeVisible();
+    await instructor.close();
+  }
+});
+
+test("text inputs fill their column on class settings", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/settings");
+  const name = page.getByLabel("Activity type 1 name");
+  const box = await name.boundingBox();
+  const form = await page.getByRole("form", { name: "Commitment settings" }).boundingBox();
+  expect(box.width).toBeGreaterThan(form.width * 0.6);
+});
+
 test.describe("at 375 px nothing overflows", () => {
   const noOverflow = async (page) => {
     const widths = await page.evaluate(() => ({
