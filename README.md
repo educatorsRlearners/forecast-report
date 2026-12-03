@@ -84,7 +84,7 @@ Reference docs:
 ## Development setup
 
 ```sh
-make check      # lint, typecheck, backend and frontend tests, and compose port guard; CI runs this (needs Node 22)
+make check      # lint, typecheck, backend and frontend tests, and compose port guard; CI runs the same checks as independent steps (needs Node 22)
 make test-all   # every suite; needs Docker and Node
 ```
 
