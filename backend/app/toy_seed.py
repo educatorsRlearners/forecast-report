@@ -431,6 +431,14 @@ def seed_commitments(class_id: str) -> tuple[list[dict], list[dict]]:
             "reversed_at": "2025-10-21T08:30:00Z",
         },
     ]
+    for b in baselines:
+        # Everyone plans the 6 study hours that 3 credits at the default ratio require.
+        b.update(activities=[], other_classes=[], study_this_hours=6, study_other_hours=0, message=None)
+    heavy = baselines[1]  # the second student carries another class, an activity and a long week
+    heavy.update(other_classes=[{"name": "BIO 101", "credits": 4, "class_time": 4}], study_other_hours=8,
+                 activities=[{"type": "club_sport", "hours": 6}])
+    baselines[0].update(activities=[{"type": "volunteering", "hours": 3}])
+    baselines[4]["message"] = "Thanks. This starts in week 6, when your shift changes."
     return baselines, updates
 
 
@@ -529,5 +537,8 @@ def build_toy() -> Toy:
         entries=entries,
         accounts=accounts,
     )
-    seed = {"baselines": baselines, "weekly_updates": updates, "notes": seed_notes()}
+    # Each demo class is 3 credits with 3 hours of class time a week.
+    settings = {c["id"]: {"credits": 3, "class_time": 3} for c in CLASSES}
+    seed = {"baselines": baselines, "weekly_updates": updates, "notes": seed_notes(),
+            "commitment_settings": settings}
     return Toy(db=db, seed=seed)

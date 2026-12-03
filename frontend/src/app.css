@@ -6,7 +6,7 @@
    text and links use a deeper ramp step to reach 4.5:1 (spec section 18). */
 a { color: var(--color-accent-700); }
 .nav a:hover, .nav a[aria-current="page"] { color: var(--color-accent-700); }
-.btn-primary { color: var(--color-accent-700); }
+.btn-primary, .btn-ghost { color: var(--color-accent-700); }
 .tag-outline { color: var(--color-accent-700); }
 .card-kicker { color: var(--color-accent-700); }
 .text-note { color: var(--color-neutral-700); }
@@ -38,6 +38,17 @@ a { color: var(--color-accent-700); }
 .demo-code-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 .demo-code-list code { font-family: var(--font-body); font-weight: 600; }
 .status-chip { gap: var(--space-1); }
+
+.form-section { border: 1px solid var(--color-divider); border-radius: var(--radius-md); padding: var(--space-4); }
+.form-section > legend { padding: 0 var(--space-2); font-family: var(--font-heading); }
+.form-section > * + * { margin-top: var(--space-3); }
+.row-group { border-top: 1px solid var(--color-divider); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.button-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: var(--space-2); }
+.link-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.table { width: 100%; }
+.table caption { text-align: left; padding-bottom: var(--space-2); font-weight: 600; }
+.table th { color: var(--color-text); }
 
 .week-select { max-width: 12rem; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
@@ -93,6 +104,16 @@ a { color: var(--color-accent-700); }
 .present .page-heading { font-size: 3.5rem; line-height: 1.1; }
 .present-class { font-size: 2rem; margin: 0; }
 .band-counts-large .band-row { grid-template-columns: 20rem auto; justify-content: start; column-gap: var(--space-6); }
+
+/* Inputs fill their column; a row group no longer shrinks them to the browser default width. */
+.field > .input { width: 100%; box-sizing: border-box; }
+.row-group > .field, .row-group > .button-row { align-self: stretch; }
+.week-select > .input { width: auto; }
+.focus-target:focus { outline: none; }
+.focus-target:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.status-line:empty { display: none; }
+.table .plain-list li + li { margin-top: var(--space-1); }
+
 /* Table headings: the design system's 60% ink fails 4.5:1; row headers are the row's identifier, so they read as body text. */
 .table th { color: var(--color-neutral-800); }
 .table tbody th { font-size: inherit; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--color-text); }

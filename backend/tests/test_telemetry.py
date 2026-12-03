@@ -62,7 +62,7 @@ def traced_app(cap):
     app.state.telemetry.shutdown()
 
 
-def journey(app, sid="s10", hours=None):
+def journey(app, sid="s01", hours=None):
     client = TestClient(app)
     client.headers.update({"Authorization": f"Bearer {sid}"})
     body = hours or {"work": 10, "childcare": 0, "eldercare": 0}
@@ -72,7 +72,7 @@ def journey(app, sid="s10", hours=None):
 def other_student(app):
     client = TestClient(app)
     client.headers.update({"Authorization": "Bearer s11"})
-    return client.put("/me/commitments/weeks/16", params={"classId": "c1", "studentId": "s10"}, json={"work": 1})
+    return client.put("/me/commitments/weeks/16", params={"classId": "c1", "studentId": "s01"}, json={"work": 1})
 
 
 def server_span(cap):
@@ -174,11 +174,11 @@ def test_no_pii_or_secrets_in_telemetry(caplog):
         if type(h) is logging.StreamHandler:
             h.setStream(cap.stdout)
     try:
-        name = next(s.display_name for s in app.state.ctx.db.list_students("c1") if s.id == "s10")
-        sentinel_hours = {"work": 63.5, "childcare": 41.5, "eldercare": 7.5}
+        name = next(s.display_name for s in app.state.ctx.db.list_students("c1") if s.id == "s01")
+        sentinel_hours = {"work": 63.5, "childcare": 41.5, "eldercare": 2.5}
         client = TestClient(app)
-        client.headers.update({"Authorization": "Bearer s10"})
-        params = {"classId": "c1", "studentId": "s10"}
+        client.headers.update({"Authorization": "Bearer s01"})
+        params = {"classId": "c1", "studentId": "s01"}
         assert client.put("/me/commitments/weeks/16", params=params, json=sentinel_hours).status_code == 200
         assert client.get("/me/commitments", params=params).status_code == 200
         assert client.put("/me/commitments/weeks/16", params=params, json={"work": 99.9}).status_code == 422
@@ -198,7 +198,7 @@ def test_no_pii_or_secrets_in_telemetry(caplog):
             blobs.append(json.dumps({"b": str(r.log_record.body), "a": dict(r.log_record.attributes or {})}, default=str))
         text = "\n".join(blobs)
         assert "http.route" in text
-        for secret in (name, "s10", "63.5", "41.5", "99.9", "studentId", "classId", "Bearer"):
+        for secret in (name, "s01", "63.5", "41.5", "99.9", "studentId", "classId", "Bearer"):
             assert secret not in text, f"{secret!r} leaked into telemetry"
         # The trace-level db spans parameterise their statements.
         assert any("db.statement" in (s.attributes or {}) or "db.query.text" in (s.attributes or {}) for s in spans)
@@ -256,13 +256,13 @@ def test_otlp_exporters_post_to_signal_paths_with_basic_auth():
 
 def _fault_client(app):
     client = TestClient(app, raise_server_exceptions=False)
-    client.headers.update({"Authorization": "Bearer s10"})
+    client.headers.update({"Authorization": "Bearer s01"})
     return client
 
 
 def test_fault_switch_is_a_real_5xx_in_span_log_and_metric(traced_app, cap, monkeypatch):
     monkeypatch.setenv("FAULT_COMMITMENT_ERRORS", "true")
-    r = _fault_client(traced_app).put("/me/commitments/weeks/16", params={"classId": "c1", "studentId": "s10"},
+    r = _fault_client(traced_app).put("/me/commitments/weeks/16", params={"classId": "c1", "studentId": "s01"},
                                       json={"work": 10, "childcare": 0, "eldercare": 0})
     assert r.status_code == 500
     span = server_span(cap)
@@ -276,7 +276,7 @@ def test_fault_switch_is_a_real_5xx_in_span_log_and_metric(traced_app, cap, monk
     # Check only the human text: trace_id/span_id are random hex and can contain "c1".
     text = " ".join(str(ln.get("message", "")) + str(ln.get("exception", "")) for ln in fault)
     assert "FAULT_COMMITMENT_ERRORS" in text
-    assert "s10" not in text and "c1" not in text and "work" not in text
+    assert "s01" not in text and "c1" not in text and "work" not in text
     points = cap.metric_points()
     reqs = {(p.attributes["http.route"], p.attributes["http.status_class"]): p for p in points["league_table.requests"]}
     assert reqs[(PUT_ROUTE, "5xx")].value == 1

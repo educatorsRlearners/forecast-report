@@ -25,6 +25,14 @@ export function InstructorHome() {
           ))}
         </ul>
       </section>
+      <ul className="link-list">
+        <li>
+          <Link to={ROUTES.instructorApprovals}>Approvals</Link>
+        </li>
+        <li>
+          <Link to={ROUTES.instructorSettings}>Class settings</Link>
+        </li>
+      </ul>
     </div>
   );
 }

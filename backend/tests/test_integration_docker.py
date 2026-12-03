@@ -94,7 +94,10 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         # Student submits a baseline.
         r = client.put(
             "/me/commitments/baseline", params={"classId": "c1", "studentId": "s01"},
-            json={"work": 10, "childcare": 2, "eldercare": 0}, headers=_auth("s01"),
+            json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6, "study_other": 8,
+                  "activities": [{"type": "club_sport", "hours": 4}],
+                  "other_classes": [{"name": "BIO 101", "credits": 4, "class_time": 4}]},
+            headers=_auth("s01"),
         )
         assert r.status_code == 200, r.text
         baseline_id = r.json()["baseline"]["id"]
@@ -102,14 +105,18 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         # It landed in Postgres, not just the response body.
         row = _row("baselines", id=baseline_id)
         assert row is not None and row["status"] == "pending" and row["work_hours"] == 10
+        assert row["activities"] == [{"type": "club_sport", "hours": 4}]
+        assert row["other_classes"] == [{"name": "BIO 101", "credits": 4, "class_time": 4}]
+        assert row["study_this_hours"] == 6 and row["study_other_hours"] == 8
 
         # Instructor approves it.
         r = client.post(
             f"/classes/c1/commitments/baselines/{baseline_id}/decide",
-            json={"decision": "approved", "effectiveFromWeek": 1}, headers=_auth("i1"),
+            json={"decision": "approved", "effectiveFromWeek": 1, "message": "Looks right."}, headers=_auth("i1"),
         )
         assert r.status_code == 200, r.text
         assert _row("baselines", id=baseline_id)["status"] == "approved"
+        assert _row("baselines", id=baseline_id)["message"] == "Looks right."
 
         # Student logs a weekly update for an editable week.
         editable = client.get(
@@ -124,6 +131,12 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         update_id = next(u["id"] for u in r.json()["weeklyUpdates"] if u["week_number"] == week)
 
         assert _row("weekly_updates", id=update_id)["work_hours"] == 12
+
+        # The distribution counts the student without naming them.
+        r = client.get("/classes/c1/distribution/time", params={"week": week}, headers=_auth("s01"))
+        assert r.status_code == 200, r.text
+        assert r.json()["you_reported"] is True
+        assert "s01" not in r.text
 
 
 def test_league_settings_json_columns_round_trip(stack):

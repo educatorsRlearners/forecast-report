@@ -143,13 +143,19 @@ paths:
       tags: [commitments]
       summary: Submit or change the semester baseline (own only)
       description: |
-        Frontend: `saveBaseline({ classId, studentId, hours, caller })`. A
-        student submits weekly hours (work/childcare/eldercare) for the
-        whole semester. Saved as a new pending baseline; it does not affect
-        scoring until an instructor approves it, and an already-approved
-        baseline (if any) keeps counting until then. Hours are 0-80 each in
-        half-hour steps, summing to at most 120. Auth: student, own
-        `studentId` only -> else 403.
+        A student submits their full semester baseline: work, child care,
+        elder care, up to 10 activities (a type from the class's list, never
+        free text), up to 10 other classes and the study plan. Saved as a
+        new pending baseline; it counts in no weekly total, band or
+        distribution until an instructor approves it, and an approved
+        baseline (if any) keeps counting until then. A new submission
+        replaces one still waiting. Limits are in `CommitmentHoursInput`
+        (out of range: 422). The service also returns 422, naming the
+        limit, when an activity type is unknown or hidden, when a study
+        plan is below its minimum (ratio x credits, spec 5.3), or when the
+        planned week (class time included) exceeds 120 hours. 409 when the
+        instructor has not yet set the class's credits and class time
+        ("not ready yet"). Auth: student, own `studentId` only -> else 403.
       parameters:
         - name: classId
           in: query
@@ -172,12 +178,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Commitments'
-        '400':
-          description: Hours out of range or over the 120-hour total
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -192,17 +192,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: "Not ready yet: the class's credits or class time are not set"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: "A limit is broken: range, step, unknown activity type, study minimum or the 120-hour week. The message names it."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /me/commitments/weeks/{weekNumber}:
     put:
       tags: [commitments]
       summary: Edit this week's or last week's hours (own only)
       description: |
-        Frontend: `saveWeeklyUpdate({ classId, studentId, weekNumber, hours,
-        caller })`. Replaces the reported hours for one week; takes effect
-        immediately once a baseline is approved (before that it is stored
-        but has no effect), and can be reversed by the instructor. Only the
-        current or previous calendar week is editable. Auth: student, own
+        Replaces work, care, activity and other-class hours for one week.
+        Takes effect at once with no approval, changes only that week's
+        total, and can be reversed by the instructor. The study plan is not
+        accepted here (422): it changes through a new baseline. Only the
+        current or previous calendar week is editable (422 otherwise). 409
+        when no approved baseline applies to the week. Auth: student, own
         `studentId` only -> else 403.
       parameters:
         - name: weekNumber
@@ -222,7 +235,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CommitmentHoursInput'
+              $ref: '#/components/schemas/WeeklyHoursInput'
       responses:
         '200':
           description: Updated commitments, including the new weekly update
@@ -230,8 +243,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Commitments'
-        '400':
-          description: Hours out of range, or the week is outside the edit window
+        '409':
+          description: No approved baseline applies to this week
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: A limit is broken, the week is outside the edit window, or the body holds a study plan
           content:
             application/json:
               schema:
@@ -256,7 +275,11 @@ paths:
       tags: [commitments]
       summary: Queue of pending baselines awaiting approval
       description: |
-        Frontend: `getPendingBaselines(classId)`. Auth: instructor.
+        Each pending baseline with its hours by section, activities (with
+        types), other classes, study plan, weekly total (this class's class
+        time included) and workload band at the spec 9.1 default cut points
+        (under 50 h on track, 50-59.5 h could help, 60 h or more needs
+        support). `flagged` is true for the last two. Auth: instructor.
       parameters:
         - $ref: '#/components/parameters/ClassId'
       responses:
@@ -302,8 +325,9 @@ paths:
       tags: [commitments]
       summary: Commitment change log, newest first
       description: |
-        Every baseline submission, approval, rejection, weekly update and
-        reversal, with who made it, when, and the old and new hours. Entries
+        Every baseline submission, approval, rejection (with any message to
+        the student), weekly update and reversal, with who made it and their
+        role, when, and the old and new values. Entries
         are written in the same transaction as the change they describe, and
         are not back-filled for data that predates the log. Auth: instructor
         only; students receive 403.
@@ -343,7 +367,10 @@ paths:
         effectiveFromWeek, caller })`. Approving picks the week it counts
         from (defaults to the current calendar week) and supersedes any
         baseline it replaces; rejecting leaves the previous approved
-        baseline, if any, in effect. Auth: instructor.
+        baseline, if any, in effect. An optional message of at most 500
+        characters (422 beyond that) is stored on the baseline and shown to
+        the student. A baseline replaced from week N still applies to weeks
+        before N. Auth: instructor.
       parameters:
         - $ref: '#/components/parameters/ClassId'
         - name: baselineId
@@ -363,12 +390,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Baseline'
-        '400':
-          description: effectiveFromWeek is not a valid week number
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -381,6 +402,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Baseline has already been decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The message is longer than 500 characters, or effectiveFromWeek is not a valid week number (like all validation errors, 422)
           content:
             application/json:
               schema:
@@ -419,6 +446,120 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Already reversed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/commitments/settings:
+    get:
+      tags: [commitments]
+      summary: Class credits, class time, study ratio and activity types
+      description: |
+        What students need to fill in their commitments. `ready` is false
+        until the instructor has set both credits and class time; students
+        then see "not ready yet" and cannot submit. Auth: the instructor, or
+        a student in the class.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: The class's commitment settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitmentSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      tags: [commitments]
+      summary: Change the class's commitment settings (instructor)
+      description: |
+        Partial update. Credits 0-10 (above 0), weekly class time 0-20 h,
+        study ratio 1-4 in half-hour steps. `activity_types`, when given, is
+        the whole list: send every existing id (rename with `label`, hide
+        with `hidden`; none may be removed, a hidden type stays on existing
+        entries) and leave `id` out to add one. Out-of-range values or a
+        changed list that drops a type return 422. Auth: instructor only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitmentSettingsPatch'
+      responses:
+        '200':
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitmentSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: A value is outside its limit, or an activity type was dropped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/distribution/time:
+    get:
+      tags: [commitments]
+      summary: How the class spends its time, in coarse ranges (counts only)
+      description: |
+        Counts per category and range as in spec 6.2, from approved
+        baselines plus that week's weekly updates, and a separate
+        `not_reported` count for students without an approved baseline
+        (never counted as 0). The body holds no names, ids, exact hours,
+        activity types or class names. For a student caller the caller's own
+        range is marked `mine` in each category (`you_reported` is false
+        when the caller has no approved baseline); an instructor gets counts
+        only. `week` defaults to the current calendar week. Auth: the
+        instructor, or a student in the class.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The time distribution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeDistribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The week is not in this term
           content:
             application/json:
               schema:
@@ -848,6 +989,15 @@ components:
       properties:
         message: { type: string }
         status: { type: integer }
+        errors:
+          type: array
+          description: On a 422, one entry per invalid field.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
 
     Class:
       type: object
@@ -1069,6 +1219,21 @@ components:
         lastUpdated: { type: integer }
         issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
 
+    Activity:
+      type: object
+      required: [type, hours]
+      properties:
+        type: { type: string, description: An activity type id from the class's settings }
+        hours: { type: number }
+
+    OtherClass:
+      type: object
+      required: [name, credits, class_time]
+      properties:
+        name: { type: string, description: Course code or short title }
+        credits: { type: number }
+        class_time: { type: number, description: Hours a week in lectures, labs and seminars }
+
     Baseline:
       type: object
       properties:
@@ -1077,11 +1242,16 @@ components:
         work_hours: { type: number }
         childcare_hours: { type: number }
         eldercare_hours: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
+        study_this_hours: { type: number }
+        study_other_hours: { type: number }
         status: { type: string, enum: [approved, pending, rejected, superseded] }
         effective_from_week: { type: integer, nullable: true }
         submitted_at: { type: string, format: date-time, nullable: true }
         decided_by: { type: string, nullable: true }
         decided_at: { type: string, format: date-time, nullable: true }
+        message: { type: string, nullable: true, description: The instructor's message with the decision }
 
     WeeklyUpdate:
       type: object
@@ -1093,6 +1263,8 @@ components:
         work_hours: { type: number }
         childcare_hours: { type: number }
         eldercare_hours: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
         entered_at: { type: string, format: date-time }
         reversed_by: { type: string, nullable: true }
         reversed_at: { type: string, format: date-time, nullable: true }
@@ -1103,6 +1275,7 @@ components:
       properties:
         id: { type: string }
         actor_id: { type: string }
+        actor_role: { type: string, enum: [student, instructor], nullable: true }
         action:
           type: string
           enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse]
@@ -1111,21 +1284,36 @@ components:
         old_values:
           type: object
           nullable: true
-          description: Hours before the change, or null when none applied
-          properties:
-            work_hours: { type: number }
-            childcare_hours: { type: number }
-            eldercare_hours: { type: number }
+          description: |
+            Values before the change, or null when none applied: `work_hours`,
+            `childcare_hours`, `eldercare_hours`, `activities`, `other_classes`
+            and, for a baseline, `study_this_hours` and `study_other_hours`.
+          additionalProperties: true
         new_values:
           type: object
           nullable: true
-          description: Hours after the change; baseline.approve also carries effective_from_week
-          properties:
-            work_hours: { type: number }
-            childcare_hours: { type: number }
-            eldercare_hours: { type: number }
-            effective_from_week: { type: integer }
+          description: |
+            Values after the change, in the same keys; baseline.approve also
+            carries `effective_from_week`, and a decision carries `message`
+            when the instructor wrote one.
+          additionalProperties: true
         at: { type: string, format: date-time }
+
+    WeekHours:
+      type: object
+      properties:
+        work: { type: number }
+        childcare: { type: number }
+        eldercare: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
+        study_this: { type: number }
+        study_other: { type: number }
+
+    WorkloadBand:
+      type: string
+      enum: [on_track, could_help, needs_support]
+      description: Weekly total under 50 h, 50-59.5 h, 60 h or more (spec 9.1 defaults)
 
     Commitments:
       type: object
@@ -1142,20 +1330,95 @@ components:
             required: [week_number, hours, source]
             properties:
               week_number: { type: integer }
-              hours: { $ref: '#/components/schemas/Hours' }
-              source: { type: string }
+              hours: { $ref: '#/components/schemas/WeekHours' }
+              source:
+                type: string
+                description: One of baseline, weekly, before-effective (a week before the baseline's effective week) or none
+              total:
+                type: number
+                nullable: true
+                description: Weekly total hours, or null when the week is not reported
+              band: { $ref: '#/components/schemas/WorkloadBand', nullable: true }
         editableWeeks:
           type: array
           items: { type: integer }
           description: The current and previous calendar week - the only weeks a student may edit right now.
 
-    CommitmentHoursInput:
+    ActivityInput:
       type: object
+      required: [type, hours]
+      properties:
+        type: { type: string, description: An activity type id from the class's settings (an unknown one returns 422) }
+        hours: { type: number, minimum: 0, maximum: 40, multipleOf: 0.5 }
+
+    OtherClassInput:
+      type: object
+      required: [name, credits, class_time]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40, description: Course code or short title only }
+        credits: { type: number, minimum: 0, maximum: 10 }
+        class_time: { type: number, minimum: 0, maximum: 20, multipleOf: 0.5 }
+
+    WeeklyHoursInput:
+      type: object
+      additionalProperties: false
       properties:
         work: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
         childcare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
         eldercare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
-      description: Each type 0-80 in half-hour steps; the three types sum to at most 120.
+        activities: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/ActivityInput' } }
+        other_classes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/OtherClassInput' } }
+      description: "What a weekly update replaces. No study plan: sending one returns 422."
+
+    CommitmentHoursInput:
+      type: object
+      additionalProperties: false
+      properties:
+        work: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        childcare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        eldercare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        activities: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/ActivityInput' } }
+        other_classes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/OtherClassInput' } }
+        study_this: { type: number, minimum: 0, maximum: 120, multipleOf: 0.5, default: 0, description: Planned weekly study for this class, at least ratio x credits }
+        study_other: { type: number, minimum: 0, maximum: 120, multipleOf: 0.5, default: 0, description: Planned weekly study for all other classes, at least ratio x their credits }
+      description: A full baseline. The planned week, including class time, is at most 120 hours.
+
+    ActivityType:
+      type: object
+      required: [id, label, hidden]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        hidden: { type: boolean }
+
+    CommitmentSettings:
+      type: object
+      required: [credits, class_time, study_ratio, activity_types, ready]
+      properties:
+        credits: { type: number, nullable: true }
+        class_time: { type: number, nullable: true }
+        study_ratio: { type: number, description: Study hours a week per credit, 1-4 in half-hour steps }
+        activity_types: { type: array, items: { $ref: '#/components/schemas/ActivityType' } }
+        ready: { type: boolean, description: True once both credits and class time are set }
+
+    CommitmentSettingsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        credits: { type: number, exclusiveMinimum: 0, maximum: 10, nullable: true }
+        class_time: { type: number, minimum: 0, maximum: 20, multipleOf: 0.5, nullable: true }
+        study_ratio: { type: number, minimum: 1, maximum: 4, multipleOf: 0.5, nullable: true }
+        activity_types:
+          type: array
+          nullable: true
+          maxItems: 30
+          items:
+            type: object
+            required: [label]
+            properties:
+              id: { type: string, nullable: true, description: Leave out to add a type }
+              label: { type: string, minLength: 1, maxLength: 40 }
+              hidden: { type: boolean, default: false }
 
     BaselineDecisionRequest:
       type: object
@@ -1166,14 +1429,47 @@ components:
           type: integer
           nullable: true
           description: Week the approved baseline counts from; defaults to the current calendar week. Ignored when rejecting.
+        message:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Message to the student, shown on their commitments screen and logged
 
     PendingBaseline:
       type: object
-      required: [baseline, student_id, display_name]
+      required: [baseline, student_id, display_name, weekly_total, workload_band, flagged]
       properties:
         baseline: { $ref: '#/components/schemas/Baseline' }
         student_id: { type: string }
         display_name: { type: string }
+        weekly_total: { type: number }
+        workload_band: { $ref: '#/components/schemas/WorkloadBand' }
+        flagged: { type: boolean, description: True for could help and needs support }
+
+    TimeRange:
+      type: object
+      required: [label, count, mine]
+      properties:
+        label: { type: string }
+        count: { type: integer }
+        mine: { type: boolean, description: The student caller's own range (always false for an instructor) }
+
+    TimeCategory:
+      type: object
+      required: [key, label, ranges]
+      properties:
+        key: { type: string, enum: [study_this, study_other, other_class_time, work, care, activities] }
+        label: { type: string }
+        ranges: { type: array, items: { $ref: '#/components/schemas/TimeRange' } }
+
+    TimeDistribution:
+      type: object
+      required: [week, categories, not_reported, you_reported]
+      properties:
+        week: { type: integer }
+        categories: { type: array, items: { $ref: '#/components/schemas/TimeCategory' } }
+        not_reported: { type: integer, description: Students without an approved baseline for the week }
+        you_reported: { type: boolean }
 
     StudentWeeklyUpdate:
       type: object

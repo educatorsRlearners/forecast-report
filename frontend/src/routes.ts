@@ -7,6 +7,10 @@ export const ROUTES = {
   instructor: "/app/instructor",
   present: "/app/instructor/present",
   advisor: "/app/advisor",
+  studentCommitments: "/app/student/commitments",
+  studentWeek: "/app/student/week",
+  instructorApprovals: "/app/instructor/approvals",
+  instructorSettings: "/app/instructor/settings",
 } as const;
 
 export function homeFor(role: Role): string {

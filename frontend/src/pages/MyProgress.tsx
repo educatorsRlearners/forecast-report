@@ -6,6 +6,8 @@ import { PageHeading } from "../components/PageHeading";
 import { WeekSelect } from "../components/WeekSelect";
 import { defaultWeek, getBandDistribution, getBootstrap, getProgress } from "../api/scores";
 import type { ProgressBreakdown, StudentProgress } from "../api/scores";
+import { Link } from "../router";
+import { ROUTES } from "../routes";
 import { Loading } from "./Messages";
 
 const NOT_RECORDED = "Not recorded";
@@ -187,6 +189,16 @@ export function MyProgress() {
           </section>
         </>
       )}
+      <nav aria-label="Commitments" className="stack">
+        <ul className="link-list">
+          <li>
+            <Link to={ROUTES.studentCommitments}>My commitments</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentWeek}>My week</Link>
+          </li>
+        </ul>
+      </nav>
     </div>
   );
 }
