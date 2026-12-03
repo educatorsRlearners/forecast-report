@@ -343,8 +343,9 @@ Beside the factors, the support report shows: weekly total hours by category; ea
 - **Factor table:** label (opposite), band chip (colour and text), exact value with unit, class baseline ("Attendance: needs support · 3 of 24 students"), and the last 6 weeks as values. No bar charts.
 - **Context:** §9.3.
 - **History:** weekly support level and focus area for the term.
-- **Notes:** timestamped outreach notes, written by the instructor or an assigned advisor. Each shows its author and role and is visible to the instructor and the student's advisors, never to the student. Each can have an optional **goal agreed** (up to 140 characters) that can be marked met. The prompt reads "What was discussed and what support was offered".
-- **Referrals:** referred resources and when (§10.4).
+- **Notes:** timestamped outreach notes, written by the instructor or an assigned advisor. Each shows its author and role and is visible to the instructor and the student's advisors, never to the student. **MVP (issue #180):** notes are written and read by the instructor only (the author role column accepts `advisor` for #132, but no advisor path exists), only the note's author can mark its goal met, and there is no way to edit, delete or un-mark. The change log records "Note added" and "Goal marked met" without the note or goal text. Each can have an optional **goal agreed** (up to 140 characters) that can be marked met. The prompt reads "What was discussed and what support was offered".
+- **Referrals:** referred resources and when (§10.4). **MVP:** the report carries `referrals: []` and an empty labelled section; referrals arrive in Slice C (#179).
+- **What would move it up a level (MVP):** the one factor change that lifts the level most (the factor nearest its cut point, then the §9.1 order), worded "Attendance back to 70% would move this to Check-in could help"; "More than one change is needed" when no single change lifts the level; none for On track.
 - **Caption:** "These factors are rules applied to this class's data, not a prediction about the student. Use them to start a conversation."
 
 ### 9.6 Digest

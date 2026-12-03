@@ -8,7 +8,7 @@ import { defaultWeek, getBootstrap } from "../api/scores";
 import { getDigest } from "../api/support";
 import type { DigestGroup, DigestRow } from "../api/support";
 import { Link, useRouter } from "../router";
-import { ROUTES } from "../routes";
+import { ROUTES, supportPath } from "../routes";
 import { DataTable } from "../ui";
 import type { Column } from "../ui";
 import { useAuth } from "../auth/AuthContext";
@@ -31,6 +31,18 @@ function columnsFor(group: DigestGroup): Column<DigestRow>[] {
     },
     { id: "notes", header: "Notes", cell: (r) => r.notes },
     { id: "referrals", header: "Referrals", cell: (r) => r.referrals },
+    {
+      id: "report",
+      header: "Support report",
+      cell: (r) => (
+        <Link
+          aria-label={`Support report for ${r.displayName}`}
+          to={supportPath(r.studentId, { classId: group.classId, week: group.week, back: `${ROUTES.instructorDigest}?week=${group.week}` })}
+        >
+          Support report
+        </Link>
+      ),
+    },
     {
       id: "open",
       header: "Class view",

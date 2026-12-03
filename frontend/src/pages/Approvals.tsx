@@ -224,6 +224,8 @@ const ACTION_LABEL: Record<ChangeLogEntry["action"], string> = {
   "baseline.reject": "Rejected a baseline",
   "weekly.set": "Changed a week",
   "weekly.reverse": "Reversed a weekly change",
+  "note.add": "Note added",
+  "note.goal_met": "Goal marked met",
 };
 
 function Lines({ lines }: { lines: string[] }) {

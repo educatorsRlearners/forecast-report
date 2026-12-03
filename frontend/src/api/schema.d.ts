@@ -1027,6 +1027,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/classes/{classId}/students/{studentId}/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Individual support report (instructor)
+         * @description Frontend: `getSupportReport({ classId, studentId, week })`. Auth:
+         *     instructor of the class only (a student gets 403, also for their own
+         *     report). `week` defaults to the class's evaluation week; a week above
+         *     it, or before the student joined, is 422. Derived on each request.
+         *     `referrals` is always empty until Slice C.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    week?: number;
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SupportReport"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class or student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The week is above the evaluation week, or before the student joined */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/classes/{classId}/students/{studentId}/notes": {
         parameters: {
             query?: never;
@@ -1037,10 +1105,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Log outreach (instructor-private note)
-         * @description Frontend: `addNote({ classId, studentId, body, caller })`.
-         *     Auth: instructor-only -> student 403. Empty body -> 400. Body is
-         *     trimmed server-side. Notes never travel to a student.
+         * Add an outreach note with an optional agreed goal (instructor-private)
+         * @description Frontend: `addNote({ classId, studentId, body, goalAgreed })`.
+         *     Auth: instructor of the class; a student gets 403. `body` and
+         *     `goalAgreed` are trimmed; an empty `goalAgreed` is stored as no goal.
+         *     Notes never travel to a student. Writes a "Note added" change-log row
+         *     without the text.
          */
         post: {
             parameters: {
@@ -1057,6 +1127,7 @@ export interface paths {
                     "application/json": {
                         /** @example Called home 22 Sep */
                         body: string;
+                        goalAgreed?: string | null;
                     };
                 };
             };
@@ -1070,8 +1141,10 @@ export interface paths {
                         "application/json": components["schemas"]["Note"];
                     };
                 };
-                /** @description Empty note body */
-                400: {
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or the student is not in it */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1079,9 +1152,8 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                401: components["responses"]["Unauthorized"];
-                /** @description Only an instructor can log outreach */
-                403: {
+                /** @description Empty body, body over 1000 characters, or goal over 140 */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1095,6 +1167,88 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/students/{studentId}/notes/{noteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark a note's goal met (the note's author only)
+         * @description Frontend: `markGoalMet({ classId, studentId, noteId })`. Body is
+         *     `{ goalMet: true }`; there is no way to un-mark a goal. 409 when the
+         *     note has no goal or the goal is already met. Writes a "Goal marked
+         *     met" change-log row.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                    noteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        goalMet: true;
+                    };
+                };
+            };
+            responses: {
+                /** @description The updated note */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Note"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or no such note for this student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The note has no goal, or the goal is already met */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description goalMet is not true */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/classes/{classId}/settings": {
@@ -1690,7 +1844,7 @@ export interface components {
             /** @enum {string|null} */
             actor_role?: "student" | "instructor" | null;
             /** @enum {string} */
-            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse";
+            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse" | "note.add" | "note.goal_met";
             student_id: string;
             /** @description Null for baseline actions */
             week_id?: string | null;
@@ -1937,12 +2091,111 @@ export interface components {
         };
         Note: {
             id: string;
-            instructor_id: string;
-            class_id: string;
-            student_id: string;
+            authorId: string;
+            authorName: string;
+            /**
+             * @description Always instructor until advisors exist
+             * @enum {string}
+             */
+            authorRole: "instructor" | "advisor";
             body: string;
+            goalAgreed: string | null;
             /** Format: date-time */
-            created_at: string;
+            goalMetAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FactorRecent: {
+            week: number;
+            /** @description Null when there is no entry for that week */
+            value: number | null;
+        };
+        FactorRow: {
+            key: string;
+            label: string;
+            opposite: string;
+            /** @enum {string} */
+            band: "on_track" | "could_help" | "needs_support" | "not_reported";
+            /** @example needs support */
+            bandLabel: string;
+            /** @example - */
+            code: string;
+            value: number | null;
+            /** @example % */
+            unit: string;
+            /** @example Attendance: needs support · 7 of 24 students */
+            baseline: string;
+            /** @description Up to the last 6 weeks */
+            recent: components["schemas"]["FactorRecent"][];
+        };
+        LegendRow: {
+            key: string;
+            label: string;
+            text: string;
+        };
+        HoursRow: {
+            key: string;
+            label: string;
+            hours: number;
+        };
+        ReportActivity: {
+            type: string;
+            label: string;
+            hours: number;
+        };
+        StudyPlan: {
+            thisHours: number;
+            thisMinimum: number | null;
+            otherHours: number;
+            otherMinimum: number | null;
+        };
+        ReportMessage: {
+            body: string;
+            at: string | null;
+        };
+        ReportContext: {
+            /** @description False when the student has no approved baseline for the week */
+            reported: boolean;
+            totalHours: number | null;
+            categories: components["schemas"]["HoursRow"][];
+            activities: components["schemas"]["ReportActivity"][];
+            otherClasses: {
+                name: string;
+                credits: number;
+                class_time: number;
+            }[];
+            studyPlan: components["schemas"]["StudyPlan"] | null;
+            messages: components["schemas"]["ReportMessage"][];
+        };
+        HistoryRow: {
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            /** @description Focus area label */
+            focusArea: string | null;
+        };
+        SupportReport: {
+            classId: string;
+            studentId: string;
+            displayName: string;
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
+            /** @example No focus area: all on track */
+            focusText: string;
+            /**
+             * @description Null for On track
+             * @example Attendance back to 70% would move this to Check-in could help
+             */
+            moveUp: string | null;
+            forecast: components["schemas"]["Forecast"];
+            factors: components["schemas"]["FactorRow"][];
+            legend: components["schemas"]["LegendRow"][];
+            context: components["schemas"]["ReportContext"];
+            history: components["schemas"]["HistoryRow"][];
+            /** @description Newest first */
+            notes: components["schemas"]["Note"][];
+            /** @description Always empty until Slice C */
+            referrals: Record<string, never>[];
         };
     };
     responses: {

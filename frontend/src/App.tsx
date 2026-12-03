@@ -16,6 +16,7 @@ import { MyProgress } from "./pages/MyProgress";
 import { Present } from "./pages/Present";
 import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
 import { SignIn } from "./pages/SignIn";
+import { SupportReport } from "./pages/SupportReport";
 import { Link, useRouter } from "./router";
 import { ROUTES, homeFor } from "./routes";
 
@@ -56,16 +57,18 @@ function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
 
 /** Present mode and the support screens are for the instructor; anyone else is sent to their own home
  * before the page mounts, so no instructor data is requested. */
-function InstructorOnlyRoute({ page }: { page: () => ReactNode }) {
+function InstructorOnlyRoute({ page, ownForbidden = false }: { page: () => ReactNode; ownForbidden?: boolean }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
   const { path } = useRouter();
   if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
   if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
   if (meLoading || !me) return <Loading />;
   if (me.role !== "instructor") return <Redirect to={homeFor(me.role)} />;
-  if (forbiddenAt === path) return <Forbidden />;
+  if (forbiddenAt === path && !ownForbidden) return <Forbidden />;
   return <>{page()}</>;
 }
+
+const SUPPORT_PATH = new RegExp(`^${ROUTES.instructorSupport.replace(":studentId", "([^/]+)")}$`);
 
 const INSTRUCTOR_ONLY: Record<string, () => ReactNode> = {
   [ROUTES.present]: () => <Present />,
@@ -91,6 +94,11 @@ function Routes() {
   const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (clean === "/" || clean === "/app") return <RootRoute />;
   if (clean === ROUTES.signIn) return <SignInRoute />;
+  const supportMatch = SUPPORT_PATH.exec(clean);
+  if (supportMatch) {
+    const studentId = decodeURIComponent(supportMatch[1]);
+    return <InstructorOnlyRoute ownForbidden page={() => <SupportReport key={studentId} studentId={studentId} />} />;
+  }
   const instructorOnly = INSTRUCTOR_ONLY[clean];
   if (instructorOnly) return <InstructorOnlyRoute page={instructorOnly} />;
   const role = ROLE_ROUTES[clean];

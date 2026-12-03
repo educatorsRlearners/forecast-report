@@ -7,8 +7,8 @@ import { WeekSelect } from "../components/WeekSelect";
 import { defaultWeek, getBootstrap, getClasses } from "../api/scores";
 import { getClassView } from "../api/support";
 import type { ClassViewRow } from "../api/support";
-import { useRouter } from "../router";
-import { ROUTES } from "../routes";
+import { Link, useRouter } from "../router";
+import { ROUTES, supportPath } from "../routes";
 import { DataTable } from "../ui";
 import type { Column, SortState } from "../ui";
 import { Loading } from "./Messages";
@@ -41,7 +41,7 @@ function sortRows(rows: ClassViewRow[], sort: SortState): ClassViewRow[] {
   return [...rows].sort((a, b) => compare(a, b) || a.displayName.localeCompare(b.displayName));
 }
 
-const COLUMNS: Column<ClassViewRow>[] = [
+const columnsFor = (classId: string, week: number): Column<ClassViewRow>[] => [
   { id: "name", header: "Student", isRowHeader: true, sortable: true, cell: (r) => r.displayName },
   { id: "score", header: "Score", sortable: true, cell: (r) => (r.score === null || r.score === undefined ? "No score" : r.score.toFixed(1)) },
   { id: "band", header: "Band", sortable: true, cell: (r) => r.band?.label ?? "No band" },
@@ -51,6 +51,18 @@ const COLUMNS: Column<ClassViewRow>[] = [
   { id: "focus", header: "Focus area", cell: (r) => r.focusArea?.label ?? NO_FOCUS },
   { id: "workload", header: "Weekly hours", sortable: true, cell: (r) => <WorkloadChip band={r.workload.band} hours={r.workload.hours} /> },
   { id: "approval", header: "Baseline", cell: (r) => APPROVAL_LABELS[r.approval] },
+  {
+    id: "report",
+    header: "Support report",
+    cell: (r) => (
+      <Link
+        aria-label={`Support report for ${r.displayName}`}
+        to={supportPath(r.studentId, { classId, week, back: `${ROUTES.instructorClass}?class=${encodeURIComponent(classId)}&week=${week}` })}
+      >
+        Support report
+      </Link>
+    ),
+  },
 ];
 
 /** The class and week for a page: `?class=` and `?week=`, else the first class and the latest complete week. */
@@ -166,7 +178,7 @@ export function ClassView() {
       ) : view.data ? (
         <DataTable
           caption={`${className}, week ${view.data.week}: every student`}
-          columns={COLUMNS}
+          columns={columnsFor(classId, view.data.week)}
           rows={rows}
           getRowId={(r) => r.studentId}
           emptyText={emptyText}

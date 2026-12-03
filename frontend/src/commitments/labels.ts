@@ -1,4 +1,5 @@
 // Readable wording for the change log and the weekly changes table.
+// Note rows ("Note added", "Goal marked met") carry no values: the log never stores note or goal text.
 import { hoursText, typeLabel } from "./types";
 import type { ActivityType } from "./types";
 
