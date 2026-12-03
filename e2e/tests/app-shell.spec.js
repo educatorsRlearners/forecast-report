@@ -24,7 +24,7 @@ test.describe("sign-in and roles", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/app\/sign-in$/);
     await page.getByRole("button", { name: /^t01\b/ }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Student home" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
   });
 
   test("a student opening the instructor route sees the 403 screen", async ({ page }) => {
@@ -38,7 +38,7 @@ test.describe("sign-in and roles", () => {
   test("a reload on /app/student stays signed in", async ({ page }) => {
     await loginAsStudent(page);
     await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: "Student home" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
     expect(await page.evaluate(() => window.localStorage.length)).toBe(0);
   });
 
@@ -91,9 +91,9 @@ test.describe("keyboard use", () => {
     await expect(page.getByRole("textbox", { name: "Access code" })).toBeFocused();
     await page.keyboard.type(CODES.student);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { level: 1, name: "Student home" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
     // The page heading takes focus after the route change.
-    await expect(page.getByRole("heading", { level: 1, name: "Student home" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeFocused();
   });
 
   test("the skip link is the first tab stop and moves focus to the main region", async ({ page }) => {

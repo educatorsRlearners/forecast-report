@@ -5,6 +5,9 @@ import { LogOut } from "lucide-react";
 import type { Role } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { Home } from "./pages/Home";
+import { InstructorHome } from "./pages/InstructorHome";
+import { MyProgress } from "./pages/MyProgress";
+import { Present } from "./pages/Present";
 import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
 import { SignIn } from "./pages/SignIn";
 import { Link, useRouter } from "./router";
@@ -31,7 +34,21 @@ function RoleRoute({ role }: { role: Role }) {
   if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
   if (meLoading || !me) return <Loading />;
   if (me.role !== role || forbiddenAt === path) return <Forbidden />;
+  if (role === "student") return <MyProgress />;
+  if (role === "instructor") return <InstructorHome />;
   return <Home role={role} />;
+}
+
+/** Present mode is for the instructor; anyone else is sent to their own home. */
+function PresentRoute() {
+  const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
+  const { path } = useRouter();
+  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
+  if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
+  if (meLoading || !me) return <Loading />;
+  if (me.role !== "instructor") return <Redirect to={homeFor(me.role)} />;
+  if (forbiddenAt === path) return <Forbidden />;
+  return <Present />;
 }
 
 function SignInRoute() {
@@ -52,6 +69,7 @@ function Routes() {
   const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (clean === "/" || clean === "/app") return <RootRoute />;
   if (clean === ROUTES.signIn) return <SignInRoute />;
+  if (clean === ROUTES.present) return <PresentRoute />;
   const role = ROLE_ROUTES[clean];
   if (role) return <RoleRoute role={role} />;
   return <NotFound />;
@@ -59,7 +77,8 @@ function Routes() {
 
 function Shell({ children }: { children: ReactNode }) {
   const { me, signOut } = useAuth();
-  const { navigate } = useRouter();
+  const { navigate, path } = useRouter();
+  const presenting = path === ROUTES.present;
   const main = useRef<HTMLElement>(null);
 
   const skip = (event: MouseEvent) => {
@@ -72,25 +91,27 @@ function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="skip-link" onClick={skip}>
         Skip to main content
       </a>
-      <header className="nav">
-        <span className="nav-brand">League Table</span>
-        {me && (
-          <nav aria-label="Main" className="nav-links">
-            <Link to={homeFor(me.role)}>Home</Link>
-            <Button
-              className="btn btn-secondary"
-              onPress={() => {
-                signOut();
-                navigate(ROUTES.signIn, { replace: true });
-              }}
-            >
-              <LogOut size={16} aria-hidden={true} />
-              Sign out
-            </Button>
-          </nav>
-        )}
-      </header>
-      <main id="main" ref={main} tabIndex={-1} className="page">
+      {!presenting && (
+        <header className="nav">
+          <span className="nav-brand">League Table</span>
+          {me && (
+            <nav aria-label="Main" className="nav-links">
+              <Link to={homeFor(me.role)}>Home</Link>
+              <Button
+                className="btn btn-secondary"
+                onPress={() => {
+                  signOut();
+                  navigate(ROUTES.signIn, { replace: true });
+                }}
+              >
+                <LogOut size={16} aria-hidden={true} />
+                Sign out
+              </Button>
+            </nav>
+          )}
+        </header>
+      )}
+      <main id="main" ref={main} tabIndex={-1} className={presenting ? "page page-wide" : "page"}>
         {children}
       </main>
     </>

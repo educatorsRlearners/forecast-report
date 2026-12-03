@@ -1014,10 +1014,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save criterion weights
-         * @description Frontend: `saveSettings(classId, patch)`. `{ weights }`; weights
+         * Save criterion weights and band boundaries
+         * @description Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
          *     normalised to total 100 server-side and become the new default.
-         *     Other fields are ignored. Per-class. Auth: instructor.
+         *     `bands` lists the score bands lowest first, as whole-number
+         *     `{ lower, upper }` ranges (default 0-59, 60-69, 70-79, 80-89, 90-100).
+         *     It must have 3 to 7 bands, strictly increasing, with no gap or overlap,
+         *     covering 0 to 100; otherwise 422 with a message naming the rule and
+         *     nothing is saved. Other fields are ignored. Per-class. Auth: instructor
+         *     (a student gets 403).
          */
         put: {
             parameters: {
@@ -1034,7 +1039,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Saved league settings (incl. normalised weights) */
+                /** @description Saved league settings (incl. normalised weights and bands) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1045,8 +1050,140 @@ export interface paths {
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
+                /** @description Band boundaries break a rule; the message names it */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/students/{studentId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Term-to-date band, gap, movement and breakdown
+         * @description Derived on request, never stored. The term-to-date score is the mean
+         *     of the weekly scores for weeks 1..N that have one (unscored weeks are
+         *     skipped). `band` is null when no week up to N has a score. `gap` is
+         *     null in the top band. `movement` is null in week 1 or when either
+         *     week has no band. Auth: the instructor; a student for their own id
+         *     only (another id -> 403). Unknown class or student -> 404; `week`
+         *     outside 1-16 -> 422. Defaults to the latest complete week.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Week number, 1-16. Defaults to the latest complete week. */
+                    week?: components["parameters"]["Week"];
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Progress */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentProgress"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description Week outside 1-16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/distribution/bands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Anonymous class band distribution
+         * @description Counts of enrolled students per band as of the week, highest band
+         *     first, plus `noScore`. Counts plus `noScore` equal the enrolled
+         *     students. For a student caller the response also carries `yourBand`
+         *     (null when the caller has no score yet). No field identifies another
+         *     student. Auth: the instructor; a student of the class.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Week number, 1-16. Defaults to the latest complete week. */
+                    week?: components["parameters"]["Week"];
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Band counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BandDistribution"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description Week outside 1-16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1277,15 +1414,83 @@ export interface components {
             childcare: number;
             eldercare: number;
         };
+        Band: {
+            /** @example 80 */
+            lower: number;
+            /** @example 89 */
+            upper: number;
+        };
         LeagueSettings: {
             weights: {
                 [key: string]: number;
             } | null;
+            bands: components["schemas"]["Band"][];
         };
         LeagueSettingsPatch: {
             weights?: {
                 [key: string]: number;
             };
+            bands?: components["schemas"]["Band"][];
+        };
+        BandLabel: {
+            /** @example 80-89 */
+            label: string;
+            lower: number;
+            upper: number;
+        };
+        Gap: {
+            /** @example 5.2 */
+            points: number;
+            /** @example 90-100 */
+            nextBand: string;
+        };
+        ProgressPart: {
+            key: string;
+            label: string;
+            earned: number | null;
+            possible: number | null;
+            weight: number;
+            /** @description Weight after rescaling over the criteria that have an entry */
+            effectiveWeight: number;
+            /** @description Points this criterion adds to the score */
+            points: number;
+            /** @description No entry (never scored as zero) */
+            missing: boolean;
+        };
+        ProgressBreakdown: {
+            score: number | null;
+            band: components["schemas"]["BandLabel"] | null;
+            parts: components["schemas"]["ProgressPart"][];
+        };
+        StudentProgress: {
+            classId: string;
+            studentId: string;
+            week: number;
+            /** @description Term-to-date score to one decimal */
+            score: number | null;
+            band: components["schemas"]["BandLabel"] | null;
+            gap: components["schemas"]["Gap"] | null;
+            /** @example up one band */
+            movement: string | null;
+            breakdown: {
+                week: components["schemas"]["ProgressBreakdown"];
+                termToDate: components["schemas"]["ProgressBreakdown"];
+            };
+        };
+        BandCount: {
+            label: string;
+            lower: number;
+            upper: number;
+            count: number;
+        };
+        BandDistribution: {
+            classId: string;
+            /** @description The "as of week N" */
+            week: number;
+            bands: components["schemas"]["BandCount"][];
+            noScore: number;
+            /** @description Only for a student caller */
+            yourBand?: string | null;
         };
         SourceInfo: {
             /** @example toy */
@@ -1572,6 +1777,8 @@ export interface components {
     parameters: {
         ClassId: string;
         StudentId: string;
+        /** @description Week number, 1-16. Defaults to the latest complete week. */
+        Week: number;
         InstructorIdQuery: string;
     };
     requestBodies: never;

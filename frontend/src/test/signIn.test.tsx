@@ -35,7 +35,7 @@ describe("sign in", () => {
     const user = userEvent.setup();
     renderApp();
     await user.click(screen.getByRole("button", { name: /^s01\b/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Student home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "My progress" })).toBeInTheDocument();
     expect(screen.getByText("Amara Okafor")).toBeInTheDocument();
   });
 
