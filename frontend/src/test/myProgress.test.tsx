@@ -4,6 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { ACCOUNTS, json, mockApi, renderApp } from "./harness";
 
+const CAPTION =
+  "A projection from your scores so far this term, assuming things carry on as they are. It is not a prediction about you, and it changes as you go.";
+const AVAILABLE = { state: "available", label: "80-100 likely", message: null, caption: CAPTION };
+const UNAVAILABLE = { state: "unavailable", label: null, message: "Forecast available from week 3", caption: null };
+const FINAL = { state: "final", label: "Final band: 80-89", message: null, caption: null };
+
 const part = (key: string, label: string, over: object = {}) => ({
   key, label, earned: 4, possible: 5, weight: 25, effectiveWeight: 25, points: 20, missing: false, ...over,
 });
@@ -14,6 +20,7 @@ function progress(week: number, over: object = {}) {
     band: { label: "80-89", lower: 80, upper: 89 },
     gap: { points: 5.2, nextBand: "90-100" },
     movement: "up one band",
+    forecast: AVAILABLE,
     breakdown: {
       week: {
         score: 84.8, band: { label: "80-89", lower: 80, upper: 89 },
@@ -179,6 +186,46 @@ describe("My progress", () => {
     expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
     expect(screen.getAllByText("No score yet").length).toBeGreaterThan(1);
     assertNoBannedWords(pageText());
+  });
+
+  it("shows the forecast range as text with the exact caption, below the gap and movement", async () => {
+    serve();
+    renderApp("/app/student", { token: "s01" });
+    expect(await screen.findByText("80-100 likely")).toBeInTheDocument();
+    expect(screen.getByText(CAPTION)).toBeInTheDocument();
+    expect(screen.getByText("As of week 12")).toBeInTheDocument();
+    const movement = screen.getByText("Movement since last week: up one band");
+    const heading = screen.getByRole("heading", { level: 2, name: "Where you may finish this term" });
+    expect(movement.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    assertNoBannedWords(pageText());
+    expect(pageText()).not.toMatch(/\b[A-F][+-]?\s+(grade|band)\b/);
+    expect(pageText()).not.toMatch(/slope|margin|standard deviation/i);
+  });
+
+  it("shows the unavailable message and no range or caption before three scored weeks", async () => {
+    serve({ progress: (w) => json(progress(w, { forecast: UNAVAILABLE })) });
+    renderApp("/app/student", { token: "s01" });
+    expect(await screen.findByText("Forecast available from week 3")).toBeInTheDocument();
+    expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+    expect(pageText()).not.toMatch(/likely/);
+  });
+
+  it("shows the unavailable message for a student with no score", async () => {
+    serve({ progress: (w) => json(progress(w, { score: null, band: null, gap: null, movement: null, forecast: UNAVAILABLE })) });
+    renderApp("/app/student", { token: "s01" });
+    expect(await screen.findByText("No score yet", { selector: ".big-band" })).toBeInTheDocument();
+    expect(screen.getByText("Forecast available from week 3")).toBeInTheDocument();
+  });
+
+  it("replaces the forecast with the final band in week 16, with no projection caption", async () => {
+    const user = userEvent.setup();
+    serve({ progress: (w) => json(progress(w, w === 16 ? { forecast: FINAL } : {})) });
+    renderApp("/app/student", { token: "s01" });
+    await screen.findByText("80-100 likely");
+    await user.selectOptions(screen.getByLabelText("Week"), "16");
+    expect(await screen.findByText("Final band: 80-89")).toBeInTheDocument();
+    expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
+    expect(screen.queryByText(/likely/)).not.toBeInTheDocument();
   });
 
   it("is usable by keyboard alone", async () => {

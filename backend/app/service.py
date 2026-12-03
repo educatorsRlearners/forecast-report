@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime
 
 from app.datasource import DataSource, Snapshot, SourceUnavailable
 from app.errors import ClassNotFound, RefreshTooSoon
+from app.forecast import TERM_WEEKS, Forecaster, SimpleProjection
 from app.models import Issue, Week
 from app.risk import evaluate_signals
 from app.scoring import (
@@ -157,11 +158,33 @@ def weekly_results(snapshot: Snapshot, student, up_to_week: int, grouped: dict |
             for w in snapshot.weeks if joined <= w.week_number <= up_to_week and w.id in by_week}
 
 
+FORECASTER: Forecaster = SimpleProjection()  # the method behind the forecast; a test can swap it
+FORECAST_UNAVAILABLE = "Forecast available from week 3"
+FORECAST_CAPTION = ("A projection from your scores so far this term, assuming things carry on as they are. "
+                    "It is not a prediction about you, and it changes as you go.")
+
+
+def forecast_view(weekly: dict[int, dict], week: int, bands: list[dict], term_band: dict | None) -> dict:
+    """The forecast as the student sees it: a band range or a message, never a number.
+    In the last week it is replaced by the final term-to-date band."""
+    if week >= TERM_WEEKS and term_band is not None:
+        return {"state": "final", "label": f"Final band: {term_band['label']}", "message": None, "caption": None}
+    scores = {w: r["score"] for w, r in weekly.items() if r["score"] is not None}
+    result = FORECASTER.forecast(scores, week, bands)
+    if result.low_band is None or result.high_band is None:
+        return {"state": "unavailable", "label": None, "message": FORECAST_UNAVAILABLE, "caption": None}
+    low, high = bands[result.low_band], bands[result.high_band]
+    label = band_label(low) if low == high else f"{low['lower']}-{high['upper']}"
+    return {"state": "available", "label": f"{label} likely", "message": None, "caption": FORECAST_CAPTION}
+
+
 def student_progress(snapshot: Snapshot, student, week: int) -> dict:
     weekly = weekly_results(snapshot, student, week)
+    bands = class_bands(snapshot)
     body = build_progress(weekly=weekly, week=week, criteria=_criteria_view(snapshot), weights=class_weights(snapshot),
-                          bands=class_bands(snapshot))
-    return {"classId": snapshot.class_id, "studentId": student.id, **body}
+                          bands=bands)
+    return {"classId": snapshot.class_id, "studentId": student.id, **body,
+            "forecast": forecast_view(weekly, week, bands, body["band"])}
 
 
 def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | None = None) -> dict:
