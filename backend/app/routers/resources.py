@@ -14,8 +14,8 @@ from app.models import (
     MyFocus,
     MyResources,
     Referral,
-    ResourceView,
     ReferralRequest,
+    ResourceView,
 )
 from app.service import active_baseline, class_support, evaluation_week_number
 
@@ -64,7 +64,7 @@ def _commitment_flags(snap, student_id: str, week: int) -> dict[str, bool]:
 
 def _student_row(ctx, snap, class_id: str, student_id: str, week: int) -> dict | None:
     class_time = ctx.store.get_commitment_settings(class_id)["class_time"]
-    return next((r for r in class_support(snap, class_time, week) if r["student"].id == student_id), None)
+    return next(iter(class_support(snap, class_time, week, only=student_id)), None)
 
 
 @router.get("/me/resources", response_model=MyResources, tags=["resources"], responses={401: {}, 403: {}})
