@@ -12,6 +12,7 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await page.goto("/app/student/commitments");
   await expect(page.getByRole("heading", { level: 1, name: "My commitments" })).toBeVisible();
   await expect(page.getByText(/expects at least 6 hours of study a week/)).toBeVisible();
+  await expectAccessible(page, { label: "my commitments, empty form", route: "/app/student/commitments" });
 
   await page.getByLabel("Study for this class, hours a week").fill("4");
   await page.getByRole("button", { name: "Send for approval" }).click();
@@ -34,7 +35,7 @@ test("the instructor approves with a message and the change log shows it", async
   await loginAsInstructor(page);
   await page.goto("/app/instructor/approvals");
   await expect(page.getByRole("heading", { level: 1, name: "Approvals" })).toBeVisible();
-  await expectAccessible(page, { label: "approvals" });
+  await expectAccessible(page, { label: "approvals", route: "/app/instructor/approvals" });
 
   const card = page.getByRole("article").filter({ hasText: "Jonas" });
   await expect(card.getByText(/Club sport: 4 hours/)).toBeVisible();
@@ -73,14 +74,14 @@ test("the student sees the decision, the message and how the week compares", asy
   await page.goto("/app/student/week");
   await expect(page.getByRole("heading", { level: 2, name: "How my week compares" })).toBeVisible();
   await expect(page.getByText("Your range").first()).toBeVisible();
-  await expectAccessible(page, { label: "my week" });
+  await expectAccessible(page, { label: "my week", route: "/app/student/week" });
 });
 
 test("class settings are usable and accessible", async ({ page }) => {
   await loginAsInstructor(page);
   await page.goto("/app/instructor/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Class settings" })).toBeVisible();
-  await expectAccessible(page, { label: "class settings" });
+  await expectAccessible(page, { label: "class settings", route: "/app/instructor/settings" });
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
 });
