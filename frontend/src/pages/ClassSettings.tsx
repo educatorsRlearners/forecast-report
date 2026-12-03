@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save } from "lucide-react";
@@ -41,6 +41,19 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
+  const [blankNames, setBlankNames] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  // Bumped whenever a save fails, so focus moves to the first invalid field (or the summary) and into view.
+  const [attention, setAttention] = useState(0);
+  const needAttention = () => setAttention((n) => n + 1);
+
+  useEffect(() => {
+    if (attention === 0) return;
+    const target = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? summaryRef.current;
+    target?.focus();
+    target?.scrollIntoView?.({ block: "center" });
+  }, [attention]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -55,10 +68,12 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
       setTypes(data.activity_types.map((t) => ({ id: t.id, label: t.label, hidden: t.hidden })));
       setError(null);
       setFieldErrors({});
+      setBlankNames(false);
       setSaved(true);
     },
     onError: (e) => {
       setSaved(false);
+      needAttention();
       if (e instanceof ApiError && e.status === 422 && Object.keys(e.fields).length > 0) {
         // Show each message next to its own field; anything else goes to the summary line.
         const known = Object.fromEntries(Object.entries(e.fields).filter(([key]) => key in FIELD_NAMES));
@@ -77,19 +92,22 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
     if (Object.keys(limits).length > 0) {
       setError("Some settings need fixing. They are marked above.");
       setSaved(false);
+      needAttention();
       return;
     }
     const blank = types.some((t) => t.label.trim() === "");
+    setBlankNames(blank);
     if (blank) {
       setError("Every activity type needs a name.");
       setSaved(false);
+      needAttention();
       return;
     }
     save.mutate();
   };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="stack" aria-label="Commitment settings">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="stack" aria-label="Commitment settings">
         <fieldset className="form-section">
           <legend>This class</legend>
           <NumberField label="Credits" max={10} step={0.5} value={credits} onChange={setCredits} error={fieldErrors.credits} />
@@ -119,6 +137,7 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
                   className="input"
                   type="text"
                   maxLength={40}
+                  aria-invalid={blankNames && t.label.trim() === "" ? true : undefined}
                   value={t.label}
                   onChange={(e) => setTypes(types.map((row, j) => (j === i ? { ...row, label: e.target.value } : row)))}
                 />
@@ -140,7 +159,7 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
         </fieldset>
 
         {error && (
-          <p role="alert" className="field-error">
+          <p ref={summaryRef} tabIndex={-1} role="alert" className="field-error">
             {error}
           </p>
         )}

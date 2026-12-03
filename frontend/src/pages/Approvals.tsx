@@ -90,7 +90,7 @@ function PendingCard({
     },
     onError: (e, decision) => {
       const message = e instanceof ApiError ? e.message : "The decision could not be saved. Try again.";
-      if (e instanceof ApiError && e.status === 400 && decision === "approved") {
+      if (e instanceof ApiError && e.status === 422 && decision === "approved") {
         setWeekError(message);
         setError(null);
       } else {
@@ -320,6 +320,14 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
   const updates = useQuery({ queryKey: ["weekly-updates", classId], queryFn: () => getWeeklyUpdates(classId) });
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // After "Keep" (or a failed reverse) the confirmation goes away; focus returns to that row's Reverse button.
+  const [refocus, setRefocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (refocus && confirming === null) {
+      document.getElementById(`reverse-${refocus}`)?.focus();
+      setRefocus(null);
+    }
+  }, [refocus, confirming]);
   const reverse = useMutation({
     mutationFn: ({ id }: { id: string; label: string }) => reverseWeeklyUpdate(classId, id),
     onSuccess: (_result, { label }) => {
@@ -329,8 +337,9 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
       void queryClient.invalidateQueries({ queryKey: ["change-log", classId] });
       onDone(`Reversed ${label}. That week is back to the approved baseline.`);
     },
-    onError: (e) => {
+    onError: (e, { id }) => {
       setConfirming(null);
+      setRefocus(id);
       setError(e instanceof ApiError ? e.message : "The change could not be reversed. Try again.");
     },
   });
@@ -378,9 +387,13 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
                     <td>{otherClassesText(u.update.other_classes)}</td>
                     <td>
                       {confirming === id ? (
-                        <ConfirmReverse label={label} pending={reverse.isPending} onConfirm={() => reverse.mutate({ id, label })} onCancel={() => setConfirming(null)} />
+                        <ConfirmReverse label={label} pending={reverse.isPending} onConfirm={() => reverse.mutate({ id, label })} onCancel={() => {
+                          setConfirming(null);
+                          setRefocus(id);
+                        }}
+                        />
                       ) : (
-                        <button type="button" className="btn btn-secondary" onClick={() => setConfirming(id)}>
+                        <button id={`reverse-${id}`} type="button" className="btn btn-secondary" onClick={() => setConfirming(id)}>
                           <Undo2 size={16} aria-hidden={true} />
                           Reverse {label}
                         </button>

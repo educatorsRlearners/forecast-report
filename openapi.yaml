@@ -390,12 +390,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Baseline'
-        '400':
-          description: effectiveFromWeek is not a valid week number
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -413,7 +407,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          description: The message is longer than 500 characters
+          description: The message is longer than 500 characters, or effectiveFromWeek is not a valid week number (like all validation errors, 422)
           content:
             application/json:
               schema:

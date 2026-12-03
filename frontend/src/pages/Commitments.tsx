@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
@@ -89,13 +89,27 @@ function CommitmentsForm({
   const [shown, setShown] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
+  const formRef = useRef<HTMLFormElement>(null);
+  // Bumped after every Send, so focus lands on the first invalid field or the result message, not on <body>.
+  const [attention, setAttention] = useState(0);
+  useEffect(() => {
+    if (attention === 0) return;
+    const target = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-send-result]');
+    target?.focus();
+    target?.scrollIntoView?.({ block: "center" });
+  }, [attention]);
+
   const save = useMutation({
     mutationFn: (form: FormState) => saveBaseline(classId, studentId, toBaselineInput(form)),
     onSuccess: (data) => {
       queryClient.setQueryData(["commitments", classId, studentId], data);
       setServerError(null);
+      setAttention((n) => n + 1);
     },
-    onError: (error) => setServerError(error instanceof ApiError ? error.message : "Your commitments could not be saved. Try again."),
+    onError: (error) => {
+      setServerError(error instanceof ApiError ? error.message : "Your commitments could not be saved. Try again.");
+      setAttention((n) => n + 1);
+    },
   });
 
   const errors: FormErrors = useMemo(() => validate(state, config, true), [state, config]);
@@ -108,7 +122,10 @@ function CommitmentsForm({
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     setShown(true);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      setAttention((n) => n + 1);
+      return;
+    }
     save.mutate(state);
   };
 
@@ -121,7 +138,7 @@ function CommitmentsForm({
       </p>
       <StatusBlock baseline={latest} />
 
-      <form onSubmit={onSubmit} noValidate className="stack" aria-label="Semester commitments">
+      <form ref={formRef} onSubmit={onSubmit} noValidate className="stack" aria-label="Semester commitments">
         <HoursFields
           state={state}
           onChange={setState}
@@ -149,7 +166,9 @@ function CommitmentsForm({
             hint={
               mins.otherCredits > 0
                 ? `Your other classes add up to ${hoursText(mins.otherCredits)} credits, so plan at least ${hoursText(mins.otherClasses)} hours of study outside class for them. These are minimums; many students need more.`
-                : "You have not added other classes, so there is no minimum here."
+                : state.otherClasses.length === 0
+                  ? "You have not added other classes, so there is no minimum here."
+                  : "The other classes you added have no credits yet, so there is no minimum here."
             }
           />
           <p className="text-note">
@@ -162,21 +181,21 @@ function CommitmentsForm({
           for this class. The limit is 120 hours.
         </p>
         {showErrors && errors.total && (
-          <p role="alert" className="field-error">
+          <p role="alert" tabIndex={-1} data-send-result="" className="field-error">
             {errors.total}
           </p>
         )}
         {showErrors && Object.keys(errors).length > 0 && !errors.total && (
-          <p role="alert" className="field-error">
+          <p role="alert" tabIndex={-1} data-send-result="" className="field-error">
             Some answers need fixing. They are marked above.
           </p>
         )}
         {serverError && (
-          <p role="alert" className="field-error">
+          <p role="alert" tabIndex={-1} data-send-result="" className="field-error">
             {serverError}
           </p>
         )}
-        {save.isSuccess && !serverError && <p role="status">Sent. Your instructor will decide on it.</p>}
+        {save.isSuccess && !serverError && <p role="status" tabIndex={-1} data-send-result="">Sent. Your instructor will decide on it.</p>}
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
           <Send size={16} aria-hidden={true} />
           Send for approval

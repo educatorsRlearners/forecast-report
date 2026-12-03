@@ -553,6 +553,27 @@ def test_validation_errors_are_plain_and_name_the_limit(instructor):
 
 def test_effective_week_error_is_plain(instructor):
     r = instructor.post(f"{C1}/commitments/baselines/none/decide", json={"decision": "approved", "effectiveFromWeek": 99})
-    assert r.status_code == 400
+    assert r.status_code == 422
     assert "effectiveFromWeek" not in r.json()["message"]
     assert r.json()["message"].startswith("Choose a week from 1 to")
+
+
+def test_change_log_matches_the_frontend_fixture(app, instructor):
+    """The Vitest change-log fixture is this exact response, so the frontend cannot test keys the API never sends.
+
+    Regenerate it with `UPDATE_FIXTURES=1 uv run pytest -k frontend_fixture` from backend/.
+    """
+    import os
+    from pathlib import Path
+
+    fixture = Path(__file__).resolve().parents[2] / "frontend/src/test/fixtures/change-log.json"
+    s10 = client(app, "s10")
+    approve(instructor, s10, "s10", baseline(other_classes=[{"name": "BIO 101", "credits": 3, "class_time": 3}],
+                                             study_other=6, activities=[{"type": "club_sport", "hours": 2}]), message="Welcome.")
+    s10.put("/me/commitments/weeks/16", params=p("s10"), json={"work": 5, "childcare": 6})
+    upd = s10.get("/me/commitments", params=p("s10")).json()["weeklyUpdates"][0]
+    instructor.post(f"{C1}/commitments/weekly-updates/{upd['id']}/reverse")
+    log = instructor.get(f"{C1}/commitments/change-log", params={"studentId": "s10"}).json()
+    if os.environ.get("UPDATE_FIXTURES"):
+        fixture.write_text(json.dumps(log, indent=2) + "\n")
+    assert json.loads(fixture.read_text()) == log

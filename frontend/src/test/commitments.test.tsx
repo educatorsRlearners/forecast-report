@@ -5,6 +5,8 @@ import { ACCOUNTS, renderApp } from "./harness";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { emptyForm, minimums, plannedTotal, validate } from "../commitments/form";
 import type { FormState } from "../commitments/form";
+import { fieldLabel, valueLines } from "../commitments/labels";
+import realChangeLog from "./fixtures/change-log.json";
 
 const TYPES = [
   { id: "club_sport", label: "Club sport", hidden: false },
@@ -225,6 +227,49 @@ describe("My commitments screen", () => {
     assertNoBannedWords(document.body.textContent ?? "");
   });
 
+  it("words the other-classes minimum accurately when a class has no credits yet", async () => {
+    const user = userEvent.setup();
+    mockServer({ "GET /classes/c1/commitments/settings": () => READY, "GET /me/commitments": () => commitments() });
+    renderApp("/app/student/commitments", { token: "s01" });
+    expect(await screen.findByText("You have not added other classes, so there is no minimum here.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add another class" }));
+    expect(screen.queryByText(/You have not added other classes/)).not.toBeInTheDocument();
+    expect(screen.getByText("The other classes you added have no credits yet, so there is no minimum here.")).toBeInTheDocument();
+  });
+
+  it("moves focus to the first invalid field, then to the result, after Send", async () => {
+    const user = userEvent.setup();
+    mockServer({
+      "GET /classes/c1/commitments/settings": () => READY,
+      "GET /me/commitments": () => commitments(),
+      "PUT /me/commitments/baseline": () => commitments({ baseline: baseline() }),
+    });
+    renderApp("/app/student/commitments", { token: "s01" });
+    const study = await screen.findByLabelText("Study for this class, hours a week");
+    await user.click(screen.getByRole("button", { name: /Send for approval/ }));
+    await waitFor(() => expect(study).toHaveFocus());
+    await user.clear(study);
+    await user.type(study, "6");
+    await user.click(screen.getByRole("button", { name: /Send for approval/ }));
+    const status = await screen.findByText("Sent. Your instructor will decide on it.");
+    await waitFor(() => expect(status).toHaveFocus());
+  });
+
+  it("moves focus to the error message after a server refusal", async () => {
+    const user = userEvent.setup();
+    mockServer({
+      "GET /classes/c1/commitments/settings": () => READY,
+      "GET /me/commitments": () => commitments(),
+      "PUT /me/commitments/baseline": () => new Response(JSON.stringify({ message: "Not now." }), { status: 422 }),
+    });
+    renderApp("/app/student/commitments", { token: "s01" });
+    await user.clear(await screen.findByLabelText("Study for this class, hours a week"));
+    await user.type(screen.getByLabelText("Study for this class, hours a week"), "6");
+    await user.click(screen.getByRole("button", { name: /Send for approval/ }));
+    const alert = await screen.findByText("Not now.");
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+
   it("shows a server refusal inline", async () => {
     const user = userEvent.setup();
     mockServer({
@@ -380,7 +425,7 @@ describe("Approvals screen", () => {
   it("shows a readable message next to the week field when the API refuses the week", async () => {
     const user = userEvent.setup();
     approvals({
-      "POST /classes/c1/commitments/baselines/c1-b3/decide": () => new Response(JSON.stringify({ message: "Choose a week from 1 to 16." }), { status: 400 }),
+      "POST /classes/c1/commitments/baselines/c1-b3/decide": () => new Response(JSON.stringify({ message: "Choose a week from 1 to 16." }), { status: 422 }),
     });
     renderApp("/app/instructor/approvals", { token: "i1" });
     const card = await screen.findByRole("article", { name: "Priya Nair" });
@@ -474,6 +519,7 @@ describe("Approvals screen", () => {
     expect(server.calls.some((c) => c.key.endsWith("/reverse"))).toBe(false);
     await user.click(within(table).getByRole("button", { name: "Keep Priya Nair's week 16" }));
     expect(server.calls.some((c) => c.key.endsWith("/reverse"))).toBe(false);
+    await waitFor(() => expect(within(table).getByRole("button", { name: "Reverse Priya Nair's week 16" })).toHaveFocus());
 
     await user.click(within(table).getByRole("button", { name: "Reverse Priya Nair's week 16" }));
     await user.click(within(table).getByRole("button", { name: "Yes, reverse Priya Nair's week 16" }));
@@ -481,30 +527,41 @@ describe("Approvals screen", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Weekly changes" })).toHaveFocus());
   });
 
-  it("writes the change log in plain words", async () => {
-    approvals({
-      "GET /classes/c1/commitments/change-log": () => [
-        {
-          id: "c1-log2",
-          actor_id: "s03",
-          actor_role: "student",
-          action: "weekly.set",
-          student_id: "s03",
-          week_id: "w16",
-          old_values: { childcare: 0, study_this: 6 },
-          new_values: { childcare: 6, study_other: 8, activities: [{ type: "club_sport", hours: 2 }] },
-          at: "2025-11-07T20:31:00Z",
-        },
-      ],
-    });
+  it("writes the change log in plain words, from the payload the API really sends", async () => {
+    // fixtures/change-log.json is a real response; backend/tests/test_commitments.py fails if it drifts.
+    approvals({ "GET /classes/c1/commitments/change-log": () => realChangeLog });
     renderApp("/app/instructor/approvals", { token: "i1" });
     const table = await screen.findByRole("table", { name: /Every submission, decision/ });
-    expect(within(table).getByText("Week 16")).toBeInTheDocument();
-    expect(within(table).getByText("Child care: 6 h")).toBeInTheDocument();
-    expect(within(table).getByText("Study, this class: 6 h")).toBeInTheDocument();
-    expect(within(table).getByText("Study, other classes: 8 h")).toBeInTheDocument();
-    expect(within(table).getByText("Activities: Club sport: 2 h")).toBeInTheDocument();
-    expect(table).not.toHaveTextContent(/childcare|study this|w16/);
+    expect(within(table).getAllByText("Week 16").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Work: 10 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Child care: 6 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Elder care: 0 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Study, this class: 6 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Study, other classes: 6 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Counts from week 1").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Message: “Welcome.”").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Activities: Club sport: 2 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(/Other classes: BIO 101: 3 credits, 3 h of class/).length).toBeGreaterThan(0);
+    // No label built from a raw key, and no doubled "hours".
+    expect(table).not.toHaveTextContent(/_|childcare|eldercare|hours|study this|study other|w16/i);
+  });
+
+  it("labels every key the API sends and falls back to readable words for an unknown one", () => {
+    const keys = new Set<string>();
+    for (const entry of realChangeLog) for (const v of [entry.old_values, entry.new_values]) Object.keys(v ?? {}).forEach((k) => keys.add(k));
+    for (const key of keys) {
+      const label = fieldLabel(key);
+      expect(label, key).not.toMatch(/_|hours/i);
+      expect(label, key).toMatch(/^[A-Z]/);
+    }
+    expect(fieldLabel("work_hours")).toBe("Work");
+    expect(fieldLabel("night_shift_hours")).toBe("Night shift");
+    expect(fieldLabel("travel_time")).toBe("Travel time");
+    expect(valueLines({ night_shift_hours: 3 }, [])).toEqual(["Night shift: 3\u00a0h"]);
+  });
+
+  it("keeps a number and its unit together so the h never wraps alone", () => {
+    expect(valueLines({ work_hours: 12 }, [])[0]).toBe("Work: 12\u00a0h");
   });
 
   it("is closed to a student", async () => {
@@ -561,6 +618,24 @@ describe("Class settings screen", () => {
     expect(credits).toHaveAttribute("aria-invalid", "true");
     expect(credits).toHaveAccessibleDescription(/Credits can be at most 10/);
     expect(server.calls.some((c) => c.key.startsWith("PATCH"))).toBe(false);
+    await waitFor(() => expect(credits).toHaveFocus());
+  });
+
+  it("moves focus to the first invalid field after the API refuses, and to the summary for a blank type name", async () => {
+    const user = userEvent.setup();
+    settingsServer(
+      () => new Response(JSON.stringify({ message: "x", errors: [{ field: "credits", message: "Credits can be at most 10." }] }), { status: 422 }),
+    );
+    renderApp("/app/instructor/settings", { token: "i1" });
+    const credits = await screen.findByLabelText("Credits");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    await screen.findByText("Credits can be at most 10.");
+    await waitFor(() => expect(credits).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "Add an activity type" }));
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    const blank = screen.getByLabelText("Activity type 4 name");
+    await waitFor(() => expect(blank).toHaveFocus());
+    expect(blank).toHaveAttribute("aria-invalid", "true");
   });
 
   it("shows an API 422 next to its field, never as a raw payload", async () => {
