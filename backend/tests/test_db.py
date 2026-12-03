@@ -114,14 +114,14 @@ def test_v1_league_settings_columns_are_dropped_and_settings_still_save(tmp_path
     engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c9"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights"}
-    assert store.get_league_settings("c1") == {"weights": {"homework": 100}}  # existing data kept
-    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}}
-    assert store.get_league_settings("c-new") == {"weights": None}  # a new row inserts without the old columns
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands"}
+    assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "bands": None}  # existing data kept
+    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}, "bands": None}
+    assert store.get_league_settings("c-new") == {"weights": None, "bands": None}  # a new row inserts without the old columns
     store._engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1"])  # a second start is a no-op
-    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}}
+    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}, "bands": None}
 
 
 def test_fresh_database_has_no_retired_league_settings_columns():
@@ -130,4 +130,4 @@ def test_fresh_database_has_no_retired_league_settings_columns():
     from app.store import SqlAlchemyStore
 
     store = SqlAlchemyStore(class_ids=["c1"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights"}
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands"}

@@ -12,12 +12,33 @@ export const ACCOUNTS: Record<string, Me> = {
   adv1: { role: "advisor", displayName: "Demo advisor", classIds: [] },
 };
 
-/** Replace fetch with a stub of GET /me: a known code returns its account, anything else 401. */
-export function mockApi(accounts: Record<string, Me> = ACCOUNTS) {
+export const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+export const BOOTSTRAP = {
+  klass: { id: "c1", instructor_id: "i1", name: "PHYS 204 Mechanics", term_id: "t1" },
+  weeks: Array.from({ length: 16 }, (_, i) => ({ id: `w${i + 1}`, term_id: "t1", week_number: i + 1, start_date: "", end_date: "" })),
+  latestCompleteWeekId: "w12",
+};
+
+export const CLASSES = [
+  { id: "c1", instructor_id: "i1", name: "PHYS 204 Mechanics", term_id: "t1" },
+  { id: "c2", instructor_id: "i1", name: "DATA 118 Intro to Data", term_id: "t1" },
+];
+
+type Handler = (url: URL, init: RequestInit | undefined, code: string) => Response | undefined | Promise<Response | undefined>;
+
+/** Replace fetch with a stub. GET /me maps a known code to its account (anything else 401).
+ * `extra` answers any other URL first; return undefined to fall through to 404. */
+export function mockApi(accounts: Record<string, Me> = ACCOUNTS, extra?: Handler) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const auth = new Headers(init?.headers).get("Authorization") ?? "";
     const code = auth.replace(/^Bearer /, "");
+    const handled = await extra?.(new URL(url, "http://test"), init, code);
+    if (handled) return handled;
+    if (url === "/classes") return json(CLASSES);
+    if (/^\/classes\/[^/]+\/bootstrap$/.test(url)) return json(BOOTSTRAP);
     if (url === "/me") {
       const me = accounts[code];
       return me

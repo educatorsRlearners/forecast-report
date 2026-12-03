@@ -63,3 +63,35 @@ test("class settings are usable and accessible", async ({ page }) => {
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
 });
+
+test.describe("at 375 px nothing overflows", () => {
+  const noOverflow = async (page) => {
+    const widths = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      view: document.documentElement.clientWidth,
+    }));
+    expect(widths.doc).toBeLessThanOrEqual(widths.view);
+  };
+
+  test("student screens", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await loginAsStudent(page, "s10");
+    for (const [route, heading] of [["/app/student/commitments", "My commitments"], ["/app/student/week", "My week"]]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await noOverflow(page);
+      await expectAccessible(page, { label: `${heading} at 375 px` });
+    }
+  });
+
+  test("instructor screens", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await loginAsInstructor(page);
+    for (const [route, heading] of [["/app/instructor/approvals", "Approvals"], ["/app/instructor/settings", "Class settings"]]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await noOverflow(page);
+      await expectAccessible(page, { label: `${heading} at 375 px` });
+    }
+  });
+});

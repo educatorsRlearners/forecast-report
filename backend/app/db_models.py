@@ -14,6 +14,8 @@ class LeagueSettingsRow(Base):
 
     class_id: Mapped[str] = mapped_column(String, primary_key=True)
     weights: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # [{lower, upper}, ...] lowest band first; None means the default bands.
+    bands: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
 
 class RiskSettingsRow(Base):

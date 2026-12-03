@@ -49,7 +49,7 @@ describe("shell wording", () => {
   });
 
   it.each([
-    ["s01", "/app/student", "Student home"],
+    ["s01", "/app/student", "My progress"],
     ["i1", "/app/instructor", "Instructor home"],
     ["adv1", "/app/advisor", "Advisor home"],
     ["s01", "/app/instructor", "You do not have access to this page"],

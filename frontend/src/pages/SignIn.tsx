@@ -50,7 +50,7 @@ export function SignIn() {
   return (
     <div className="stack">
       <PageHeading title="Sign in" />
-      <p>Enter the access code you were given to see your league.</p>
+      <p>Enter the access code you were given to see your progress.</p>
       <form onSubmit={onSubmit} noValidate className="sign-in-form">
         <TextField
           className="field"

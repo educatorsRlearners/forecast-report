@@ -5,6 +5,7 @@ export const ROUTES = {
   signIn: "/app/sign-in",
   student: "/app/student",
   instructor: "/app/instructor",
+  present: "/app/instructor/present",
   advisor: "/app/advisor",
   studentCommitments: "/app/student/commitments",
   studentWeek: "/app/student/week",

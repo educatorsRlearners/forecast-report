@@ -49,3 +49,35 @@ a { color: var(--color-accent-700); }
 .table { width: 100%; }
 .table caption { text-align: left; padding-bottom: var(--space-2); font-weight: 600; }
 .table th { color: var(--color-text); }
+
+.week-select { max-width: 12rem; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.big-band { font-family: var(--font-heading); font-size: 2.5rem; margin: 0; }
+.card.stack { padding: var(--space-4); }
+
+.band-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.band-row { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: var(--space-2) var(--space-3); }
+.band-label { font-weight: 600; }
+.band-bar { grid-column: 2; display: block; height: var(--space-2); background: var(--color-accent-700); border-radius: var(--radius-md); min-width: 1px; }
+.band-row .status-chip { grid-column: 2; justify-self: start; }
+
+.breakdown-box { border: 1px solid var(--color-neutral-700); border-radius: var(--radius-md); padding: var(--space-3); }
+.breakdown-box > summary { cursor: pointer; font-weight: 600; }
+.breakdown { width: 100%; border-collapse: collapse; }
+.breakdown caption { text-align: left; font-weight: 600; padding-bottom: var(--space-2); }
+.breakdown th, .breakdown td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--color-neutral-700); }
+.breakdown tfoot th, .breakdown tfoot td { font-weight: 600; }
+
+.page-wide { max-width: none; }
+.band-counts-large { gap: var(--space-4); }
+.band-counts-large .band-row { grid-template-columns: 1fr 1fr; }
+.band-counts-large .band-label { font-size: 3.5rem; line-height: 1.1; }
+.band-counts-large .band-count { font-size: 3rem; line-height: 1.1; font-weight: 600; }
+.present-controls { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.nav[hidden] { display: none; }
+
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.nav { flex-wrap: wrap; }
+.present .page-heading { font-size: 3.5rem; line-height: 1.1; }
+.present-class { font-size: 2rem; margin: 0; }
+.band-counts-large .band-row { grid-template-columns: 20rem auto; justify-content: start; column-gap: var(--space-6); }

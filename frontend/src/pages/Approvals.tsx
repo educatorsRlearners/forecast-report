@@ -15,6 +15,7 @@ import {
 } from "../api/commitments";
 import type { ChangeLogEntry, PendingBaseline } from "../api/commitments";
 import { PageHeading } from "../components/PageHeading";
+import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusChip } from "../components/StatusChip";
 import { MAX_MESSAGE } from "../commitments/form";
 import { BAND_LABEL, hoursText, typeLabel } from "../commitments/types";
@@ -205,6 +206,7 @@ function ChangeLog({ classId }: { classId: string }) {
       {log.isError && <p role="alert">The change log could not be loaded.</p>}
       {log.data && log.data.length === 0 && <p>No changes yet.</p>}
       {log.data && log.data.length > 0 && (
+        <ScrollRegion label="Change log">
         <table className="table">
           <caption>Every submission, decision, message, weekly change and reversal, newest first</caption>
           <thead>
@@ -235,6 +237,7 @@ function ChangeLog({ classId }: { classId: string }) {
             ))}
           </tbody>
         </table>
+        </ScrollRegion>
       )}
     </section>
   );
@@ -257,6 +260,7 @@ function WeeklyUpdates({ classId }: { classId: string }) {
       {updates.isPending && <p>Loading weekly changes.</p>}
       {updates.data && live.length === 0 && <p>No weekly changes to review.</p>}
       {live.length > 0 && (
+        <ScrollRegion label="Weekly changes">
         <table className="table">
           <caption>Weekly changes students made. Reversing one puts that week back to the approved baseline.</caption>
           <thead>
@@ -285,6 +289,7 @@ function WeeklyUpdates({ classId }: { classId: string }) {
             ))}
           </tbody>
         </table>
+        </ScrollRegion>
       )}
     </section>
   );

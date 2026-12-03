@@ -248,7 +248,7 @@ def test_settings_ignore_unknown_fields(instructor):
     before = instructor.get("/classes/c1/bootstrap").json()
     res = instructor.put("/classes/c1/settings", json={"multiplier": 3, "limit": 2, "order": ["quizzes"]})
     assert res.status_code == 200
-    assert set(res.json()) == {"weights"}
+    assert set(res.json()) == {"weights", "bands"}
     assert instructor.get("/classes/c1/bootstrap").json()["weights"] == before["weights"]
 
 

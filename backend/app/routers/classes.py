@@ -14,7 +14,7 @@ from app.models import (
     LoginOptions,
     Me,
 )
-from app.scoring import normalise_weights
+from app.scoring import DEFAULT_BANDS, InvalidBands, normalise_weights, validate_bands
 from app.service import latest_complete_week_id
 
 router = APIRouter(tags=["classes"])
@@ -98,14 +98,19 @@ def get_bootstrap(classId: str, caller: Caller = Depends(get_caller), ctx=Depend
 
 
 @router.put("/classes/{classId}/settings", response_model=LeagueSettings, tags=["settings"],
-            responses={401: {}, 403: {}})
+            responses={401: {}, 403: {}, 422: {}})
 def save_settings(classId: str, patch: LeagueSettingsPatch,
                   caller: Caller = Depends(require_instructor), ctx=Depends(get_ctx)):
     need_class(ctx, classId)
     data = patch.model_dump(exclude_none=True)
     if data.get("weights") is not None:
         data["weights"] = normalise_weights(data["weights"])
+    if data.get("bands") is not None:
+        try:
+            data["bands"] = validate_bands(data["bands"])
+        except InvalidBands as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     saved = ctx.store.save_league_settings(classId, data)
     # bust cache so bootstrap and risk use new settings
     ctx.service.invalidate(classId)
-    return {"weights": saved.get("weights")}
+    return {"weights": saved.get("weights"), "bands": saved.get("bands") or DEFAULT_BANDS}

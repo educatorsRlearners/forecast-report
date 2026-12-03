@@ -14,7 +14,7 @@ const FORBIDDEN = { level: 1, name: "You do not have access to this page" } as c
 
 describe("role routes", () => {
   it.each([
-    ["s01", "/app/student", "Student home", "Amara Okafor"],
+    ["s01", "/app/student", "My progress", "Amara Okafor"],
     ["i1", "/app/instructor", "Instructor home", "Demo instructor"],
     ["adv1", "/app/advisor", "Advisor home", "Demo advisor"],
   ])("a signed-in %s sees %s with the display name from /me", async (token, path, heading, name) => {
@@ -59,7 +59,7 @@ describe("role routes", () => {
 
   it("keeps the session across a reload (token in sessionStorage)", async () => {
     renderApp("/app/student", { token: "s01" });
-    expect(await screen.findByRole("heading", { level: 1, name: "Student home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "My progress" })).toBeInTheDocument();
   });
 
   it("drops a stored token the server no longer accepts", async () => {
@@ -72,7 +72,7 @@ describe("role routes", () => {
 describe("navigation chrome", () => {
   it("shows only the signed-in role's link and Sign out", async () => {
     renderApp("/app/student", { token: "s01" });
-    await screen.findByRole("heading", { level: 1, name: "Student home" });
+    await screen.findByRole("heading", { level: 1, name: "My progress" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     const links = Array.from(nav.querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(links).toEqual(["/app/student"]);
@@ -89,7 +89,7 @@ describe("navigation chrome", () => {
   it("sets the page title per route and the document language", async () => {
     renderApp("/app/instructor", { token: "i1" });
     await screen.findByRole("heading", { level: 1, name: "Instructor home" });
-    expect(document.title).toBe("Instructor home | League Table");
+    expect(document.title).toBe("Instructor home | Forecast Report");
   });
 });
 
@@ -97,7 +97,7 @@ describe("sign out", () => {
   it("clears the token and the query cache and returns to sign-in", async () => {
     const user = userEvent.setup();
     const { queryClient } = renderApp("/app/student", { token: "s01" });
-    await screen.findByRole("heading", { level: 1, name: "Student home" });
+    await screen.findByRole("heading", { level: 1, name: "My progress" });
     expect(queryClient.getQueryData(["me", "s01"])).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));

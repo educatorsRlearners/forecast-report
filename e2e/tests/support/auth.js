@@ -19,7 +19,7 @@ async function loginAsInstructor(page) {
 
 async function loginAsStudent(page, code = CODES.student) {
   await signInWithCode(page, code);
-  await expect(page.getByRole("heading", { level: 1, name: "Student home" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
 }
 
 async function signOut(page) {
