@@ -4,7 +4,11 @@ import { Button } from "react-aria-components";
 import { LogOut } from "lucide-react";
 import type { Role } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
+import { Approvals } from "./pages/Approvals";
+import { ClassSettings } from "./pages/ClassSettings";
+import { Commitments } from "./pages/Commitments";
 import { Home } from "./pages/Home";
+import { MyWeek } from "./pages/MyWeek";
 import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
 import { SignIn } from "./pages/SignIn";
 import { Link, useRouter } from "./router";
@@ -22,8 +26,16 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+// Screens inside a role's area. Each renders only for that role.
+const PAGE_ROUTES: Record<string, { role: Role; page: () => ReactNode }> = {
+  [ROUTES.studentCommitments]: { role: "student", page: () => <Commitments /> },
+  [ROUTES.studentWeek]: { role: "student", page: () => <MyWeek /> },
+  [ROUTES.instructorApprovals]: { role: "instructor", page: () => <Approvals /> },
+  [ROUTES.instructorSettings]: { role: "instructor", page: () => <ClassSettings /> },
+};
+
 /** Client-side guard only: the server stays the enforcer. */
-function RoleRoute({ role }: { role: Role }) {
+function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
   const { path } = useRouter();
 
@@ -31,7 +43,7 @@ function RoleRoute({ role }: { role: Role }) {
   if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
   if (meLoading || !me) return <Loading />;
   if (me.role !== role || forbiddenAt === path) return <Forbidden />;
-  return <Home role={role} />;
+  return page ? <>{page()}</> : <Home role={role} />;
 }
 
 function SignInRoute() {
@@ -54,6 +66,8 @@ function Routes() {
   if (clean === ROUTES.signIn) return <SignInRoute />;
   const role = ROLE_ROUTES[clean];
   if (role) return <RoleRoute role={role} />;
+  const screen = PAGE_ROUTES[clean];
+  if (screen) return <RoleRoute role={screen.role} page={screen.page} />;
   return <NotFound />;
 }
 

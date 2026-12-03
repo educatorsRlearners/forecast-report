@@ -38,3 +38,13 @@ a { color: var(--color-accent-700); }
 .demo-code-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
 .demo-code-list code { font-family: var(--font-body); font-weight: 600; }
 .status-chip { gap: var(--space-1); }
+
+.form-section { border: 1px solid var(--color-divider); border-radius: var(--radius-md); padding: var(--space-4); }
+.form-section > legend { padding: 0 var(--space-2); font-family: var(--font-heading); }
+.form-section > * + * { margin-top: var(--space-3); }
+.row-group { border-top: 1px solid var(--color-divider); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.button-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.check { display: flex; align-items: center; gap: var(--space-2); }
+.link-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.table { width: 100%; }
+.table caption { text-align: left; padding-bottom: var(--space-2); font-weight: 600; }

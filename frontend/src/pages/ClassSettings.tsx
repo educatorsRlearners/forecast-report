@@ -1,0 +1,140 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Save } from "lucide-react";
+import { ApiError } from "../api/client";
+import { getSettings, patchSettings } from "../api/commitments";
+import type { CommitmentSettings } from "../api/commitments";
+import { PageHeading } from "../components/PageHeading";
+import { NumberField } from "../commitments/HoursFields";
+import { Loading } from "./Messages";
+import { useClassPicker } from "./Approvals";
+
+interface TypeRow {
+  id: string | null;
+  label: string;
+  hidden: boolean;
+}
+
+const RATIOS = [1, 1.5, 2, 2.5, 3, 3.5, 4];
+
+function SettingsForm({ classId, initial }: { classId: string; initial: CommitmentSettings }) {
+  const queryClient = useQueryClient();
+  const [credits, setCredits] = useState(() => (initial.credits === null ? "" : String(initial.credits)));
+  const [classTime, setClassTime] = useState(() => (initial.class_time === null ? "" : String(initial.class_time)));
+  const [ratio, setRatio] = useState(() => String(initial.study_ratio));
+  const [types, setTypes] = useState<TypeRow[]>(() => initial.activity_types.map((t) => ({ id: t.id, label: t.label, hidden: t.hidden })));
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const save = useMutation({
+    mutationFn: () =>
+      patchSettings(classId, {
+        credits: credits.trim() === "" ? null : Number(credits),
+        class_time: classTime.trim() === "" ? null : Number(classTime),
+        study_ratio: Number(ratio),
+        activity_types: types.map((t) => ({ id: t.id, label: t.label.trim(), hidden: t.hidden })),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["commitment-settings", classId], data);
+      setTypes(data.activity_types.map((t) => ({ id: t.id, label: t.label, hidden: t.hidden })));
+      setError(null);
+      setSaved(true);
+    },
+    onError: (e) => {
+      setSaved(false);
+      setError(e instanceof ApiError ? e.message : "The settings could not be saved. Try again.");
+    },
+  });
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const blank = types.some((t) => t.label.trim() === "");
+    if (blank) {
+      setError("Every activity type needs a name.");
+      setSaved(false);
+      return;
+    }
+    save.mutate();
+  };
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="stack" aria-label="Commitment settings">
+        <fieldset className="form-section">
+          <legend>This class</legend>
+          <NumberField label="Credits" max={10} step={0.5} value={credits} onChange={setCredits} />
+          <NumberField label="Class time, hours a week" max={20} value={classTime} onChange={setClassTime} />
+          <div className="field">
+            <label htmlFor="ratio">Study hours a week for each credit</label>
+            <select id="ratio" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)}>
+              {RATIOS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <p className="text-note">The default is 2. The study minimum is this number times the credits.</p>
+          </div>
+        </fieldset>
+
+        <fieldset className="form-section">
+          <legend>Activity types</legend>
+          <p className="text-note">A hidden type cannot be chosen for new entries, and it stays on entries students already made.</p>
+          {types.map((t, i) => (
+            <div className="row-group" key={t.id ?? `new-${i}`} role="group" aria-label={`Activity type ${i + 1}`}>
+              <div className="field">
+                <label htmlFor={`type-${i}`}>Activity type {i + 1} name</label>
+                <input
+                  id={`type-${i}`}
+                  className="input"
+                  type="text"
+                  maxLength={40}
+                  value={t.label}
+                  onChange={(e) => setTypes(types.map((row, j) => (j === i ? { ...row, label: e.target.value } : row)))}
+                />
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={t.hidden}
+                  onChange={(e) => setTypes(types.map((row, j) => (j === i ? { ...row, hidden: e.target.checked } : row)))}
+                />
+                Hide {t.label || `type ${i + 1}`}
+              </label>
+            </div>
+          ))}
+          <button type="button" className="btn btn-secondary" onClick={() => setTypes([...types, { id: null, label: "", hidden: false }])}>
+            <Plus size={16} aria-hidden={true} />
+            Add an activity type
+          </button>
+        </fieldset>
+
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+        {saved && !error && <p role="status">Saved.</p>}
+        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+          <Save size={16} aria-hidden={true} />
+          Save settings
+        </button>
+      </form>
+  );
+}
+
+export function ClassSettings() {
+  const { classId, picker, loading } = useClassPicker();
+  const settings = useQuery({ queryKey: ["commitment-settings", classId], queryFn: () => getSettings(classId), enabled: classId !== "" });
+
+  if (loading || (classId !== "" && settings.isPending)) return <Loading />;
+  return (
+    <div className="stack">
+      <PageHeading title="Class settings" />
+      {picker}
+      <p>Students cannot change these. Until credits and class time are set, students see &ldquo;not ready yet&rdquo; and cannot send commitments.</p>
+      {settings.isError && <p role="alert">The settings could not be loaded.</p>}
+      {settings.data && <SettingsForm key={classId} classId={classId} initial={settings.data} />}
+    </div>
+  );
+}

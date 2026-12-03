@@ -177,7 +177,8 @@ def save_weekly_update(weekNumber: int, classId: str = Query(alias="classId"), s
         raise HTTPException(status_code=409, detail="There is no approved baseline for this week yet. "
                             "Weekly updates change an approved baseline.")
     hours = body.model_dump()
-    problems = validate_weekly({**hours, "study_this": 0, "study_other": 0},
+    carried = resolve_week(comm["baselines"], [], weekNumber)["hours"]  # the study plan carries over
+    problems = validate_weekly({**hours, "study_this": carried["study_this"], "study_other": carried["study_other"]},
                                ctx.store.get_commitment_settings(classId), _used_types(comm))
     if problems:
         raise HTTPException(status_code=422, detail=" ".join(problems))

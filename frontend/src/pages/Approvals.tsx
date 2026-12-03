@@ -1,0 +1,323 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Undo2, X } from "lucide-react";
+import { ApiError } from "../api/client";
+import {
+  decideBaseline,
+  getChangeLog,
+  getLoginOptions,
+  getPending,
+  getSettings,
+  getWeeklyUpdates,
+  listClasses,
+  reverseWeeklyUpdate,
+} from "../api/commitments";
+import type { ChangeLogEntry, PendingBaseline } from "../api/commitments";
+import { PageHeading } from "../components/PageHeading";
+import { StatusChip } from "../components/StatusChip";
+import { MAX_MESSAGE } from "../commitments/form";
+import { BAND_LABEL, hoursText, typeLabel } from "../commitments/types";
+import type { ActivityType } from "../commitments/types";
+import { Loading } from "./Messages";
+
+/** The instructor's class picker. Returns the chosen class id and the control to show. */
+export function useClassPicker() {
+  const classes = useQuery({ queryKey: ["classes"], queryFn: listClasses });
+  const [chosen, setChosen] = useState<string | null>(null);
+  const classId = chosen ?? classes.data?.[0]?.id ?? "";
+  const picker =
+    classes.data && classes.data.length > 1 ? (
+      <div className="field">
+        <label htmlFor="class-picker">Class</label>
+        <select id="class-picker" className="input" value={classId} onChange={(e) => setChosen(e.target.value)}>
+          {classes.data.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : null;
+  return { classId, picker, loading: classes.isPending, failed: classes.isError };
+}
+
+function BandChip({ item }: { item: PendingBaseline }) {
+  const label = BAND_LABEL[item.workload_band];
+  return <StatusChip tone={item.flagged ? "accent" : "neutral"} label={`${label}: ${hoursText(item.weekly_total)} hours a week`} />;
+}
+
+function PendingCard({ item, classId, types, classTime }: { item: PendingBaseline; classId: string; types: ActivityType[]; classTime: number | null }) {
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState("");
+  const [week, setWeek] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const b = item.baseline;
+
+  const decide = useMutation({
+    mutationFn: (decision: "approved" | "rejected") =>
+      decideBaseline(classId, b.id ?? "", {
+        decision,
+        effectiveFromWeek: decision === "approved" && week.trim() !== "" ? Number(week) : null,
+        message: message.trim() === "" ? null : message,
+      }),
+    onSuccess: () => {
+      setError(null);
+      void queryClient.invalidateQueries({ queryKey: ["pending", classId] });
+      void queryClient.invalidateQueries({ queryKey: ["change-log", classId] });
+    },
+    onError: (e) => setError(e instanceof ApiError ? e.message : "The decision could not be saved. Try again."),
+  });
+
+  const tooLong = message.length > MAX_MESSAGE;
+  const weekBad = week.trim() !== "" && (!Number.isInteger(Number(week)) || Number(week) < 1);
+  const blocked = tooLong || weekBad;
+  const headingId = `pending-${b.id}`;
+
+  const submit = (event: FormEvent) => event.preventDefault();
+
+  return (
+    <article className="card stack" aria-labelledby={headingId}>
+      <h3 id={headingId} className="card-title">
+        {item.display_name}
+      </h3>
+      <p>
+        <BandChip item={item} />
+      </p>
+      <table className="table">
+        <caption>Hours a week by section</caption>
+        <tbody>
+          <tr><th scope="row">Class time, this class</th><td>{hoursText(classTime)}</td></tr>
+          <tr><th scope="row">Study, this class</th><td>{hoursText(b.study_this_hours)}</td></tr>
+          <tr><th scope="row">Study, other classes</th><td>{hoursText(b.study_other_hours)}</td></tr>
+          <tr><th scope="row">Work</th><td>{hoursText(b.work_hours)}</td></tr>
+          <tr><th scope="row">Child care</th><td>{hoursText(b.childcare_hours)}</td></tr>
+          <tr><th scope="row">Elder care</th><td>{hoursText(b.eldercare_hours)}</td></tr>
+          <tr><th scope="row">Weekly total</th><td>{hoursText(item.weekly_total)}</td></tr>
+        </tbody>
+      </table>
+      <div>
+        <h4>Activities</h4>
+        {(b.activities ?? []).length === 0 ? (
+          <p className="text-note">None.</p>
+        ) : (
+          <ul>
+            {(b.activities ?? []).map((a, i) => (
+              <li key={i}>
+                {typeLabel(types, a.type)}: {hoursText(a.hours)} hours
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div>
+        <h4>Other classes</h4>
+        {(b.other_classes ?? []).length === 0 ? (
+          <p className="text-note">None.</p>
+        ) : (
+          <ul>
+            {(b.other_classes ?? []).map((c, i) => (
+              <li key={i}>
+                {c.name}: {hoursText(c.credits)} credits, {hoursText(c.class_time)} hours of class time
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <form onSubmit={submit} noValidate className="stack" aria-label={`Decision for ${item.display_name}`}>
+        <div className="field">
+          <label htmlFor={`${headingId}-week`}>Counts from week (leave empty for the current week)</label>
+          <input id={`${headingId}-week`} className="input" type="number" min={1} step={1} value={week} onChange={(e) => setWeek(e.target.value)} aria-invalid={weekBad || undefined} />
+        </div>
+        <div className="field">
+          <label htmlFor={`${headingId}-message`}>Message to the student (optional)</label>
+          <textarea
+            id={`${headingId}-message`}
+            className="input"
+            rows={3}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            aria-invalid={tooLong || undefined}
+            aria-describedby={`${headingId}-count`}
+          />
+          <p id={`${headingId}-count`} className={tooLong ? "field-error" : "text-note"}>
+            {message.length} of {MAX_MESSAGE} characters{tooLong ? ". Shorten the message to send it." : "."}
+          </p>
+        </div>
+        {error && (
+          <p role="alert" className="field-error">
+            {error}
+          </p>
+        )}
+        <div className="button-row">
+          <button type="button" className="btn btn-primary" disabled={blocked || decide.isPending} onClick={() => decide.mutate("approved")}>
+            <Check size={16} aria-hidden={true} />
+            Approve {item.display_name}
+          </button>
+          <button type="button" className="btn btn-secondary" disabled={blocked || decide.isPending} onClick={() => decide.mutate("rejected")}>
+            <X size={16} aria-hidden={true} />
+            Reject {item.display_name}
+          </button>
+        </div>
+      </form>
+    </article>
+  );
+}
+
+const ACTION_LABEL: Record<ChangeLogEntry["action"], string> = {
+  "baseline.submit": "Submitted a baseline",
+  "baseline.approve": "Approved a baseline",
+  "baseline.reject": "Rejected a baseline",
+  "weekly.set": "Changed a week",
+  "weekly.reverse": "Reversed a weekly change",
+};
+
+function summarise(values: Record<string, unknown> | null | undefined): string {
+  if (!values) return "none";
+  return Object.entries(values)
+    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${Array.isArray(value) ? `${value.length} item${value.length === 1 ? "" : "s"}` : String(value)}`)
+    .join(", ");
+}
+
+function ChangeLog({ classId }: { classId: string }) {
+  const [student, setStudent] = useState("");
+  const options = useQuery({ queryKey: ["login-options"], queryFn: getLoginOptions });
+  const log = useQuery({ queryKey: ["change-log", classId, student], queryFn: () => getChangeLog(classId, student || undefined), enabled: classId !== "" });
+  const students = options.data?.classes.find((c) => c.id === classId)?.students ?? [];
+  const nameOf = (id: string) => students.find((s) => s.id === id)?.display_name ?? id;
+
+  return (
+    <section aria-labelledby="log-title" className="stack">
+      <h2 id="log-title">Change log</h2>
+      <div className="field">
+        <label htmlFor="log-student">Show changes for</label>
+        <select id="log-student" className="input" value={student} onChange={(e) => setStudent(e.target.value)}>
+          <option value="">Every student</option>
+          {students.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.display_name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {log.isPending && <p>Loading the change log.</p>}
+      {log.isError && <p role="alert">The change log could not be loaded.</p>}
+      {log.data && log.data.length === 0 && <p>No changes yet.</p>}
+      {log.data && log.data.length > 0 && (
+        <table className="table">
+          <caption>Every submission, decision, message, weekly change and reversal, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Who</th>
+              <th scope="col">What</th>
+              <th scope="col">Student</th>
+              <th scope="col">Week</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {log.data.map((entry) => (
+              <tr key={entry.id}>
+                <td>{entry.at.replace("T", " ").slice(0, 16)}</td>
+                <td>
+                  {nameOf(entry.actor_id)}
+                  {entry.actor_role ? ` (${entry.actor_role})` : ""}
+                </td>
+                <td>{ACTION_LABEL[entry.action]}</td>
+                <td>{nameOf(entry.student_id)}</td>
+                <td>{entry.week_id ?? "All"}</td>
+                <td>{summarise(entry.old_values)}</td>
+                <td>{summarise(entry.new_values)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function WeeklyUpdates({ classId }: { classId: string }) {
+  const queryClient = useQueryClient();
+  const updates = useQuery({ queryKey: ["weekly-updates", classId], queryFn: () => getWeeklyUpdates(classId) });
+  const reverse = useMutation({
+    mutationFn: (id: string) => reverseWeeklyUpdate(classId, id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["weekly-updates", classId] });
+      void queryClient.invalidateQueries({ queryKey: ["change-log", classId] });
+    },
+  });
+  const live = (updates.data ?? []).filter((u) => !u.update.reversed_at);
+  return (
+    <section aria-labelledby="weekly-title" className="stack">
+      <h2 id="weekly-title">Weekly changes</h2>
+      {updates.isPending && <p>Loading weekly changes.</p>}
+      {updates.data && live.length === 0 && <p>No weekly changes to review.</p>}
+      {live.length > 0 && (
+        <table className="table">
+          <caption>Weekly changes students made. Reversing one puts that week back to the approved baseline.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Student</th>
+              <th scope="col">Week</th>
+              <th scope="col">Work</th>
+              <th scope="col">Care</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {live.map((u) => (
+              <tr key={u.update.id}>
+                <td>{u.display_name}</td>
+                <td>{u.update.week_number}</td>
+                <td>{hoursText(u.update.work_hours)}</td>
+                <td>{hoursText((u.update.childcare_hours ?? 0) + (u.update.eldercare_hours ?? 0))}</td>
+                <td>
+                  <button type="button" className="btn btn-secondary" disabled={reverse.isPending} onClick={() => reverse.mutate(u.update.id ?? "")}>
+                    <Undo2 size={16} aria-hidden={true} />
+                    Reverse {u.display_name} week {u.update.week_number}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+export function Approvals() {
+  const { classId, picker, loading, failed } = useClassPicker();
+  const pending = useQuery({ queryKey: ["pending", classId], queryFn: () => getPending(classId), enabled: classId !== "" });
+  const settings = useQuery({ queryKey: ["commitment-settings", classId], queryFn: () => getSettings(classId), enabled: classId !== "" });
+
+  if (loading) return <Loading />;
+  return (
+    <div className="stack">
+      <PageHeading title="Approvals" />
+      {failed && <p role="alert">Your classes could not be loaded.</p>}
+      {picker}
+      <section aria-labelledby="queue-title" className="stack">
+        <h2 id="queue-title">Waiting for a decision</h2>
+        {pending.isPending && classId !== "" && <p>Loading the queue.</p>}
+        {pending.isError && <p role="alert">The queue could not be loaded.</p>}
+        {pending.data && pending.data.length === 0 && <p>Nothing is waiting for a decision.</p>}
+        {pending.data?.map((item) => (
+          <PendingCard
+            key={item.baseline.id}
+            item={item}
+            classId={classId}
+            types={settings.data?.activity_types ?? []}
+            classTime={settings.data?.class_time ?? null}
+          />
+        ))}
+      </section>
+      {classId !== "" && <WeeklyUpdates classId={classId} />}
+      {classId !== "" && <ChangeLog classId={classId} />}
+    </div>
+  );
+}
