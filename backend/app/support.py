@@ -32,15 +32,15 @@ LABELS = {key: (label, opposite) for key, label, opposite in FACTORS}
 
 # (needs support below, could help below) for the percentage factors; the same pair is the number of
 # weeks (3 and 2 falling, 2 and 1 missing) or hours (60 and 50) for the others. Pass mark is separate.
-CUT_POINTS = {
+CUT_POINTS: dict[str, tuple[Fraction, Fraction]] = {
     "work_submitted": (Fraction(80), Fraction(95)),
     "attendance": (Fraction(70), Fraction(85)),
     "participation": (Fraction(50), Fraction(70)),
-    "on_track_to_pass_margin": Fraction(10),
-    "steady_progress": (3, 2),
-    "records_complete": (2, 1),
+    "steady_progress": (Fraction(3), Fraction(2)),
+    "records_complete": (Fraction(2), Fraction(1)),
     "manageable_workload": (Fraction(60), Fraction(50)),
 }
+PASS_MARK_MARGIN = Fraction(10)  # on track from pass mark + 10
 GOAL_WEEKS = 2  # a goal never asks for more than two weeks of items
 MAX_AVERAGE_GOAL = 100
 
@@ -138,7 +138,7 @@ def classify(key: str, value, pass_mark: float = 60) -> str:
         return _lower_is_worse(v, *CUT_POINTS[key])
     if key == "on_track_to_pass":
         pm = _frac(pass_mark)
-        return _lower_is_worse(v, pm, pm + CUT_POINTS["on_track_to_pass_margin"])
+        return _lower_is_worse(v, pm, pm + PASS_MARK_MARGIN)
     return _higher_is_worse(v, *CUT_POINTS[key])
 
 
