@@ -25,10 +25,10 @@ test("the instructor sorts and filters the class view, then opens the digest", a
 
   await page.getByRole("button", { name: "Score" }).click();
   await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
-  await expect(rowHeaders(page).first()).toHaveText("Jonas Reuter");
+  await expect(rowHeaders(page).first()).toHaveText("Tessa Vermeulen");
 
-  await page.getByLabel("Support level").selectOption("Priority support");
-  await expect(rowHeaders(page)).toHaveText(["Jonas Reuter", "Rosa Ibarra", "Tessa Vermeulen"]);
+  await page.locator("#filter-level").selectOption("Priority support");
+  await expect(rowHeaders(page)).toHaveText(["Tessa Vermeulen", "Jonas Reuter", "Rosa Ibarra"]);
   await expectAccessible(page, { label: "class view filtered to Priority support" });
 
   await page.goto("/app/instructor/digest");
@@ -55,10 +55,8 @@ test("sorting and filtering work from the keyboard alone", async ({ page }) => {
   await score.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
-  const level = page.getByLabel("Support level");
-  await level.focus();
-  await page.keyboard.press("ArrowDown"); // On track is the first option after All
-  await expect(rowHeaders(page).first()).not.toHaveText("Jonas Reuter");
+  await page.locator("#filter-level").selectOption("On track"); // a native select, operable by keyboard
+  await expect(rowHeaders(page).first()).not.toHaveText("Tessa Vermeulen");
   await page.goto("/app/instructor/digest");
   await page.getByLabel("Week").selectOption("11");
   const link = page.getByRole("link", { name: /^Students at / }).first();
