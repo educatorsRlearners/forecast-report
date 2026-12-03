@@ -299,6 +299,22 @@ function ChangeLog({ classId, types }: { classId: string; types: ActivityType[] 
   );
 }
 
+function ConfirmReverse({ label, pending, onConfirm, onCancel }: { label: string; pending: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className="button-row" role="group" aria-label={`Confirm reversing ${label}`}>
+      <button ref={first} type="button" className="btn btn-primary" disabled={pending} onClick={onConfirm}>
+        <Undo2 size={16} aria-hidden={true} />
+        Yes, reverse {label}
+      </button>
+      <button type="button" className="btn btn-secondary" onClick={onCancel}>
+        Keep {label}
+      </button>
+    </div>
+  );
+}
+
 function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: ActivityType[]; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const updates = useQuery({ queryKey: ["weekly-updates", classId], queryFn: () => getWeeklyUpdates(classId) });
@@ -362,15 +378,7 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
                     <td>{otherClassesText(u.update.other_classes)}</td>
                     <td>
                       {confirming === id ? (
-                        <div className="button-row" role="group" aria-label={`Confirm reversing ${label}`}>
-                          <button type="button" className="btn btn-primary" autoFocus disabled={reverse.isPending} onClick={() => reverse.mutate({ id, label })}>
-                            <Undo2 size={16} aria-hidden={true} />
-                            Yes, reverse {label}
-                          </button>
-                          <button type="button" className="btn btn-secondary" onClick={() => setConfirming(null)}>
-                            Keep {label}
-                          </button>
-                        </div>
+                        <ConfirmReverse label={label} pending={reverse.isPending} onConfirm={() => reverse.mutate({ id, label })} onCancel={() => setConfirming(null)} />
                       ) : (
                         <button type="button" className="btn btn-secondary" onClick={() => setConfirming(id)}>
                           <Undo2 size={16} aria-hidden={true} />
@@ -395,7 +403,6 @@ export function Approvals() {
   const settings = useQuery({ queryKey: ["commitment-settings", classId], queryFn: () => getSettings(classId), enabled: classId !== "" });
   const [announcement, setAnnouncement] = useState("");
   const [focusTarget, setFocusTarget] = useState<{ id: string; n: number } | null>(null);
-  const announced = useRef(0);
 
   // After a card or row goes away, focus moves to the heading of its section so keyboard users keep their place.
   useEffect(() => {
@@ -403,9 +410,8 @@ export function Approvals() {
   }, [focusTarget]);
 
   const done = (target: string) => (message: string) => {
-    announced.current += 1;
     setAnnouncement(message);
-    setFocusTarget({ id: target, n: announced.current });
+    setFocusTarget((previous) => ({ id: target, n: (previous?.n ?? 0) + 1 }));
   };
 
   if (loading) return <Loading />;
