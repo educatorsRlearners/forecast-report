@@ -54,19 +54,26 @@ def get_class_view(classId: str, week: int | None = WeekQuery,
     return {"classId": classId, "week": week, "students": rows}
 
 
-def _value_text(factor: support.Factor) -> str:
-    if factor.unit == "%" and factor.exact is not None:
-        return f"{math.floor(factor.exact + 0.5)}%"
-    return f"{factor.value:g} {factor.unit}"
+def _now_text(factor: support.Factor) -> str:
+    """What a focus area reads as once the student is back on track: the value for a percentage or
+    score, a plain sentence for the others (a bare "0 weeks" would read as no progress)."""
+    if factor.key in ("work_submitted", "attendance", "participation") and factor.exact is not None:
+        return f"{factor.label.lower()} now {math.floor(factor.exact + 0.5)}%"
+    return {
+        "steady_progress": "weekly score no longer falling",
+        "records_complete": "this week's work is recorded",
+        "manageable_workload": "this week is under 50 hours",
+        "on_track_to_pass": f"term score now {factor.value:g}, at or above the pass mark",
+    }[factor.key]
 
 
 def _progress_note(prior_row: dict | None, row: dict) -> str:
-    """Back-on-track framing: last week's focus area and its value now, if there was one."""
+    """Back-on-track framing: last week's focus area and how it reads now, if there was one."""
     focus = prior_row["support"].focus_area if prior_row else None
     if focus is None:
         return BACK_ON_TRACK_NOW
     factor = next(f for f in row["support"].factors if f.key == focus.key)
-    return f"Back on track: {focus.label.lower()} now {_value_text(factor)}."
+    return f"Back on track: {_now_text(factor)}."
 
 
 def _sort_key(status: str, row: dict) -> tuple:

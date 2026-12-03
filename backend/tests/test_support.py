@@ -210,3 +210,16 @@ def test_no_banned_word_in_any_string_the_module_returns():
     for text in texts:
         for word in BANNED:
             assert not re.search(rf"\b{word.replace(' ', r'\s+')}\b", text, re.I), (word, text)
+
+
+def test_back_on_track_sentences_describe_the_work():
+    from app.routers.support import _now_text
+
+    def fac(key, value, unit, exact=None):
+        return s.Factor(key, "Attendance", "x", "on_track", "+", value, unit, None, exact)
+
+    assert _now_text(fac("attendance", 78.0, "%", F(78))) == "attendance now 78%"
+    assert _now_text(fac("steady_progress", 0, "weeks")) == "weekly score no longer falling"
+    assert _now_text(fac("records_complete", 0, "weeks")) == "this week's work is recorded"
+    assert _now_text(fac("manageable_workload", 40.0, "hours")) == "this week is under 50 hours"
+    assert _now_text(fac("on_track_to_pass", 64.2, "points")) == "term score now 64.2, at or above the pass mark"

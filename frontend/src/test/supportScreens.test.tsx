@@ -71,7 +71,7 @@ describe("class view", () => {
     expect(within(dara).getByText("Support recommended")).toBeVisible();
     expect(within(dara).getByText("Work handed in")).toBeVisible();
     expect(within(dara).getByText(/Not reported/)).toBeVisible();
-    expect(within(screen.getByRole("row", { name: /Jonas/ })).getByText("- -")).toBeVisible();
+    expect(within(screen.getByRole("row", { name: /Jonas/ })).getByText("(- -)")).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Support levels" })).toBeVisible();
     expect(await axeViolations()).toEqual([]);
   });
@@ -155,7 +155,7 @@ describe("digest", () => {
     expect(within(greta).getByText("Back on track this week.")).toBeVisible();
     const jonas = within(table).getByRole("row", { name: /Jonas Reuter/ });
     expect(within(jonas).getByText("Still")).toBeVisible();
-    expect(within(jonas).getByRole("link", { name: "Students at Priority support" })).toHaveAttribute(
+    expect(within(jonas).getByRole("link", { name: "Students at Priority support (from the row for Jonas Reuter, PHYS 204 Mechanics)" })).toHaveAttribute(
       "href",
       "/app/instructor/class?class=c1&week=11&level=priority_support",
     );
@@ -174,6 +174,19 @@ describe("digest", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("3 of 4 students have a focus area this week.");
+  });
+});
+
+describe("chip text", () => {
+  it("reads with a separator and a bracketed code", async () => {
+    api();
+    renderApp(CLASS_URL, { token: "i1" });
+    await screen.findByRole("table");
+    const text = screen.getByRole("table").textContent ?? "";
+    expect(text).toContain("Support recommended (-)");
+    expect(text).toContain("Priority support (- -)");
+    expect(text).toContain("Not reported (n/a)");
+    expect(text).toContain("72 h, Needs support (-)");
   });
 });
 

@@ -35,7 +35,9 @@ function columnsFor(group: DigestGroup): Column<DigestRow>[] {
       id: "open",
       header: "Class view",
       cell: (r) => (
-        <Link to={`${ROUTES.instructorClass}?class=${encodeURIComponent(group.classId)}&week=${group.week}&level=${r.level?.key ?? ""}`}>
+        <Link
+          aria-label={`Students at ${r.level?.label ?? "this level"} (from the row for ${r.displayName}, ${group.className})`}
+          to={`${ROUTES.instructorClass}?class=${encodeURIComponent(group.classId)}&week=${group.week}&level=${r.level?.key ?? ""}`}>
           {`Students at ${r.level?.label ?? "this level"}`}
         </Link>
       ),

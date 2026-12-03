@@ -5,7 +5,7 @@ export function LevelChip({ level }: { level: SupportLevel | null }) {
   if (level === null) return <span>No level</span>;
   return (
     <span className={`tag level-chip level-${level.key}`}>
-      {level.label} <span className="level-code">{level.code}</span>
+      {level.label} <span className="level-code">({level.code})</span>
     </span>
   );
 }
@@ -29,7 +29,7 @@ export function WorkloadChip({ band, hours }: { band: string; hours: number | nu
   return (
     <span className={`tag level-chip ${WORKLOAD_TONE[band] ?? "level-none"}`}>
       {hours != null && <>{hours} h, </>}
-      {label} <span className="level-code">{code}</span>
+      {label} <span className="level-code">({code})</span>
     </span>
   );
 }

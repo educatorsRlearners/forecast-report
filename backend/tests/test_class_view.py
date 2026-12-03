@@ -126,6 +126,13 @@ def test_digest_week_11_against_week_10(instructor):
     assert next(r for r in c1["rows"] if r["studentId"] == "s13")["notes"] == 2
 
 
+def test_back_on_track_wording_never_reads_as_zero_weeks(instructor):
+    texts = {r["progressNote"] for w in range(2, 17) for g in digest(instructor, w).values()
+             for r in g["rows"] if r["status"] == "back_on_track"}
+    assert texts and not any("0 weeks" in t or " now 0" in t for t in texts)
+    assert "Back on track: weekly score no longer falling." in texts
+
+
 def test_digest_order(instructor):
     group = digest(instructor)["c1"]
     ranks = [3 if r["status"] == "back_on_track" else 3 - LEVELS.index(r["level"]["label"]) for r in group["rows"]]
