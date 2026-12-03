@@ -950,6 +950,32 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /classes/{classId}/resources:
+    get:
+      tags: [resources]
+      summary: The resources an instructor can refer a student to
+      description: |
+        Frontend: `listClassResources(classId)`. This class's enabled,
+        non-placeholder resources, in catalogue order (the referral picker
+        groups them by `category`). Auth: the instructor of this class only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: The resources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /me/resources:
     get:
       tags: [resources]

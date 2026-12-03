@@ -218,7 +218,8 @@ function PendingCard({
   );
 }
 
-const ACTION_LABEL: Record<ChangeLogEntry["action"], string> = {
+// Only commitment changes are listed here; notes, referrals and the My focus switch have their own screens.
+const ACTION_LABEL: Partial<Record<ChangeLogEntry["action"], string>> = {
   "baseline.submit": "Submitted a baseline",
   "baseline.approve": "Approved a baseline",
   "baseline.reject": "Rejected a baseline",
@@ -241,6 +242,7 @@ function ChangeLog({ classId, types }: { classId: string; types: ActivityType[] 
   const [student, setStudent] = useState("");
   const options = useQuery({ queryKey: ["login-options"], queryFn: getLoginOptions });
   const log = useQuery({ queryKey: ["change-log", classId, student], queryFn: () => getChangeLog(classId, student || undefined), enabled: classId !== "" });
+  const entries = log.data?.filter((e) => e.action in ACTION_LABEL);
   const students = options.data?.classes.find((c) => c.id === classId)?.students ?? [];
   const nameOf = (id: string) => students.find((s) => s.id === id)?.display_name ?? id;
 
@@ -260,8 +262,8 @@ function ChangeLog({ classId, types }: { classId: string; types: ActivityType[] 
       </div>
       {log.isPending && <p>Loading the change log.</p>}
       {log.isError && <p role="alert">The change log could not be loaded.</p>}
-      {log.data && log.data.length === 0 && <p>No changes yet.</p>}
-      {log.data && log.data.length > 0 && (
+      {entries && entries.length === 0 && <p>No changes yet.</p>}
+      {entries && entries.length > 0 && (
         <ScrollRegion label="Change log">
         <table className="table">
           <caption>Every submission, decision, message, weekly change and reversal, newest first</caption>
@@ -277,7 +279,7 @@ function ChangeLog({ classId, types }: { classId: string; types: ActivityType[] 
             </tr>
           </thead>
           <tbody>
-            {log.data.map((entry) => (
+            {entries.map((entry) => (
               <tr key={entry.id}>
                 <td>{entry.at.replace("T", " ").slice(0, 16)}</td>
                 <td>

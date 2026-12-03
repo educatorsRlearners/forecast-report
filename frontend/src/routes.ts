@@ -9,6 +9,8 @@ export const ROUTES = {
   advisor: "/app/advisor",
   studentCommitments: "/app/student/commitments",
   studentWeek: "/app/student/week",
+  studentResources: "/app/student/resources",
+  studentFocus: "/app/student/focus",
   instructorApprovals: "/app/instructor/approvals",
   instructorSettings: "/app/instructor/settings",
   instructorClass: "/app/instructor/class",

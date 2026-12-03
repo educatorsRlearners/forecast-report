@@ -14,6 +14,7 @@ from app.models import (
     MyFocus,
     MyResources,
     Referral,
+    ResourceView,
     ReferralRequest,
 )
 from app.service import active_baseline, class_support, evaluation_week_number
@@ -125,6 +126,14 @@ def list_referrals(classId: str, studentId: str, caller: Caller = Depends(requir
                    ctx=Depends(get_ctx)):
     own_class(ctx, caller, classId)
     return referrals_of(ctx, classId, studentId)
+
+
+@router.get("/classes/{classId}/resources", response_model=list[ResourceView], tags=["resources"],
+            responses={401: {}, 403: {}, 404: {}})
+def list_class_resources(classId: str, caller: Caller = Depends(require_instructor), ctx=Depends(get_ctx)):
+    """The resources an instructor can refer a student to: this class's visible catalogue."""
+    own_class(ctx, caller, classId)
+    return [resources.student_view(r) for r in _visible(ctx, classId)]
 
 
 @router.get("/classes/{classId}/settings", response_model=ClassSettings, tags=["settings"],

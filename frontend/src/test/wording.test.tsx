@@ -54,6 +54,8 @@ describe("shell wording", () => {
     ["i1", "/app/instructor/class", "Class view"],
     ["i1", "/app/instructor/digest", "Digest"],
     ["adv1", "/app/advisor", "Advisor home"],
+    ["s01", "/app/student/resources", "Resources"],
+    ["s01", "/app/student/focus", "My focus"],
     ["s01", "/app/instructor", "You do not have access to this page"],
     ["s01", "/app/nowhere", "Page not found"],
   ])("%s at %s", async (token, path, heading) => {

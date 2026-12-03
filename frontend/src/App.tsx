@@ -9,6 +9,8 @@ import { ClassSettings } from "./pages/ClassSettings";
 import { ClassView } from "./pages/ClassView";
 import { Commitments } from "./pages/Commitments";
 import { Digest } from "./pages/Digest";
+import { Focus } from "./pages/Focus";
+import { Resources } from "./pages/Resources";
 import { Home } from "./pages/Home";
 import { MyWeek } from "./pages/MyWeek";
 import { InstructorHome } from "./pages/InstructorHome";
@@ -35,6 +37,8 @@ function Redirect({ to }: { to: string }) {
 const PAGE_ROUTES: Record<string, { role: Role; page: () => ReactNode }> = {
   [ROUTES.studentCommitments]: { role: "student", page: () => <Commitments /> },
   [ROUTES.studentWeek]: { role: "student", page: () => <MyWeek /> },
+  [ROUTES.studentResources]: { role: "student", page: () => <Resources /> },
+  [ROUTES.studentFocus]: { role: "student", page: () => <Focus /> },
   [ROUTES.instructorApprovals]: { role: "instructor", page: () => <Approvals /> },
   [ROUTES.instructorSettings]: { role: "instructor", page: () => <ClassSettings /> },
 };

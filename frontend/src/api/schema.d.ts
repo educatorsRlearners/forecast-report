@@ -1027,6 +1027,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/classes/{classId}/students/{studentId}/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Individual support report (instructor)
+         * @description Frontend: `getSupportReport({ classId, studentId, week })`. Auth:
+         *     instructor of the class only (a student gets 403, also for their own
+         *     report). `week` defaults to the class's evaluation week; a week above
+         *     it, or before the student joined, is 422. Derived on each request.
+         *     `referrals` lists this student's referrals, newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    week?: number;
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SupportReport"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class or student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The week is above the evaluation week, or before the student joined */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/classes/{classId}/students/{studentId}/notes": {
         parameters: {
             query?: never;
@@ -1037,10 +1105,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Log outreach (instructor-private note)
-         * @description Frontend: `addNote({ classId, studentId, body, caller })`.
-         *     Auth: instructor-only -> student 403. Empty body -> 400. Body is
-         *     trimmed server-side. Notes never travel to a student.
+         * Add an outreach note with an optional agreed goal (instructor-private)
+         * @description Frontend: `addNote({ classId, studentId, body, goalAgreed })`.
+         *     Auth: instructor of the class; a student gets 403. `body` and
+         *     `goalAgreed` are trimmed; an empty `goalAgreed` is stored as no goal.
+         *     Notes never travel to a student. Writes a "Note added" change-log row
+         *     without the text.
          */
         post: {
             parameters: {
@@ -1057,6 +1127,7 @@ export interface paths {
                     "application/json": {
                         /** @example Called home 22 Sep */
                         body: string;
+                        goalAgreed?: string | null;
                     };
                 };
             };
@@ -1070,8 +1141,10 @@ export interface paths {
                         "application/json": components["schemas"]["Note"];
                     };
                 };
-                /** @description Empty note body */
-                400: {
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or the student is not in it */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1079,9 +1152,8 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                401: components["responses"]["Unauthorized"];
-                /** @description Only an instructor can log outreach */
-                403: {
+                /** @description Empty body, body over 1000 characters, or goal over 140 */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1097,7 +1169,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/classes/{classId}/settings": {
+    "/classes/{classId}/students/{studentId}/notes/{noteId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1105,6 +1177,117 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark a note's goal met (the note's author only)
+         * @description Frontend: `markGoalMet({ classId, studentId, noteId })`. Body is
+         *     `{ goalMet: true }`; there is no way to un-mark a goal. 409 when the
+         *     note has no goal or the goal is already met. Writes a "Goal marked
+         *     met" change-log row.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                    noteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        goalMet: true;
+                    };
+                };
+            };
+            responses: {
+                /** @description The updated note */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Note"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or no such note for this student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The note has no goal, or the goal is already met */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description goalMet is not true */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/classes/{classId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the class settings the instructor can switch (show_focus)
+         * @description Frontend: `getClassSettings(classId)`. Auth: the instructor of this class
+         *     only (a student, or an instructor of another class, gets 403).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSettings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         /**
          * Save criterion weights and band boundaries
          * @description Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
@@ -1154,6 +1337,352 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Switch My focus on or off for the whole class
+         * @description Frontend: `setShowFocus(classId, showFocus)`. `show_focus` is class-wide
+         *     and off by default. Only `show_focus` is accepted; any other field is
+         *     422. Logged in the change log (action `settings.show_focus`). Auth: the
+         *     instructor of this class only.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClassSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description The saved settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSettings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description A field other than show_focus, or a value that is not true or false */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/classes/{classId}/students/{studentId}/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One student's referrals, newest first (instructor)
+         * @description Frontend: `listReferrals(classId, studentId)`. Auth: the instructor of
+         *     this class only; a student gets 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Referrals, newest first (empty list when none) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Referral"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Refer a student to one or more resources (instructor)
+         * @description Frontend: `addReferrals(classId, studentId, { resource_ids, message })`.
+         *     Auth: the instructor of this class only (student 403, an instructor of
+         *     another class 403). Returns one referral per resource. A whitespace-only
+         *     message is stored as no message. 422 for: empty `resource_ids`, an id
+         *     not in this class's catalogue, a placeholder or switched-off resource, a
+         *     message over 500 characters, a student not in this class. Each referral
+         *     is written to the change log (action `referral`) in the same transaction.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReferralRequest"];
+                };
+            };
+            responses: {
+                /** @description The new referrals */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Referral"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description The request breaks a rule; the message names it */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The resources an instructor can refer a student to
+         * @description Frontend: `listClassResources(classId)`. This class's enabled,
+         *     non-placeholder resources, in catalogue order (the referral picker
+         *     groups them by `category`). Auth: the instructor of this class only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The resources */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResourceView"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The resource directory and this student's suggestions
+         * @description Frontend: `getMyResources()`. Auth: a student only (403 otherwise).
+         *     `directory` holds every enabled, non-placeholder resource of the
+         *     student's class. `suggestedForYou` groups resources under a neutral
+         *     heading; it carries no factor name, level, band, hours or trigger.
+         *     `suggestedByInstructor` holds this student's referrals, once per
+         *     resource with the latest message. A resource in the second list is not
+         *     repeated in the first. A placeholder, switched-off resource, or one with
+         *     no contact and no link is never returned.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The resources */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyResources"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/focus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My focus (student)
+         * @description Frontend: `getMyFocus()`. Auth: a student only. While the class's
+         *     `show_focus` is off the body is exactly `{ "enabled": false }`. When on:
+         *     `strengths` (positive labels of the factors on track), `focus` (the
+         *     one needs-support focus area and its goal, absent when none) and
+         *     `goalMetAcknowledgement` (absent unless the focus area of the week
+         *     before is no longer in needs support and the student has not yet
+         *     acknowledged it). Never carries a level, a class comparison, notes or
+         *     referrals.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Week number. Defaults to the latest complete week. */
+                    week?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My focus */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyFocus"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description The week is outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/focus/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the goal-met message was seen
+         * @description Frontend: `acknowledgeGoalMet(factor)`. Stored per student on the
+         *     server, so the message is not shown again on reload or revisit. Auth: a
+         *     student only.
+         */
+        post: {
+            parameters: {
+                query: {
+                    /** @description The `factor` from `goalMetAcknowledgement`. */
+                    factor: string;
+                    week?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recorded */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown factor, or a week outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1690,7 +2219,7 @@ export interface components {
             /** @enum {string|null} */
             actor_role?: "student" | "instructor" | null;
             /** @enum {string} */
-            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse";
+            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse" | "referral" | "settings.show_focus" | "note.add" | "note.goal_met";
             student_id: string;
             /** @description Null for baseline actions */
             week_id?: string | null;
@@ -1918,7 +2447,7 @@ export interface components {
              */
             progressNote: string | null;
             notes: number;
-            /** @description 0 until referrals exist */
+            /** @description Referrals made to this student */
             referrals: number;
         };
         DigestGroup: {
@@ -1935,14 +2464,179 @@ export interface components {
         StaffDigest: {
             groups: components["schemas"]["DigestGroup"][];
         };
-        Note: {
+        ResourceView: {
             id: string;
-            instructor_id: string;
+            name: string;
+            description: string;
+            category: string;
+            location: string;
+            link: string;
+            hours: string;
+            contact: string;
+            cost: string;
+            audience: string;
+        };
+        ReferredResource: components["schemas"]["ResourceView"] & {
+            message: string | null;
+            /** Format: date-time */
+            referredAt: string;
+        };
+        SuggestionGroup: {
+            /** @example Resources for students with caring responsibilities */
+            heading: string;
+            resources: components["schemas"]["ResourceView"][];
+        };
+        MyResources: {
+            directory: components["schemas"]["ResourceView"][];
+            suggestedForYou: components["schemas"]["SuggestionGroup"][];
+            suggestedByInstructor: components["schemas"]["ReferredResource"][];
+        };
+        ReferralRequest: {
+            /** @description One or more resource ids from this class */
+            resource_ids: string[];
+            message?: string | null;
+        };
+        Referral: {
+            id: string;
             class_id: string;
             student_id: string;
-            body: string;
+            resource: components["schemas"]["ResourceView"];
+            message: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        ClassSettings: {
+            show_focus: boolean;
+        };
+        ClassSettingsPatch: {
+            show_focus: boolean;
+        };
+        MyFocus: {
+            enabled: boolean;
+            /** @description Only when enabled */
+            strengths?: string[];
+            /** @description Only when enabled and the student has a focus area */
+            focus?: {
+                /** @example Attendance */
+                label: string;
+                /** @example Attend the next 3 sessions to bring attendance to 70%. */
+                goal: string;
+            };
+            /** @description Only until the student acknowledges it */
+            goalMetAcknowledgement?: {
+                /** @example attendance */
+                factor: string;
+                /** @example Goal met: attendance is back above 70%. */
+                text: string;
+            };
+        };
+        Note: {
+            id: string;
+            authorId: string;
+            authorName: string;
+            /**
+             * @description Always instructor until advisors exist
+             * @enum {string}
+             */
+            authorRole: "instructor" | "advisor";
+            body: string;
+            goalAgreed: string | null;
+            /** Format: date-time */
+            goalMetAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FactorRecent: {
+            week: number;
+            /** @description Null when there is no entry for that week */
+            value: number | null;
+        };
+        FactorRow: {
+            key: string;
+            label: string;
+            opposite: string;
+            /** @enum {string} */
+            band: "on_track" | "could_help" | "needs_support" | "not_reported";
+            /** @example needs support */
+            bandLabel: string;
+            /** @example - */
+            code: string;
+            value: number | null;
+            /** @example % */
+            unit: string;
+            /** @example Attendance: needs support · 7 of 24 students */
+            baseline: string;
+            /** @description Up to the last 6 weeks */
+            recent: components["schemas"]["FactorRecent"][];
+        };
+        LegendRow: {
+            key: string;
+            label: string;
+            text: string;
+        };
+        HoursRow: {
+            key: string;
+            label: string;
+            hours: number;
+        };
+        ReportActivity: {
+            type: string;
+            label: string;
+            hours: number;
+        };
+        StudyPlan: {
+            thisHours: number;
+            thisMinimum: number | null;
+            otherHours: number;
+            otherMinimum: number | null;
+        };
+        ReportMessage: {
+            body: string;
+            at: string | null;
+        };
+        ReportContext: {
+            /** @description False when the student has no approved baseline for the week */
+            reported: boolean;
+            totalHours: number | null;
+            categories: components["schemas"]["HoursRow"][];
+            activities: components["schemas"]["ReportActivity"][];
+            otherClasses: {
+                name: string;
+                credits: number;
+                class_time: number;
+            }[];
+            studyPlan: components["schemas"]["StudyPlan"] | null;
+            messages: components["schemas"]["ReportMessage"][];
+        };
+        HistoryRow: {
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            /** @description Focus area label */
+            focusArea: string | null;
+        };
+        SupportReport: {
+            classId: string;
+            studentId: string;
+            displayName: string;
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
+            /** @example No focus area: all on track */
+            focusText: string;
+            /**
+             * @description Null for On track
+             * @example Attendance back to 70% would move this to Check-in could help
+             */
+            moveUp: string | null;
+            forecast: components["schemas"]["Forecast"];
+            factors: components["schemas"]["FactorRow"][];
+            legend: components["schemas"]["LegendRow"][];
+            context: components["schemas"]["ReportContext"];
+            history: components["schemas"]["HistoryRow"][];
+            /** @description Newest first */
+            notes: components["schemas"]["Note"][];
+            /** @description Newest first */
+            referrals: components["schemas"]["Referral"][];
         };
     };
     responses: {

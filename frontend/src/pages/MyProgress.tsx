@@ -189,13 +189,19 @@ export function MyProgress() {
           </section>
         </>
       )}
-      <nav aria-label="Commitments" className="stack">
+      <nav aria-label="My pages" className="stack">
         <ul className="link-list">
           <li>
             <Link to={ROUTES.studentCommitments}>My commitments</Link>
           </li>
           <li>
             <Link to={ROUTES.studentWeek}>My week</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentResources}>Resources</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentFocus}>My focus</Link>
           </li>
         </ul>
       </nav>
