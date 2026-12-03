@@ -138,7 +138,7 @@ function CommitmentsForm({
             value={state.studyThis}
             onChange={(studyThis) => setState({ ...state, studyThis })}
             error={showErrors ? errors.studyThis : undefined}
-            hint={`Your ${hoursText(config.credits)}-credit class expects at least ${hoursText(mins.thisClass)} hours of study a week outside class. These are minimums; many students need more.`}
+            hint={`Your ${hoursText(config.credits)}-credit class expects at least ${hoursText(mins.thisClass)} hours of study a week outside class. Study means reading, homework, projects and reviewing on your own, apart from the time you spend in class. These are minimums; many students need more.`}
           />
           <NumberField
             label="Study for other classes, hours a week"
@@ -148,7 +148,7 @@ function CommitmentsForm({
             error={showErrors ? errors.studyOther : undefined}
             hint={
               mins.otherCredits > 0
-                ? `Your other classes add up to ${hoursText(mins.otherCredits)} credits, so plan at least ${hoursText(mins.otherClasses)} hours for them.`
+                ? `Your other classes add up to ${hoursText(mins.otherCredits)} credits, so plan at least ${hoursText(mins.otherClasses)} hours of study outside class for them. These are minimums; many students need more.`
                 : "You have not added other classes, so there is no minimum here."
             }
           />

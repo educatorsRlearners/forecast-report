@@ -540,3 +540,19 @@ def test_a_weekly_update_counts_the_study_plan_carried_from_the_baseline(app, in
     assert s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17}).status_code == 200  # 120
     over = s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17.5})
     assert over.status_code == 422 and "120.5" in over.json()["message"]
+
+
+def test_validation_errors_are_plain_and_name_the_limit(instructor):
+    r = instructor.patch(f"{C1}/commitments/settings", json={"credits": 11})
+    assert r.status_code == 422
+    body = r.json()
+    assert body["message"] == "Credits can be at most 10."
+    assert body["errors"] == [{"field": "credits", "message": "Credits can be at most 10."}]
+    assert "loc" not in body["message"] and "type" not in body["message"]
+
+
+def test_effective_week_error_is_plain(instructor):
+    r = instructor.post(f"{C1}/commitments/baselines/none/decide", json={"decision": "approved", "effectiveFromWeek": 99})
+    assert r.status_code == 400
+    assert "effectiveFromWeek" not in r.json()["message"]
+    assert r.json()["message"].startswith("Choose a week from 1 to")

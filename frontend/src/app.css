@@ -81,3 +81,12 @@ a { color: var(--color-accent-700); }
 .present .page-heading { font-size: 3.5rem; line-height: 1.1; }
 .present-class { font-size: 2rem; margin: 0; }
 .band-counts-large .band-row { grid-template-columns: 20rem auto; justify-content: start; column-gap: var(--space-6); }
+
+/* Inputs fill their column; a row group no longer shrinks them to the browser default width. */
+.field > .input { width: 100%; box-sizing: border-box; }
+.row-group > .field, .row-group > .button-row { align-self: stretch; }
+.week-select > .input { width: auto; }
+.focus-target:focus { outline: none; }
+.focus-target:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.status-line:empty { display: none; }
+.table .plain-list li + li { margin-top: var(--space-1); }

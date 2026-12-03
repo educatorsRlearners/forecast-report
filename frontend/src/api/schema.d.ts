@@ -1537,6 +1537,11 @@ export interface components {
         Error: {
             message: string;
             status?: number;
+            /** @description On a 422, one entry per invalid field. */
+            errors?: {
+                field: string;
+                message: string;
+            }[];
         };
         Class: {
             /** @example c1 */

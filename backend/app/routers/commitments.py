@@ -237,7 +237,7 @@ def decide_baseline(classId: str, baselineId: str, body: BaselineDecisionRequest
             effective = calendar_week_number(snap.weeks, ctx.clock())
         max_week = snap.weeks[-1].week_number if snap.weeks else None
         if effective is None or effective < 1 or (max_week is not None and effective > max_week):
-            raise HTTPException(status_code=400, detail="effectiveFromWeek must be a valid week number.")
+            raise HTTPException(status_code=400, detail=f"Choose a week from 1 to {max_week}." if max_week else "Choose a valid week number.")
     try:
         result = ctx.store.decide_baseline(class_id=classId, baseline_id=baselineId, status=body.decision,
                                            effective_from_week=effective, decided_by=instructor_id_of(caller),

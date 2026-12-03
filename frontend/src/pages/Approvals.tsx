@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Undo2, X } from "lucide-react";
@@ -17,7 +17,9 @@ import type { ChangeLogEntry, PendingBaseline } from "../api/commitments";
 import { PageHeading } from "../components/PageHeading";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusChip } from "../components/StatusChip";
+import { WEEKS } from "../api/scores";
 import { MAX_MESSAGE } from "../commitments/form";
+import { activitiesText, otherClassesText, valueLines, weekText } from "../commitments/labels";
 import { BAND_LABEL, hoursText, typeLabel } from "../commitments/types";
 import type { ActivityType } from "../commitments/types";
 import { Loading } from "./Messages";
@@ -48,11 +50,24 @@ function BandChip({ item }: { item: PendingBaseline }) {
   return <StatusChip tone={item.flagged ? "accent" : "neutral"} label={`${label}: ${hoursText(item.weekly_total)} hours a week`} />;
 }
 
-function PendingCard({ item, classId, types, classTime }: { item: PendingBaseline; classId: string; types: ActivityType[]; classTime: number | null }) {
+function PendingCard({
+  item,
+  classId,
+  types,
+  classTime,
+  onDecided,
+}: {
+  item: PendingBaseline;
+  classId: string;
+  types: ActivityType[];
+  classTime: number | null;
+  onDecided: (message: string) => void;
+}) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [week, setWeek] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [weekError, setWeekError] = useState<string | null>(null);
   const b = item.baseline;
 
   const decide = useMutation({
@@ -62,16 +77,31 @@ function PendingCard({ item, classId, types, classTime }: { item: PendingBaselin
         effectiveFromWeek: decision === "approved" && week.trim() !== "" ? Number(week) : null,
         message: message.trim() === "" ? null : message,
       }),
-    onSuccess: () => {
+    onSuccess: (result, decision) => {
       setError(null);
+      setWeekError(null);
       void queryClient.invalidateQueries({ queryKey: ["pending", classId] });
       void queryClient.invalidateQueries({ queryKey: ["change-log", classId] });
+      onDecided(
+        decision === "approved"
+          ? `Approved ${item.display_name}'s commitments${result.effective_from_week ? `, counting from week ${result.effective_from_week}` : ""}.`
+          : `Rejected ${item.display_name}'s commitments.`,
+      );
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : "The decision could not be saved. Try again."),
+    onError: (e, decision) => {
+      const message = e instanceof ApiError ? e.message : "The decision could not be saved. Try again.";
+      if (e instanceof ApiError && e.status === 400 && decision === "approved") {
+        setWeekError(message);
+        setError(null);
+      } else {
+        setError(message);
+      }
+    },
   });
 
   const tooLong = message.length > MAX_MESSAGE;
-  const weekBad = week.trim() !== "" && (!Number.isInteger(Number(week)) || Number(week) < 1);
+  const weekBad = week.trim() !== "" && (!Number.isInteger(Number(week)) || Number(week) < 1 || Number(week) > WEEKS.length);
+  const weekMessage = weekBad ? `Enter a whole week from 1 to ${WEEKS.length}.` : weekError;
   const blocked = tooLong || weekBad;
   const headingId = `pending-${b.id}`;
 
@@ -129,7 +159,29 @@ function PendingCard({ item, classId, types, classTime }: { item: PendingBaselin
       <form onSubmit={submit} noValidate className="stack" aria-label={`Decision for ${item.display_name}`}>
         <div className="field">
           <label htmlFor={`${headingId}-week`}>Counts from week (leave empty for the current week)</label>
-          <input id={`${headingId}-week`} className="input" type="number" min={1} step={1} value={week} onChange={(e) => setWeek(e.target.value)} aria-invalid={weekBad || undefined} />
+          <input
+            id={`${headingId}-week`}
+            className="input"
+            type="number"
+            min={1}
+            max={WEEKS.length}
+            step={1}
+            value={week}
+            onChange={(e) => {
+              setWeek(e.target.value);
+              setWeekError(null);
+            }}
+            aria-invalid={weekMessage ? true : undefined}
+            aria-describedby={`${headingId}-week-note${weekMessage ? ` ${headingId}-week-error` : ""}`}
+          />
+          <p id={`${headingId}-week-note`} className="text-note">
+            Weeks run from 1 to {WEEKS.length}.
+          </p>
+          {weekMessage && (
+            <p id={`${headingId}-week-error`} className="field-error">
+              {weekMessage}
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor={`${headingId}-message`}>Message to the student (optional)</label>
@@ -174,14 +226,18 @@ const ACTION_LABEL: Record<ChangeLogEntry["action"], string> = {
   "weekly.reverse": "Reversed a weekly change",
 };
 
-function summarise(values: Record<string, unknown> | null | undefined): string {
-  if (!values) return "none";
-  return Object.entries(values)
-    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${Array.isArray(value) ? `${value.length} item${value.length === 1 ? "" : "s"}` : String(value)}`)
-    .join(", ");
+function Lines({ lines }: { lines: string[] }) {
+  if (lines.length === 0) return <>None</>;
+  return (
+    <ul className="plain-list">
+      {lines.map((line) => (
+        <li key={line}>{line}</li>
+      ))}
+    </ul>
+  );
 }
 
-function ChangeLog({ classId }: { classId: string }) {
+function ChangeLog({ classId, types }: { classId: string; types: ActivityType[] }) {
   const [student, setStudent] = useState("");
   const options = useQuery({ queryKey: ["login-options"], queryFn: getLoginOptions });
   const log = useQuery({ queryKey: ["change-log", classId, student], queryFn: () => getChangeLog(classId, student || undefined), enabled: classId !== "" });
@@ -230,9 +286,9 @@ function ChangeLog({ classId }: { classId: string }) {
                 </td>
                 <td>{ACTION_LABEL[entry.action]}</td>
                 <td>{nameOf(entry.student_id)}</td>
-                <td>{entry.week_id ?? "All"}</td>
-                <td>{summarise(entry.old_values)}</td>
-                <td>{summarise(entry.new_values)}</td>
+                <td>{weekText(entry.week_id)}</td>
+                <td><Lines lines={valueLines(entry.old_values, types)} /></td>
+                <td><Lines lines={valueLines(entry.new_values, types)} /></td>
               </tr>
             ))}
           </tbody>
@@ -243,52 +299,90 @@ function ChangeLog({ classId }: { classId: string }) {
   );
 }
 
-function WeeklyUpdates({ classId }: { classId: string }) {
+function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: ActivityType[]; onDone: (message: string) => void }) {
   const queryClient = useQueryClient();
   const updates = useQuery({ queryKey: ["weekly-updates", classId], queryFn: () => getWeeklyUpdates(classId) });
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const reverse = useMutation({
-    mutationFn: (id: string) => reverseWeeklyUpdate(classId, id),
-    onSuccess: () => {
+    mutationFn: ({ id }: { id: string; label: string }) => reverseWeeklyUpdate(classId, id),
+    onSuccess: (_result, { label }) => {
+      setConfirming(null);
+      setError(null);
       void queryClient.invalidateQueries({ queryKey: ["weekly-updates", classId] });
       void queryClient.invalidateQueries({ queryKey: ["change-log", classId] });
+      onDone(`Reversed ${label}. That week is back to the approved baseline.`);
+    },
+    onError: (e) => {
+      setConfirming(null);
+      setError(e instanceof ApiError ? e.message : "The change could not be reversed. Try again.");
     },
   });
   const live = (updates.data ?? []).filter((u) => !u.update.reversed_at);
   return (
     <section aria-labelledby="weekly-title" className="stack">
-      <h2 id="weekly-title">Weekly changes</h2>
+      <h2 id="weekly-title" tabIndex={-1} className="focus-target">
+        Weekly changes
+      </h2>
       {updates.isPending && <p>Loading weekly changes.</p>}
       {updates.data && live.length === 0 && <p>No weekly changes to review.</p>}
+      {error && (
+        <p role="alert" className="field-error">
+          {error}
+        </p>
+      )}
       {live.length > 0 && (
         <ScrollRegion label="Weekly changes">
-        <table className="table">
-          <caption>Weekly changes students made. Reversing one puts that week back to the approved baseline.</caption>
-          <thead>
-            <tr>
-              <th scope="col">Student</th>
-              <th scope="col">Week</th>
-              <th scope="col">Work</th>
-              <th scope="col">Care</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {live.map((u) => (
-              <tr key={u.update.id}>
-                <td>{u.display_name}</td>
-                <td>{u.update.week_number}</td>
-                <td>{hoursText(u.update.work_hours)}</td>
-                <td>{hoursText((u.update.childcare_hours ?? 0) + (u.update.eldercare_hours ?? 0))}</td>
-                <td>
-                  <button type="button" className="btn btn-secondary" disabled={reverse.isPending} onClick={() => reverse.mutate(u.update.id ?? "")}>
-                    <Undo2 size={16} aria-hidden={true} />
-                    Reverse {u.display_name} week {u.update.week_number}
-                  </button>
-                </td>
+          <table className="table">
+            <caption>Weekly changes students made. Reversing one puts that week back to the approved baseline.</caption>
+            <thead>
+              <tr>
+                <th scope="col">Student</th>
+                <th scope="col">Week</th>
+                <th scope="col">Work</th>
+                <th scope="col">Child care</th>
+                <th scope="col">Elder care</th>
+                <th scope="col">Activities</th>
+                <th scope="col">Other classes</th>
+                <th scope="col">Action</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {live.map((u) => {
+                const id = u.update.id ?? "";
+                const label = `${u.display_name}'s week ${u.update.week_number}`;
+                return (
+                  <tr key={id}>
+                    <td>{u.display_name}</td>
+                    <td>{u.update.week_number}</td>
+                    <td>{hoursText(u.update.work_hours)}</td>
+                    <td>{hoursText(u.update.childcare_hours)}</td>
+                    <td>{hoursText(u.update.eldercare_hours)}</td>
+                    <td>{activitiesText(u.update.activities, types)}</td>
+                    <td>{otherClassesText(u.update.other_classes)}</td>
+                    <td>
+                      {confirming === id ? (
+                        <div className="button-row" role="group" aria-label={`Confirm reversing ${label}`}>
+                          <button type="button" className="btn btn-primary" autoFocus disabled={reverse.isPending} onClick={() => reverse.mutate({ id, label })}>
+                            <Undo2 size={16} aria-hidden={true} />
+                            Yes, reverse {label}
+                          </button>
+                          <button type="button" className="btn btn-secondary" onClick={() => setConfirming(null)}>
+                            Keep {label}
+                          </button>
+                        </div>
+                      ) : (
+                        <button type="button" className="btn btn-secondary" onClick={() => setConfirming(id)}>
+                          <Undo2 size={16} aria-hidden={true} />
+                          Reverse {label}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </ScrollRegion>
       )}
     </section>
@@ -299,15 +393,34 @@ export function Approvals() {
   const { classId, picker, loading, failed } = useClassPicker();
   const pending = useQuery({ queryKey: ["pending", classId], queryFn: () => getPending(classId), enabled: classId !== "" });
   const settings = useQuery({ queryKey: ["commitment-settings", classId], queryFn: () => getSettings(classId), enabled: classId !== "" });
+  const [announcement, setAnnouncement] = useState("");
+  const [focusTarget, setFocusTarget] = useState<{ id: string; n: number } | null>(null);
+  const announced = useRef(0);
+
+  // After a card or row goes away, focus moves to the heading of its section so keyboard users keep their place.
+  useEffect(() => {
+    if (focusTarget) document.getElementById(focusTarget.id)?.focus();
+  }, [focusTarget]);
+
+  const done = (target: string) => (message: string) => {
+    announced.current += 1;
+    setAnnouncement(message);
+    setFocusTarget({ id: target, n: announced.current });
+  };
 
   if (loading) return <Loading />;
   return (
     <div className="stack">
       <PageHeading title="Approvals" />
+      <p role="status" className="status-line">
+        {announcement}
+      </p>
       {failed && <p role="alert">Your classes could not be loaded.</p>}
       {picker}
       <section aria-labelledby="queue-title" className="stack">
-        <h2 id="queue-title">Waiting for a decision</h2>
+        <h2 id="queue-title" tabIndex={-1} className="focus-target">
+          Waiting for a decision
+        </h2>
         {pending.isPending && classId !== "" && <p>Loading the queue.</p>}
         {pending.isError && <p role="alert">The queue could not be loaded.</p>}
         {pending.data && pending.data.length === 0 && <p>Nothing is waiting for a decision.</p>}
@@ -318,11 +431,12 @@ export function Approvals() {
             classId={classId}
             types={settings.data?.activity_types ?? []}
             classTime={settings.data?.class_time ?? null}
+            onDecided={done("queue-title")}
           />
         ))}
       </section>
-      {classId !== "" && <WeeklyUpdates classId={classId} />}
-      {classId !== "" && <ChangeLog classId={classId} />}
+      {classId !== "" && <WeeklyUpdates classId={classId} types={settings.data?.activity_types ?? []} onDone={done("weekly-title")} />}
+      {classId !== "" && <ChangeLog classId={classId} types={settings.data?.activity_types ?? []} />}
     </div>
   );
 }

@@ -7,9 +7,12 @@ export type ApiErrorKind = "unauthorized" | "forbidden" | "not-found" | "http" |
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
+  /** On a 422: the plain message for each invalid field, keyed by the API's field name. */
+  readonly fields: Record<string, string>;
 
-  constructor(kind: ApiErrorKind, status: number | null, message: string) {
+  constructor(kind: ApiErrorKind, status: number | null, message: string, fields: Record<string, string> = {}) {
     super(message);
+    this.fields = fields;
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
@@ -38,6 +41,41 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** A raw Pydantic payload (a Python list repr) must never reach the screen. */
+function plainMessage(message: string | undefined): string | undefined {
+  if (message && /^\[\{.*'(loc|msg|type)'/s.test(message)) return "Some values are not valid. Check the fields and try again.";
+  return message;
+}
+
+interface ValidationDetail {
+  loc?: (string | number)[];
+  msg?: string;
+  type?: string;
+  ctx?: Record<string, unknown>;
+}
+
+/** Turns one FastAPI/Pydantic 422 detail entry into a plain sentence naming the field and limit. */
+export function readableValidationError(entry: ValidationDetail): { field: string; message: string } {
+  const names = (entry.loc ?? []).filter((p): p is string => typeof p === "string" && !["body", "query", "path"].includes(p));
+  const field = names[names.length - 1] ?? "value";
+  const label = field.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const ctx = entry.ctx ?? {};
+  switch (entry.type) {
+    case "less_than_equal":
+      return { field, message: `${label} can be at most ${String(ctx.le)}.` };
+    case "less_than":
+      return { field, message: `${label} must be less than ${String(ctx.lt)}.` };
+    case "greater_than_equal":
+      return { field, message: `${label} must be at least ${String(ctx.ge)}.` };
+    case "greater_than":
+      return { field, message: `${label} must be more than ${String(ctx.gt)}.` };
+    case "missing":
+      return { field, message: `${label} is required.` };
+    default:
+      return { field, message: `${label} is not valid.` };
+  }
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const explicit = options.token !== undefined;
   const token = explicit ? options.token : handlers.getToken();
@@ -64,9 +102,17 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   let message = response.statusText || `Request failed (${response.status})`;
+  let fields: Record<string, string> = {};
   try {
-    const body = (await response.json()) as { message?: string; detail?: string };
-    message = body.message ?? body.detail ?? message;
+    const body = (await response.json()) as { message?: string; detail?: unknown; errors?: { field: string; message: string }[] };
+    if (Array.isArray(body.errors)) fields = Object.fromEntries(body.errors.map((e) => [e.field, e.message]));
+    if (Array.isArray(body.detail)) {
+      const parsed = body.detail.map(readableValidationError);
+      fields = { ...Object.fromEntries(parsed.map((e) => [e.field, e.message])), ...fields };
+      message = parsed.map((e) => e.message).join(" ");
+    } else {
+      message = plainMessage(body.message) ?? (typeof body.detail === "string" ? body.detail : undefined) ?? message;
+    }
   } catch {
     // not JSON: keep the status text
   }
@@ -80,7 +126,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError("forbidden", 403, message);
   }
   if (response.status === 404) throw new ApiError("not-found", 404, message);
-  throw new ApiError("http", response.status, message);
+  throw new ApiError("http", response.status, message, fields);
 }
 
 // Typed GET for paths without path parameters; later phases extend this as they need.

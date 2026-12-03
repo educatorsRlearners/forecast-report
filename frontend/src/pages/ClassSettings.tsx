@@ -16,6 +16,20 @@ interface TypeRow {
   hidden: boolean;
 }
 
+const FIELD_NAMES = { credits: true, class_time: true, study_ratio: true } as const;
+
+/** The same limits the API enforces, so a bad value is caught before it is sent. */
+function check(credits: string, classTime: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const c = Number(credits);
+  if (credits.trim() !== "" && (Number.isNaN(c) || c <= 0)) errors.credits = "Credits must be more than 0.";
+  else if (c > 10) errors.credits = "Credits can be at most 10.";
+  const t = Number(classTime);
+  if (classTime.trim() !== "" && (Number.isNaN(t) || t < 0)) errors.class_time = "Class time must be 0 or more.";
+  else if (t > 20) errors.class_time = "Class time can be at most 20 hours a week.";
+  return errors;
+}
+
 const RATIOS = [1, 1.5, 2, 2.5, 3, 3.5, 4];
 
 function SettingsForm({ classId, initial }: { classId: string; initial: CommitmentSettings }) {
@@ -25,6 +39,7 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
   const [ratio, setRatio] = useState(() => String(initial.study_ratio));
   const [types, setTypes] = useState<TypeRow[]>(() => initial.activity_types.map((t) => ({ id: t.id, label: t.label, hidden: t.hidden })));
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
 
   const save = useMutation({
@@ -39,16 +54,31 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
       queryClient.setQueryData(["commitment-settings", classId], data);
       setTypes(data.activity_types.map((t) => ({ id: t.id, label: t.label, hidden: t.hidden })));
       setError(null);
+      setFieldErrors({});
       setSaved(true);
     },
     onError: (e) => {
       setSaved(false);
-      setError(e instanceof ApiError ? e.message : "The settings could not be saved. Try again.");
+      if (e instanceof ApiError && e.status === 422 && Object.keys(e.fields).length > 0) {
+        // Show each message next to its own field; anything else goes to the summary line.
+        const known = Object.fromEntries(Object.entries(e.fields).filter(([key]) => key in FIELD_NAMES));
+        setFieldErrors(known);
+        setError(Object.keys(known).length === Object.keys(e.fields).length ? "Some settings need fixing. They are marked above." : e.message);
+      } else {
+        setError(e instanceof ApiError ? e.message : "The settings could not be saved. Try again.");
+      }
     },
   });
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    const limits = check(credits, classTime);
+    setFieldErrors(limits);
+    if (Object.keys(limits).length > 0) {
+      setError("Some settings need fixing. They are marked above.");
+      setSaved(false);
+      return;
+    }
     const blank = types.some((t) => t.label.trim() === "");
     if (blank) {
       setError("Every activity type needs a name.");
@@ -62,8 +92,8 @@ function SettingsForm({ classId, initial }: { classId: string; initial: Commitme
     <form onSubmit={onSubmit} noValidate className="stack" aria-label="Commitment settings">
         <fieldset className="form-section">
           <legend>This class</legend>
-          <NumberField label="Credits" max={10} step={0.5} value={credits} onChange={setCredits} />
-          <NumberField label="Class time, hours a week" max={20} value={classTime} onChange={setClassTime} />
+          <NumberField label="Credits" max={10} step={0.5} value={credits} onChange={setCredits} error={fieldErrors.credits} />
+          <NumberField label="Class time, hours a week" max={20} value={classTime} onChange={setClassTime} error={fieldErrors.class_time} />
           <div className="field">
             <label htmlFor="ratio">Study hours a week for each credit</label>
             <select id="ratio" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)}>

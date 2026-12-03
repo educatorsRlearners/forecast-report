@@ -995,6 +995,15 @@ components:
       properties:
         message: { type: string }
         status: { type: integer }
+        errors:
+          type: array
+          description: On a 422, one entry per invalid field.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
 
     Class:
       type: object
