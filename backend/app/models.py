@@ -124,6 +124,13 @@ class ProgressBreakdowns(BaseModel):
     termToDate: ProgressBreakdown
 
 
+class ForecastView(BaseModel):
+    state: Literal["available", "unavailable", "final"]
+    label: str | None = None
+    message: str | None = None
+    caption: str | None = None
+
+
 class StudentProgress(BaseModel):
     classId: str
     studentId: str
@@ -132,6 +139,7 @@ class StudentProgress(BaseModel):
     band: BandLabel | None = None
     gap: Gap | None = None
     movement: str | None = None
+    forecast: ForecastView
     breakdown: ProgressBreakdowns
 
 

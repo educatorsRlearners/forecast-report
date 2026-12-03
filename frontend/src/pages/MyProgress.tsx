@@ -87,6 +87,23 @@ function Summary({ progress }: { progress: StudentProgress }) {
   );
 }
 
+/** The end-of-term band range as text, with its caption, or the reason there is none yet. */
+function Forecast({ progress }: { progress: StudentProgress }) {
+  const { forecast, week } = progress;
+  return (
+    <section aria-labelledby="forecast-heading" className="card stack">
+      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final band" : "Where you may finish this term"}</h2>
+      {forecast.label ? (
+        <p className="forecast-range">{forecast.label}</p>
+      ) : (
+        <p>{forecast.message}</p>
+      )}
+      {forecast.state === "available" && <p className="text-note">As of week {week}</p>}
+      {forecast.caption && <p className="text-note">{forecast.caption}</p>}
+    </section>
+  );
+}
+
 export function MyProgress() {
   const { me } = useAuth();
   const classId = me?.classIds[0] ?? "";
@@ -140,7 +157,14 @@ export function MyProgress() {
         </div>
       ) : (
         <>
-          {progress.data ? <Summary progress={progress.data} /> : <Loading />}
+          {progress.data ? (
+            <>
+              <Summary progress={progress.data} />
+              <Forecast progress={progress.data} />
+            </>
+          ) : (
+            <Loading />
+          )}
           {progress.data && (
             <details className="breakdown-box">
               <summary>How your band is worked out</summary>

@@ -1680,6 +1680,17 @@ export interface components {
             band: components["schemas"]["BandLabel"] | null;
             parts: components["schemas"]["ProgressPart"][];
         };
+        /** @description End-of-term band range (spec 4.4). Never a number. */
+        Forecast: {
+            /** @enum {string} */
+            state: "available" | "unavailable" | "final";
+            /** @example 80-100 likely */
+            label: string | null;
+            /** @example Forecast available from week 3 */
+            message: string | null;
+            /** @description Shown whenever a range is shown */
+            caption: string | null;
+        };
         StudentProgress: {
             classId: string;
             studentId: string;
@@ -1690,6 +1701,7 @@ export interface components {
             gap: components["schemas"]["Gap"] | null;
             /** @example up one band */
             movement: string | null;
+            forecast: components["schemas"]["Forecast"];
             breakdown: {
                 week: components["schemas"]["ProgressBreakdown"];
                 termToDate: components["schemas"]["ProgressBreakdown"];

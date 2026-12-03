@@ -6,6 +6,7 @@ You implement one groomed task at a time.
 - Implement against the acceptance criteria, do not change them
 - Stay inside the files and constraints the issue names
 - Write tests for what you built
+- Every new frontend screen and state (empty, error, 403) adds an `expectAccessible` call in the Playwright suite, using `e2e/tests/support/axe.js`, and a keyboard-only walk-through
 - Do not close the issue
 - Commit regularly
 

@@ -1137,9 +1137,19 @@ components:
         band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
         parts: { type: array, items: { $ref: '#/components/schemas/ProgressPart' } }
 
+    Forecast:
+      type: object
+      description: End-of-term band range (spec 4.4). Never a number.
+      required: [state, label, message, caption]
+      properties:
+        state: { type: string, enum: [available, unavailable, final] }
+        label: { type: string, nullable: true, example: 80-100 likely }
+        message: { type: string, nullable: true, example: Forecast available from week 3 }
+        caption: { type: string, nullable: true, description: Shown whenever a range is shown }
+
     StudentProgress:
       type: object
-      required: [classId, studentId, week, score, band, gap, movement, breakdown]
+      required: [classId, studentId, week, score, band, gap, movement, forecast, breakdown]
       properties:
         classId: { type: string }
         studentId: { type: string }
@@ -1148,6 +1158,7 @@ components:
         band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
         gap: { allOf: [{ $ref: '#/components/schemas/Gap' }], nullable: true }
         movement: { type: string, nullable: true, example: up one band }
+        forecast: { $ref: '#/components/schemas/Forecast' }
         breakdown:
           type: object
           required: [week, termToDate]
