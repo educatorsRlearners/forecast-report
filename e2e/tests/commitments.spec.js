@@ -16,6 +16,7 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await page.getByLabel("Study for this class, hours a week").fill("4");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Plan at least 6 hours of study for this class.")).toBeVisible();
+  await expect(page.getByLabel("Study for this class, hours a week")).toBeFocused();
   await expectAccessible(page, { label: "my commitments with an inline error" });
 
   await page.getByLabel("Study for this class, hours a week").fill("6");
@@ -25,6 +26,7 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await page.getByLabel("Activity 1 hours a week").fill("4");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Pending approval")).toBeVisible();
+  await expect(page.getByText("Sent. Your instructor will decide on it.")).toBeFocused();
   await expectAccessible(page, { label: "my commitments, pending" });
 });
 
@@ -41,6 +43,25 @@ test("the instructor approves with a message and the change log shows it", async
   await card.getByRole("button", { name: /^Approve/ }).click();
   await expect(card).toHaveCount(0);
   await expect(page.getByRole("table", { name: /Every submission/ }).getByText("Approved a baseline").first()).toBeVisible();
+});
+
+test("the change log uses readable labels for the real API payload, and fits at 375 px", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/approvals");
+  const log = page.getByRole("table", { name: /Every submission/ });
+  await expect(log.getByText("Approved a baseline").first()).toBeVisible();
+  await expect(log.getByText("Work: 12\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Child care: 0\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Elder care: 0\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Study, this class: 6\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Study, other classes: 0\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Counts from week 1").first()).toBeVisible();
+  const text = await log.innerText();
+  expect(text).not.toMatch(/_|hours|childcare|eldercare|study this|study other|w\d/i);
+  const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+  expect(widths.doc).toBeLessThanOrEqual(widths.view);
+  await expectAccessible(page, { label: "change log at 375 px" });
 });
 
 test("the student sees the decision, the message and how the week compares", async ({ page }) => {
@@ -73,6 +94,7 @@ test("class settings show a plain inline message for credits above 10", async ({
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Credits can be at most 10.")).toBeVisible();
   await expect(credits).toHaveAttribute("aria-invalid", "true");
+  await expect(credits).toBeFocused();
   await expect(page.locator("body")).not.toContainText("less_than_equal");
   await expectAccessible(page, { label: "class settings with an inline error" });
   await credits.fill(original);
