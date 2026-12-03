@@ -231,7 +231,8 @@ class ChangeLogEntry(BaseModel):
     id: str
     actor_id: str
     actor_role: Literal["student", "instructor"] | None = None
-    action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse"]
+    action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse",
+                    "referral", "settings.show_focus"]
     student_id: str
     week_id: str | None = None
     old_values: dict[str, Any] | None = None
@@ -497,3 +498,72 @@ class StatusResult(BaseModel):
     stale: bool = False
     issues: list[Issue] = Field(default_factory=list)
     source: SourceInfo
+
+
+class ResourceView(BaseModel):
+    id: str
+    name: str
+    description: str
+    category: str
+    location: str
+    link: str
+    hours: str
+    contact: str
+    cost: str
+    audience: str
+
+
+class ReferredResource(ResourceView):
+    message: str | None
+    referredAt: str
+
+
+class SuggestionGroup(BaseModel):
+    heading: str
+    resources: list[ResourceView]
+
+
+class MyResources(BaseModel):
+    directory: list[ResourceView]
+    suggestedForYou: list[SuggestionGroup]
+    suggestedByInstructor: list[ReferredResource]
+
+
+class ReferralRequest(BaseModel):
+    resource_ids: list[str]
+    message: str | None = None
+
+
+class Referral(BaseModel):
+    id: str
+    class_id: str
+    student_id: str
+    resource: ResourceView
+    message: str | None
+    created_at: str
+
+
+class ClassSettings(BaseModel):
+    show_focus: bool
+
+
+class ClassSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    show_focus: bool
+
+
+class MyFocusItem(BaseModel):
+    label: str
+    goal: str
+
+
+class GoalMet(BaseModel):
+    factor: str
+    text: str
+
+
+class MyFocus(BaseModel):
+    enabled: bool
+    strengths: list[str] | None = None
+    focus: MyFocusItem | None = None
+    goalMetAcknowledgement: GoalMet | None = None

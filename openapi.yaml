@@ -725,6 +725,224 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+    get:
+      tags: [settings]
+      summary: Read the class settings the instructor can switch (show_focus)
+      description: |
+        Frontend: `getClassSettings(classId)`. Auth: the instructor of this class
+        only (a student, or an instructor of another class, gets 403).
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [settings]
+      summary: Switch My focus on or off for the whole class
+      description: |
+        Frontend: `setShowFocus(classId, showFocus)`. `show_focus` is class-wide
+        and off by default. Only `show_focus` is accepted; any other field is
+        422. Logged in the change log (action `settings.show_focus`). Auth: the
+        instructor of this class only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassSettingsPatch'
+      responses:
+        '200':
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: A field other than show_focus, or a value that is not true or false
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/referrals:
+    post:
+      tags: [referrals]
+      summary: Refer a student to one or more resources (instructor)
+      description: |
+        Frontend: `addReferrals(classId, studentId, { resource_ids, message })`.
+        Auth: the instructor of this class only (student 403, an instructor of
+        another class 403). Returns one referral per resource. A whitespace-only
+        message is stored as no message. 422 for: empty `resource_ids`, an id
+        not in this class's catalogue, a placeholder or switched-off resource, a
+        message over 500 characters, a student not in this class. Each referral
+        is written to the change log (action `referral`) in the same transaction.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferralRequest'
+      responses:
+        '201':
+          description: The new referrals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Referral'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The request breaks a rule; the message names it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [referrals]
+      summary: One student's referrals, newest first (instructor)
+      description: |
+        Frontend: `listReferrals(classId, studentId)`. Auth: the instructor of
+        this class only; a student gets 403.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+      responses:
+        '200':
+          description: Referrals, newest first (empty list when none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Referral'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /me/resources:
+    get:
+      tags: [resources]
+      summary: The resource directory and this student's suggestions
+      description: |
+        Frontend: `getMyResources()`. Auth: a student only (403 otherwise).
+        `directory` holds every enabled, non-placeholder resource of the
+        student's class. `suggestedForYou` groups resources under a neutral
+        heading; it carries no factor name, level, band, hours or trigger.
+        `suggestedByInstructor` holds this student's referrals, once per
+        resource with the latest message. A resource in the second list is not
+        repeated in the first. A placeholder, switched-off resource, or one with
+        no contact and no link is never returned.
+      responses:
+        '200':
+          description: The resources
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyResources'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /me/focus:
+    get:
+      tags: [focus]
+      summary: My focus (student)
+      description: |
+        Frontend: `getMyFocus()`. Auth: a student only. While the class's
+        `show_focus` is off the body is exactly `{ "enabled": false }`. When on:
+        `strengths` (positive labels of the factors on track), `focus` (the
+        one needs-support focus area and its goal, absent when none) and
+        `goalMetAcknowledgement` (absent unless the focus area of the week
+        before is no longer in needs support and the student has not yet
+        acknowledged it). Never carries a level, a class comparison, notes or
+        referrals.
+      parameters:
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+          description: Week number. Defaults to the latest complete week.
+      responses:
+        '200':
+          description: My focus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFocus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: The week is outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /me/focus/acknowledge:
+    post:
+      tags: [focus]
+      summary: Record that the goal-met message was seen
+      description: |
+        Frontend: `acknowledgeGoalMet(factor)`. Stored per student on the
+        server, so the message is not shown again on reload or revisit. Auth: a
+        student only.
+      parameters:
+        - name: factor
+          in: query
+          required: true
+          schema: { type: string }
+          description: The `factor` from `goalMetAcknowledgement`.
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+      responses:
+        '204':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Unknown factor, or a week outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /classes/{classId}/students/{studentId}/progress:
     get:
       tags: [scores]
@@ -1209,7 +1427,7 @@ components:
         actor_role: { type: string, enum: [student, instructor], nullable: true }
         action:
           type: string
-          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse]
+          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse, referral, settings.show_focus]
         student_id: { type: string }
         week_id: { type: string, nullable: true, description: Null for baseline actions }
         old_values:
@@ -1491,6 +1709,97 @@ components:
       required: [groups]
       properties:
         groups: { type: array, items: { $ref: '#/components/schemas/DigestGroup' } }
+
+    ResourceView:
+      type: object
+      required: [id, name, description, category, location, link, hours, contact, cost, audience]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        location: { type: string }
+        link: { type: string }
+        hours: { type: string }
+        contact: { type: string }
+        cost: { type: string }
+        audience: { type: string }
+
+    ReferredResource:
+      allOf:
+        - $ref: '#/components/schemas/ResourceView'
+        - type: object
+          required: [message, referredAt]
+          properties:
+            message: { type: string, nullable: true }
+            referredAt: { type: string, format: date-time }
+
+    SuggestionGroup:
+      type: object
+      required: [heading, resources]
+      properties:
+        heading: { type: string, example: Resources for students with caring responsibilities }
+        resources: { type: array, items: { $ref: '#/components/schemas/ResourceView' } }
+
+    MyResources:
+      type: object
+      required: [directory, suggestedForYou, suggestedByInstructor]
+      properties:
+        directory: { type: array, items: { $ref: '#/components/schemas/ResourceView' } }
+        suggestedForYou: { type: array, items: { $ref: '#/components/schemas/SuggestionGroup' } }
+        suggestedByInstructor: { type: array, items: { $ref: '#/components/schemas/ReferredResource' } }
+
+    ReferralRequest:
+      type: object
+      required: [resource_ids]
+      properties:
+        resource_ids: { type: array, items: { type: string }, description: One or more resource ids from this class }
+        message: { type: string, nullable: true, maxLength: 500 }
+
+    Referral:
+      type: object
+      required: [id, class_id, student_id, resource, message, created_at]
+      properties:
+        id: { type: string }
+        class_id: { type: string }
+        student_id: { type: string }
+        resource: { $ref: '#/components/schemas/ResourceView' }
+        message: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    ClassSettings:
+      type: object
+      required: [show_focus]
+      properties:
+        show_focus: { type: boolean }
+
+    ClassSettingsPatch:
+      type: object
+      required: [show_focus]
+      additionalProperties: false
+      properties:
+        show_focus: { type: boolean }
+
+    MyFocus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        strengths: { type: array, items: { type: string }, description: Only when enabled }
+        focus:
+          type: object
+          required: [label, goal]
+          description: Only when enabled and the student has a focus area
+          properties:
+            label: { type: string, example: Attendance }
+            goal: { type: string, example: Attend the next 3 sessions to bring attendance to 70%. }
+        goalMetAcknowledgement:
+          type: object
+          required: [factor, text]
+          description: Only until the student acknowledges it
+          properties:
+            factor: { type: string, example: attendance }
+            text: { type: string, example: 'Goal met: attendance is back above 70%.' }
 
     Note:
       type: object

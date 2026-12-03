@@ -13,6 +13,7 @@ from typing import Any
 from app.datasource import Entry, Student
 from app.mock_db import MockDatabase
 from app.models import Class, Criterion, Week
+from app.resources import catalogue_for
 
 CLASSES = [
     {
@@ -540,5 +541,5 @@ def build_toy() -> Toy:
     # Each demo class is 3 credits with 3 hours of class time a week.
     settings = {c["id"]: {"credits": 3, "class_time": 3} for c in CLASSES}
     seed = {"baselines": baselines, "weekly_updates": updates, "notes": seed_notes(),
-            "commitment_settings": settings}
+            "commitment_settings": settings, "resources": {c["id"]: catalogue_for(c["id"]) for c in CLASSES}}
     return Toy(db=db, seed=seed)

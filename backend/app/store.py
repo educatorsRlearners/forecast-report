@@ -28,8 +28,11 @@ from app.db_models import (
     BaselineRow,
     ChangeLogRow,
     CommitmentSettingsRow,
+    FocusAckRow,
     LeagueSettingsRow,
     NoteRow,
+    ReferralRow,
+    ResourceRow,
     WeeklyUpdateRow,
 )
 
@@ -58,6 +61,14 @@ class AppStore(Protocol):
     def add_note(self, *, class_id: str, student_id: str, instructor_id: str, body: str, at: str | None = None) -> dict: ...
     def list_notes(self, class_id: str, student_id: str | None, instructor_id: str) -> list[dict]: ...
     def list_change_log(self, class_id: str, student_id: str | None = None) -> list[dict]: ...
+    def list_resources(self, class_id: str) -> list[dict]: ...
+    def add_referrals(self, *, class_id: str, student_id: str, instructor_id: str, resource_ids: list[str],
+                      message: str | None, at: str) -> list[dict]: ...
+    def list_referrals(self, class_id: str, student_id: str | None = None) -> list[dict]: ...
+    def get_show_focus(self, class_id: str) -> bool: ...
+    def set_show_focus(self, class_id: str, value: bool, *, actor_id: str, at: str) -> bool: ...
+    def has_focus_ack(self, class_id: str, student_id: str, factor_key: str, week: int) -> bool: ...
+    def add_focus_ack(self, class_id: str, student_id: str, factor_key: str, week: int) -> None: ...
 
 
 _BASELINE_FIELDS = (
@@ -74,6 +85,9 @@ _UPDATE_FIELDS = (
 _SEED_DEFAULTS = {"activities": [], "other_classes": [], "study_this_hours": 0, "study_other_hours": 0,
                   "message": None}
 _LOG_FIELDS = ("id", "actor_id", "actor_role", "action", "student_id", "week_id", "old_values", "new_values", "at")
+_RESOURCE_FIELDS = ("id", "class_id", "key", "category", "name", "description", "location", "link", "hours",
+                    "contact", "cost", "audience", "enabled", "is_placeholder")
+_REFERRAL_FIELDS = ("id", "class_id", "student_id", "instructor_id", "resource_id", "message", "created_at")
 _NOTE_FIELDS = ("id", "instructor_id", "class_id", "student_id", "body", "created_at")
 
 
@@ -165,6 +179,7 @@ class SqlAlchemyStore:
                           ("study_this_hours", "FLOAT NOT NULL DEFAULT 0"),
                           ("study_other_hours", "FLOAT NOT NULL DEFAULT 0"), ("message", "TEXT")],
             "change_log": [("actor_role", "VARCHAR")],
+            "league_settings": [("show_focus", "BOOLEAN NOT NULL DEFAULT FALSE")],
         }
         for table, columns in added.items():
             present = {c["name"] for c in inspect(self._engine).get_columns(table)}
@@ -213,6 +228,10 @@ class SqlAlchemyStore:
                     if session.scalar(select(WeeklyUpdateRow).where(WeeklyUpdateRow.id == u["id"])) is None:
                         session.add(WeeklyUpdateRow(class_id=cid, **{k: u.get(k, _SEED_DEFAULTS.get(k))
                                                                      for k in _UPDATE_FIELDS}))
+            for cid in class_ids:
+                if session.scalar(select(ResourceRow.pk).where(ResourceRow.class_id == cid).limit(1)) is None:
+                    for r in seed.get("resources", {}).get(cid, []):
+                        session.add(ResourceRow(**{k: r[k] for k in _RESOURCE_FIELDS}))
             for n in seed.get("notes", []):
                 if session.scalar(select(NoteRow).where(NoteRow.id == n["id"])) is None:
                     session.add(NoteRow(**{k: n[k] for k in _NOTE_FIELDS}))
@@ -308,6 +327,69 @@ class SqlAlchemyStore:
             for key in ("old_values", "new_values"):
                 entry[key] = _log_hours_keys(entry[key])
         return entries
+
+    # resources, referrals, My focus
+
+    def list_resources(self, class_id: str) -> list[dict]:
+        with self._lock, self._session() as session:
+            rows = session.scalars(select(ResourceRow).where(ResourceRow.class_id == class_id)
+                                   .order_by(ResourceRow.pk)).all()
+            return [_row_to_dict(r, _RESOURCE_FIELDS) for r in rows]
+
+    def add_referrals(self, *, class_id: str, student_id: str, instructor_id: str, resource_ids: list[str],
+                      message: str | None, at: str) -> list[dict]:
+        """One referral per resource, each with its change-log entry, in one transaction."""
+        with self._lock, self._session() as session:
+            existing = list(session.scalars(select(ReferralRow.id).where(ReferralRow.class_id == class_id)).all())
+            rows = []
+            for resource_id in resource_ids:
+                row = ReferralRow(id=_next_id(existing, f"{class_id}-ref"), class_id=class_id, student_id=student_id,
+                                  instructor_id=instructor_id, resource_id=resource_id, message=message,
+                                  created_at=at)
+                existing.append(row.id)
+                session.add(row)
+                self._add_log(session, class_id=class_id, actor_id=instructor_id, actor_role="instructor",
+                              action="referral", student_id=student_id, week_id=None, old_values=None,
+                              new_values={"resource_ids": [resource_id], "message": message}, at=at)
+                rows.append(row)
+            session.commit()
+            return [_row_to_dict(r, _REFERRAL_FIELDS) for r in rows]
+
+    def list_referrals(self, class_id: str, student_id: str | None = None) -> list[dict]:
+        """Newest first."""
+        with self._lock, self._session() as session:
+            query = select(ReferralRow).where(ReferralRow.class_id == class_id)
+            if student_id:
+                query = query.where(ReferralRow.student_id == student_id)
+            return [_row_to_dict(r, _REFERRAL_FIELDS) for r in session.scalars(query.order_by(ReferralRow.pk.desc()))]
+
+    def get_show_focus(self, class_id: str) -> bool:
+        with self._lock, self._session() as session:
+            return bool(self._get_or_create_league_row(session, class_id).show_focus)
+
+    def set_show_focus(self, class_id: str, value: bool, *, actor_id: str, at: str) -> bool:
+        with self._lock, self._session() as session:
+            row = self._get_or_create_league_row(session, class_id)
+            old = bool(row.show_focus)
+            row.show_focus = value
+            self._add_log(session, class_id=class_id, actor_id=actor_id, actor_role="instructor",
+                          action="settings.show_focus", student_id="", week_id=None,
+                          old_values={"show_focus": old}, new_values={"show_focus": value}, at=at)
+            session.commit()
+            return value
+
+    def has_focus_ack(self, class_id: str, student_id: str, factor_key: str, week: int) -> bool:
+        with self._lock, self._session() as session:
+            return session.scalar(select(FocusAckRow.pk).where(
+                FocusAckRow.class_id == class_id, FocusAckRow.student_id == student_id,
+                FocusAckRow.factor_key == factor_key, FocusAckRow.week == week).limit(1)) is not None
+
+    def add_focus_ack(self, class_id: str, student_id: str, factor_key: str, week: int) -> None:
+        if self.has_focus_ack(class_id, student_id, factor_key, week):
+            return
+        with self._lock, self._session() as session:
+            session.add(FocusAckRow(class_id=class_id, student_id=student_id, factor_key=factor_key, week=week))
+            session.commit()
 
     # commitment settings
 
