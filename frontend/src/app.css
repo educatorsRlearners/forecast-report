@@ -134,6 +134,9 @@ th[aria-sort="descending"] .sort-button::after { content: " (descending)"; font-
 .level-code { font-weight: 700; }
 .progress-note { margin: var(--space-1) 0 0; font-weight: 600; }
 
+/* The counter in the note dialog sits on the dialog's grey, where the note colour falls just short of 4.5:1. */
+#note-goal-count { color: var(--color-text); }
+
 /* Resources, referrals and the My focus switch. */
 .resource-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .resource-card { margin: 0; }
