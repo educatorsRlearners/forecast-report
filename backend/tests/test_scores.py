@@ -397,7 +397,3 @@ def test_a_band_of_one_student_shows_a_count_of_one_and_no_more(instructor, app)
     other = _client(app, "s01").get("/classes/c1/distribution/bands", params={"week": 12}).json()
     assert other["bands"][0]["count"] == 1 and other["yourBand"] == "60-96"
     assert "s09" not in json.dumps(other)
-
-
-def test_the_old_standing_responses_are_unchanged(ada):
-    assert ada.get("/me/standing", params={"classId": "c1", "studentId": "s01"}).status_code == 200

@@ -5,7 +5,6 @@ Baselines: {id, student_id, work_hours, childcare_hours, eldercare_hours,
   status, effective_from_week, submitted_at, decided_by, decided_at}
 Weekly updates: {id, student_id, week_id, week_number, work_hours,
   childcare_hours, eldercare_hours, entered_at, reversed_by, reversed_at}
-Risk settings: {thresholds, active}; risk snapshots: evaluation payloads.
 Notes: {id, instructor_id, class_id, student_id, body, created_at}.
 
 SqlAlchemyStore is the only implementation: it talks to whatever database
@@ -31,16 +30,10 @@ from app.db_models import (
     CommitmentSettingsRow,
     LeagueSettingsRow,
     NoteRow,
-    RiskSettingsRow,
     WeeklyUpdateRow,
 )
-from app.risk import DEFAULT_ACTIVE, DEFAULT_THRESHOLDS
 
 RETIRED_LEAGUE_SETTINGS_COLUMNS = ("type_weights", "rate", "cap", "tie_breakers")
-
-
-def default_risk_settings() -> dict:
-    return {"thresholds": dict(DEFAULT_THRESHOLDS), "active": dict(DEFAULT_ACTIVE)}
 
 
 class AppStore(Protocol):
@@ -62,8 +55,6 @@ class AppStore(Protocol):
     def decide_baseline(self, *, class_id: str, baseline_id: str, status: str, effective_from_week: int | None,
                         decided_by: str, decided_at: str, message: str | None = None) -> dict: ...
     def reverse_weekly_update(self, *, class_id: str, update_id: str, reversed_by: str, reversed_at: str) -> dict: ...
-    def get_risk_settings(self, class_id: str) -> dict: ...
-    def save_risk_settings(self, class_id: str, patch: dict) -> dict: ...
     def add_note(self, *, class_id: str, student_id: str, instructor_id: str, body: str, at: str | None = None) -> dict: ...
     def list_notes(self, class_id: str, student_id: str | None, instructor_id: str) -> list[dict]: ...
     def list_change_log(self, class_id: str, student_id: str | None = None) -> list[dict]: ...
@@ -125,15 +116,6 @@ def _hours_columns(hours: dict, *, study: bool = False) -> dict:
 
 def _new_league_row(class_id: str) -> LeagueSettingsRow:
     return LeagueSettingsRow(class_id=class_id, weights=None)
-
-
-def _new_risk_row(class_id: str, settings: dict | None = None) -> RiskSettingsRow:
-    settings = settings or default_risk_settings()
-    return RiskSettingsRow(class_id=class_id, thresholds=settings["thresholds"], active=settings["active"])
-
-
-def _risk_dict(row: RiskSettingsRow) -> dict:
-    return {"thresholds": dict(row.thresholds), "active": dict(row.active)}
 
 
 def _new_settings_row(class_id: str, settings: dict | None = None) -> CommitmentSettingsRow:
@@ -221,8 +203,6 @@ class SqlAlchemyStore:
             for cid in class_ids:
                 if session.get(LeagueSettingsRow, cid) is None:
                     session.add(LeagueSettingsRow(class_id=cid, weights=seed.get("weights", {}).get(cid)))
-                if session.get(RiskSettingsRow, cid) is None:
-                    session.add(_new_risk_row(cid, seed.get("risk_settings", {}).get(cid)))
                 if session.get(CommitmentSettingsRow, cid) is None:
                     session.add(_new_settings_row(cid, seed.get("commitment_settings", {}).get(cid)))
                 for b in seed.get("baselines", {}).get(cid, []):
@@ -243,9 +223,6 @@ class SqlAlchemyStore:
         if row is None:
             row = _new_league_row(class_id)
             session.add(row)
-            session.commit()
-        if session.get(RiskSettingsRow, class_id) is None:
-            session.add(_new_risk_row(class_id))
             session.commit()
         return row
 
@@ -536,29 +513,6 @@ class SqlAlchemyStore:
             session.commit()
             session.refresh(row)
             return _row_to_dict(row, _UPDATE_FIELDS)
-
-    # risk
-
-    def get_risk_settings(self, class_id: str) -> dict:
-        with self._lock, self._session() as session:
-            row = session.get(RiskSettingsRow, class_id)
-            if row is None:
-                row = _new_risk_row(class_id)
-                session.add(row)
-                session.commit()
-            return _risk_dict(row)
-
-    def save_risk_settings(self, class_id: str, patch: dict) -> dict:
-        with self._lock, self._session() as session:
-            row = session.get(RiskSettingsRow, class_id)
-            if row is None:
-                row = _new_risk_row(class_id)
-                session.add(row)
-            row.thresholds = {**row.thresholds, **(patch.get("thresholds") or {})}
-            row.active = {**row.active, **(patch.get("active") or {})}
-            session.commit()
-            session.refresh(row)
-            return _risk_dict(row)
 
     # notes
 
