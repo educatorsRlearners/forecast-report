@@ -40,23 +40,33 @@ docker compose down
 ```
 
 ### Local   
-Install [uv](https://docs.astral.sh/uv/) and `make`, then run two commands:
+Install [uv](https://docs.astral.sh/uv/), Node 22, and `make`, then run two commands:
 
 ```sh
 make install
 make run
 ```
 
-`make run` serves the app at <http://localhost:8000> on in-memory SQLite, so each run starts empty and reseeds.
+`make run` builds the React app into `frontend/dist/` (`make build-frontend`) and serves it with the API at <http://localhost:8000> on in-memory SQLite, so each run starts empty and reseeds. FastAPI serves the built files, so the browser talks to one origin.
+
+To work on the frontend with hot reload, run the backend (`make run`) and, in a second terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+The Vite dev server at <http://localhost:5173> proxies the API paths to `localhost:8000`. After you change `openapi.yaml`, run `npm run gen:api` in `frontend/` to regenerate the typed client in `frontend/src/api/schema.d.ts`; `make check` fails if that file is stale.
 
 ## Usage example
 
 Open <http://localhost:8000>. The API docs are at <http://localhost:8000/docs>. The app seeds two demo classes of 24 students each (PHYS 204 and DATA 118).
 
-Sign in on the login screen as `i1` (the instructor) or `s01` (a student in class `c1`), or call the API with the same value as a Bearer token:
+Sign in with an access code. The sign-in screen lists the demo codes: `i1` (the instructor), `s01` (a student in class `c1`), and `t01` (a student in class `c2`). The same value works as a Bearer token for the API:
 
 ```sh
-curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/ranking?week=w5"
+curl -H "Authorization: Bearer i1" "http://localhost:8000/me"
 ```
 
 The demo tokens are public and unsigned; a production deployment needs signed identity tokens.
@@ -74,7 +84,7 @@ Reference docs:
 ## Development setup
 
 ```sh
-make check      # lint, backend and frontend tests, and compose port guard; CI runs this
+make check      # lint, typecheck, backend and frontend tests, and compose port guard; CI runs this (needs Node 22)
 make test-all   # every suite; needs Docker and Node
 ```
 

@@ -9,6 +9,7 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | Endpoint | Who | Purpose |
 | --- | --- | --- |
 | `GET /login/options` | public (no token) | Classes and student rosters (id + display name only) for the login picker |
+| `GET /me` | signed in | The caller's role, display name, student ID (students only), and class IDs |
 | `GET /classes` | instructor | Classes the instructor teaches |
 | `GET /classes/{id}/bootstrap` | signed in (students: own class) | Weeks, criteria, weights, settings, accounts, source, and issues in one call |
 | `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours and source by week, and which weeks are editable |
@@ -29,7 +30,7 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 
 ## Auth
 
-Every endpoint needs `Authorization: Bearer <token>`; the server derives the role (instructor/student), student ID, and class membership from it and enforces ownership with 403s. The app has no real sign-in yet (university sign-in comes later). The frontend's login screen is a demo picker: choose Instructor, Student, or Admin and, for Student, a class and a name from the roster. The choice sets the Bearer token client-side. Admin opens the same view as Instructor; it is a role stub, because the spec makes Admin a server-configuration role, not a browser screen. The roster comes from `GET /login/options`, the one endpoint that doesn't require a token. The nav is scoped to the signed-in role, and the choice lasts for the session only; a reload clears it.
+Every endpoint except `GET /login/options` needs `Authorization: Bearer <token>`; the server derives the role (instructor/student), student ID, and class membership from it and enforces ownership with 403s. The app has no real sign-in yet (university sign-in comes later). The sign-in screen takes an access code and lists the demo codes, labelled demo only: `i1` (the instructor), `s01` (a student in class `c1`), and `t01` (a student in class `c2`). The code is the Bearer token. The browser calls `GET /me` with it, which returns `{role, displayName, studentId?, classIds}` for any signed-in caller, so the browser never parses the token to learn the role; an unknown code gets a 401, and the screen shows "That access code was not recognised". The role is `student`, `instructor`, or `advisor`; the backend has no advisor yet (#132). The code lives in memory and `sessionStorage`, so a reload keeps the session and closing the tab ends it. There is no Admin choice: the spec makes Admin a server-configuration role, not a browser screen. The nav shows only the signed-in role's links, and the client-side role routes are a courtesy; the server enforces every role.
 
 The demo accepts opaque tokens:
 

@@ -2,10 +2,10 @@
 
 Where the project stands.
 
-Forecast Report is being refactored from League Table (tag `v1-league-table`). The checklist below describes the code still in place; the old page in `frontend/` is broken until #126 replaces it. The refactor is tracked in the phase issues #124 to #134.
+Forecast Report is being refactored from League Table (tag `v1-league-table`). The checklist below describes the code still in place; #126 replaced the old page with a React and TypeScript shell (sign-in, role routes, design system, generated API client); the real screens arrive in phases #127 to #133. The refactor is tracked in the phase issues #124 to #134.
 
 - [x] FastAPI backend implementing the whole OpenAPI contract, on toy scores and a SQLAlchemy-backed store (SQLite by default, `DATABASE_URL`-configured)
-- [x] Frontend wired to the real backend over HTTP (`httpApi.js`) instead of the in-browser mock
+- [x] React, TypeScript, and Vite frontend shell served by FastAPI: access-code sign-in with demo codes, role routes under `/app/`, the Classical design system, a generated API client, and axe checks (#126). No real screens yet
 - [x] Raw score per student and week, with criterion weights normalised to 100 (the table, podium, and commitment factor were removed in #125)
 - [x] Risk digest, risk records with evidence and history, instructor notes, student standing
 - [x] Roles and privacy scoping enforced on the server
