@@ -44,7 +44,7 @@ const IDENT_PART = /[A-Za-z0-9_$]/;
 const DIGIT = /[0-9]/;
 const REGEX_ALLOWED_AFTER_KEYWORD = new Set([
   "return", "typeof", "instanceof", "in", "of", "new", "delete", "void",
-  "do", "else", "case", "throw", "yield", "await", "in", "of",
+  "do", "else", "case", "throw", "yield", "await",
 ]);
 
 function readString(source, i, end, quote) {
@@ -186,7 +186,7 @@ function tokenizeRange(source, start, end, tokens) {
   while (i < end) {
     const c = source[i];
     // whitespace
-    if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\v" || c === "\f" || c === " ") { i++; continue; }
+    if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\v" || c === "\f" || c === "\u00a0") { i++; continue; }
     // comments
     if (c === "/" && source[i + 1] === "/") {
       let j = i + 2;

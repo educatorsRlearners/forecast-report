@@ -5,9 +5,9 @@
   "description": "Playwright end-to-end tests driving the app through a browser against the real docker-compose stack.",
   "scripts": {
     "pretest": "npm run check-axe-routes",
-    "test": "node --test \"scripts/*.test.js\" && playwright test",
+    "test": "node --test scripts/*.test.js && playwright test",
     "check-axe-routes": "node scripts/check-axe-routes.js",
-    "test:scripts": "node --test \"scripts/*.test.js\""
+    "test:scripts": "node --test scripts/*.test.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
