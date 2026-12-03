@@ -1,3 +1,4 @@
+import os  # QA68 throwaway unused import
 import time
 from collections.abc import Callable
 from pathlib import Path
