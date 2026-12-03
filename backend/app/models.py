@@ -660,4 +660,4 @@ class SupportReport(BaseModel):
     context: ReportContext
     history: list[HistoryRow]
     notes: list[Note]
-    referrals: list[dict[str, Any]]  # Slice C fills this
+    referrals: list[Referral]

@@ -182,6 +182,16 @@ def test_referral_roles(app, instructor, ada):
     assert refer(instructor, cls="nope").status_code == 404
 
 
+def test_support_report_and_digest_carry_referrals(instructor):
+    assert instructor.get("/classes/c1/students/s03/support").json()["referrals"] == []
+    refer(instructor, rids=["c1-r-library"], message="one")
+    report = instructor.get("/classes/c1/students/s03/support").json()
+    assert [(r["resource"]["name"], r["message"]) for r in report["referrals"]] == [("Library and research help", "one")]
+    row = next(r for g in instructor.get("/staff/digest").json()["groups"] if g["classId"] == "c1"
+               for r in g["rows"] if r["studentId"] == "s03")
+    assert row["referrals"] == 1
+
+
 def test_referral_list_newest_first_and_logged(app, instructor):
     refer(instructor, rids=["c1-r-library"], message="one")
     refer(instructor, rids=["c1-r-it_help"], message="two")

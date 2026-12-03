@@ -109,13 +109,14 @@ def add_referrals(classId: str, studentId: str, body: ReferralRequest,
     rows = ctx.store.add_referrals(class_id=classId, student_id=studentId, instructor_id=instructor_id_of(caller),
                                    resource_ids=list(dict.fromkeys(body.resource_ids)), message=message,
                                    at=ctx.now_iso())
-    return [_referral_view(r, visible) for r in rows]
+    return [resources.referral_view(r, visible) for r in rows]
 
 
-def _referral_view(ref: dict, visible: dict[str, dict]) -> dict:
-    return {"id": ref["id"], "class_id": ref["class_id"], "student_id": ref["student_id"],
-            "resource": resources.student_view(visible[ref["resource_id"]]), "message": ref["message"],
-            "created_at": ref["created_at"]}
+def referrals_of(ctx, class_id: str, student_id: str) -> list[dict]:
+    """One student's referrals, newest first, each with its resource."""
+    everything = {r["id"]: r for r in ctx.store.list_resources(class_id)}
+    return [resources.referral_view(r, everything) for r in ctx.store.list_referrals(class_id, student_id)
+            if r["resource_id"] in everything]
 
 
 @router.get("/classes/{classId}/students/{studentId}/referrals", response_model=list[Referral],
@@ -123,9 +124,7 @@ def _referral_view(ref: dict, visible: dict[str, dict]) -> dict:
 def list_referrals(classId: str, studentId: str, caller: Caller = Depends(require_instructor),
                    ctx=Depends(get_ctx)):
     own_class(ctx, caller, classId)
-    everything = {r["id"]: r for r in ctx.store.list_resources(classId)}
-    return [_referral_view(r, everything) for r in ctx.store.list_referrals(classId, studentId)
-            if r["resource_id"] in everything]
+    return referrals_of(ctx, classId, studentId)
 
 
 @router.get("/classes/{classId}/settings", response_model=ClassSettings, tags=["settings"],

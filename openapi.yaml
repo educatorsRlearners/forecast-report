@@ -653,7 +653,7 @@ paths:
         instructor of the class only (a student gets 403, also for their own
         report). `week` defaults to the class's evaluation week; a week above
         it, or before the student joined, is 422. Derived on each request.
-        `referrals` is always empty until Slice C.
+        `referrals` lists this student's referrals, newest first.
       parameters:
         - $ref: '#/components/parameters/ClassId'
         - $ref: '#/components/parameters/StudentId'
@@ -1791,7 +1791,7 @@ components:
         statusLabel: { type: string, enum: [New, Still, Back on track] }
         progressNote: { type: string, nullable: true, example: 'Back on track: attendance now 78%.', description: Set on back-on-track rows }
         notes: { type: integer }
-        referrals: { type: integer, description: 0 until referrals exist }
+        referrals: { type: integer, description: Referrals made to this student }
 
     DigestGroup:
       type: object
@@ -2023,4 +2023,4 @@ components:
         context: { $ref: '#/components/schemas/ReportContext' }
         history: { type: array, items: { $ref: '#/components/schemas/HistoryRow' } }
         notes: { type: array, items: { $ref: '#/components/schemas/Note' }, description: Newest first }
-        referrals: { type: array, items: { type: object }, description: Always empty until Slice C }
+        referrals: { type: array, items: { $ref: '#/components/schemas/Referral' }, description: Newest first }

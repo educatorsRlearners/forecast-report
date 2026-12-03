@@ -194,3 +194,10 @@ def suggestions(fired: list[str], visible: list[dict], exclude_ids: set[str]) ->
                     seen.add(r["id"])
                     groups.setdefault(heading, []).append(student_view(r))
     return [{"heading": h, "resources": rs} for h, rs in groups.items()]
+
+
+def referral_view(ref: dict, by_id: dict[str, dict]) -> dict:
+    """A referral as the instructor sees it, with its resource."""
+    return {"id": ref["id"], "class_id": ref["class_id"], "student_id": ref["student_id"],
+            "resource": student_view(by_id[ref["resource_id"]]), "message": ref["message"],
+            "created_at": ref["created_at"]}

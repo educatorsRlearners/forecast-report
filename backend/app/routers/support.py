@@ -12,6 +12,7 @@ from app.commitments import minimums, reported, resolve_week, weekly_total
 from app.deps import get_ctx, need_class, own_class
 from app.models import ClassView, StaffDigest, SupportReport
 from app.routers.notes import note_view
+from app.routers.resources import referrals_of
 from app.scoring import pass_mark
 from app.service import class_bands, class_support, evaluation_week_number
 
@@ -86,6 +87,9 @@ def _digest_group(ctx, snap, klass, instructor_id: str, week: int) -> dict:
     notes: dict[str, int] = {}
     for n in ctx.store.list_notes(klass.id):
         notes[n["student_id"]] = notes.get(n["student_id"], 0) + 1
+    referrals: dict[str, int] = {}
+    for ref in ctx.store.list_referrals(klass.id):
+        referrals[ref["student_id"]] = referrals.get(ref["student_id"], 0) + 1
     listed = []
     for r in now:
         sid = r["student"].id
@@ -99,7 +103,7 @@ def _digest_group(ctx, snap, klass, instructor_id: str, week: int) -> dict:
             "className": klass.name, "level": _level_view(r["support"].level),
             "focusArea": _focus_view(r["support"]), "status": status, "statusLabel": STATUS_LABELS[status],
             "progressNote": _progress_note(prior, r) if status == "back_on_track" else None,
-            "notes": notes.get(sid, 0), "referrals": 0}))
+            "notes": notes.get(sid, 0), "referrals": referrals.get(sid, 0)}))
     with_focus = sum(r["support"].focus_area is not None for r in now)
     return {"classId": klass.id, "className": klass.name, "week": week,
             "comparedWith": week - 1 if week > 1 else None,
@@ -216,5 +220,5 @@ def get_support_report(classId: str, studentId: str,
                      "focusArea": r["support"].focus_area.label if r["support"].focus_area else None}
                     for w, r in sorted(per_week.items())],
         "notes": [note_view(n) for n in reversed(ctx.store.list_notes(classId, studentId))],
-        "referrals": [],  # Slice C fills this
+        "referrals": referrals_of(ctx, classId, studentId),
     }
