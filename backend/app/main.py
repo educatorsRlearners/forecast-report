@@ -1,4 +1,5 @@
 import time
+import json  # THROWAWAY DEMO: unused import
 from collections.abc import Callable
 from pathlib import Path
 
