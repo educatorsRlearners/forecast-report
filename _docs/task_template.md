@@ -16,3 +16,4 @@ One or two sentences on what should be true when this is done.
 - Files this should stay inside
 - Libraries to use
 - Guidelines to follow
+- New frontend screens and states add an axe check (`expectAccessible`) and a keyboard-only pass
