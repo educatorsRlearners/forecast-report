@@ -90,6 +90,8 @@ describe("Dialog", () => {
     const backdrop = document.querySelector(".dialog-backdrop") as HTMLElement;
     await user.pointer([{ target: backdrop, keys: "[MouseLeft>]" }, { target: backdrop, keys: "[/MouseLeft]" }]);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // The backdrop click moved focus out; put it back inside so Escape reaches the dialog.
+    await user.click(screen.getByRole("textbox", { name: "Reason" }));
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
