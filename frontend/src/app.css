@@ -66,7 +66,32 @@ a { color: var(--color-accent-700); }
 .nav[hidden] { display: none; }
 
 .table-scroll { overflow-x: auto; max-width: 100%; }
+
+/* UI primitives (src/ui): Tabs and Menu have no _ds class, so they use tokens only.
+   Every pointer target is at least --space-6 square, above the WCAG 2.2 target-size minimum. */
+.tab-list { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--color-neutral-700); }
+.tab { min-height: var(--space-6); min-width: var(--space-6); padding: var(--space-1) var(--space-3); cursor: pointer; font-family: var(--font-body); color: var(--color-text); border-bottom: 2px solid transparent; }
+.tab[data-selected] { color: var(--color-accent-700); border-bottom-color: var(--color-accent-700); font-weight: 600; }
+.tab[data-hovered]:not([data-selected]):not([data-disabled]) { background: var(--color-neutral-200); border-bottom-color: var(--color-neutral-600); }
+/* Disabled tabs and menu items share one treatment: muted, struck through, not-allowed cursor. */
+.tab[data-disabled] { color: var(--color-neutral-700); cursor: not-allowed; text-decoration: line-through; }
+/* The design system's accent ring is tuned to 3:1 on the page ground only; on the tinted surfaces below, a deeper step keeps 3:1. */
+.tab:focus-visible, .tab-panel:focus-visible, .menu-item:focus-visible, .table-scroll:focus-visible, .dialog :focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: 2px; }
+/* The dialog container takes focus itself (a descendant selector never matches it). A positive offset would put the ring on the 50% backdrop (about 1:1), so it sits inside the dialog, one space step in from the edge, with the surface on both sides of it. */
+.dialog:focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: calc(var(--space-1) * -1); }
+.tab-panel { padding: var(--space-3) 0; }
+.menu-trigger { min-height: var(--space-6); min-width: var(--space-6); }
+.menu-popover { background: var(--color-bg); border: 1px solid var(--color-neutral-700); border-radius: var(--radius-md); padding: var(--space-1); box-shadow: var(--shadow-md); }
+.menu { outline: none; display: flex; flex-direction: column; }
+.menu-item { min-height: var(--space-6); padding: var(--space-1) var(--space-3); cursor: pointer; border-radius: var(--radius-sm); color: var(--color-text); display: flex; align-items: center; }
+.menu-item[data-focused] { background: var(--color-neutral-200); }
+.menu-item[data-disabled] { color: var(--color-neutral-700); cursor: not-allowed; text-decoration: line-through; }
+.table-caption { text-align: left; font-weight: 600; padding-bottom: var(--space-2); }
+.dialog-backdrop { z-index: 100; }
 .nav { flex-wrap: wrap; }
 .present .page-heading { font-size: 3.5rem; line-height: 1.1; }
 .present-class { font-size: 2rem; margin: 0; }
 .band-counts-large .band-row { grid-template-columns: 20rem auto; justify-content: start; column-gap: var(--space-6); }
+/* Table headings: the design system's 60% ink fails 4.5:1; row headers are the row's identifier, so they read as body text. */
+.table th { color: var(--color-neutral-800); }
+.table tbody th { font-size: inherit; font-weight: 600; letter-spacing: normal; text-transform: none; color: var(--color-text); }
