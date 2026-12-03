@@ -1,0 +1,106 @@
+import { useEffect, useRef } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import { Button } from "react-aria-components";
+import { LogOut } from "lucide-react";
+import type { Role } from "./api/client";
+import { useAuth } from "./auth/AuthContext";
+import { Home } from "./pages/Home";
+import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
+import { SignIn } from "./pages/SignIn";
+import { Link, useRouter } from "./router";
+import { ROUTES, homeFor } from "./routes";
+
+const ROLE_ROUTES: Record<string, Role> = {
+  [ROUTES.student]: "student",
+  [ROUTES.instructor]: "instructor",
+  [ROUTES.advisor]: "advisor",
+};
+
+function Redirect({ to }: { to: string }) {
+  const { navigate } = useRouter();
+  useEffect(() => navigate(to, { replace: true }), [navigate, to]);
+  return null;
+}
+
+/** Client-side guard only: the server stays the enforcer. */
+function RoleRoute({ role }: { role: Role }) {
+  const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
+  const { path } = useRouter();
+
+  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
+  if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
+  if (meLoading || !me) return <Loading />;
+  if (me.role !== role || forbiddenAt === path) return <Forbidden />;
+  return <Home role={role} />;
+}
+
+function SignInRoute() {
+  const { token, me } = useAuth();
+  if (token !== null && me) return <Redirect to={homeFor(me.role)} />;
+  return <SignIn />;
+}
+
+function RootRoute() {
+  const { token, me, meLoading } = useAuth();
+  if (token === null) return <Redirect to={ROUTES.signIn} />;
+  if (meLoading || !me) return <Loading />;
+  return <Redirect to={homeFor(me.role)} />;
+}
+
+function Routes() {
+  const { path } = useRouter();
+  const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  if (clean === "/" || clean === "/app") return <RootRoute />;
+  if (clean === ROUTES.signIn) return <SignInRoute />;
+  const role = ROLE_ROUTES[clean];
+  if (role) return <RoleRoute role={role} />;
+  return <NotFound />;
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const { me, signOut } = useAuth();
+  const { navigate } = useRouter();
+  const main = useRef<HTMLElement>(null);
+
+  const skip = (event: MouseEvent) => {
+    event.preventDefault();
+    main.current?.focus();
+  };
+
+  return (
+    <>
+      <a href="#main" className="skip-link" onClick={skip}>
+        Skip to main content
+      </a>
+      <header className="nav">
+        <span className="nav-brand">League Table</span>
+        {me && (
+          <nav aria-label="Main" className="nav-links">
+            <Link to={homeFor(me.role)}>Home</Link>
+            <Button
+              className="btn btn-secondary"
+              onPress={() => {
+                signOut();
+                navigate(ROUTES.signIn, { replace: true });
+              }}
+            >
+              <LogOut size={16} aria-hidden={true} />
+              Sign out
+            </Button>
+          </nav>
+        )}
+      </header>
+      <main id="main" ref={main} tabIndex={-1} className="page">
+        {children}
+      </main>
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <Shell>
+      <Routes />
+    </Shell>
+  );
+}

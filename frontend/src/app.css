@@ -1,0 +1,40 @@
+/* App layout only. Colours, fonts, spacing, radii and shadows come from the
+   Classical tokens in frontend/_ds; classes such as .btn, .field, .input, .card,
+   .nav and .tag come from the design system. */
+
+/* The design system's accent is tuned to 3:1 (chrome and large text). Body-size
+   text and links use a deeper ramp step to reach 4.5:1 (spec section 18). */
+a { color: var(--color-accent-700); }
+.nav a:hover, .nav a[aria-current="page"] { color: var(--color-accent-700); }
+.btn-primary { color: var(--color-accent-700); }
+.tag-outline { color: var(--color-accent-700); }
+.card-kicker { color: var(--color-accent-700); }
+.text-note { color: var(--color-neutral-700); }
+.field > label { color: var(--color-text); }
+
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: calc(-1 * var(--space-8) * 2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-accent-700);
+  border-radius: var(--radius-md);
+  z-index: 10;
+}
+.skip-link:focus { top: var(--space-2); }
+
+.nav-links { display: flex; align-items: center; gap: var(--space-4); }
+.page { max-width: 48rem; margin: 0 auto; padding: var(--space-6) var(--space-4); }
+.page:focus { outline: none; }
+.page-heading:focus { outline: none; }
+.page-heading:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.stack > * + * { margin-top: var(--space-3); }
+.stack > h1 { margin-bottom: 0; }
+.sign-in-form { display: flex; flex-direction: column; gap: var(--space-3); max-width: 24rem; }
+.field-error { color: var(--color-accent-900); font-size: 0.875rem; margin-top: var(--space-1); display: flex; }
+.demo-codes { padding: var(--space-4); }
+.demo-code-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.demo-code-list code { font-family: var(--font-body); font-weight: 600; }
+.status-chip { gap: var(--space-1); }
