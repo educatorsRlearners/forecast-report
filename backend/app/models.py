@@ -232,7 +232,7 @@ class ChangeLogEntry(BaseModel):
     actor_id: str
     actor_role: Literal["student", "instructor"] | None = None
     action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse",
-                    "referral", "settings.show_focus"]
+                    "referral", "settings.show_focus", "note.add", "note.goal_met"]
     student_id: str
     week_id: str | None = None
     old_values: dict[str, Any] | None = None
@@ -412,15 +412,27 @@ class StudentWeeklyUpdate(BaseModel):
 
 class Note(BaseModel):
     id: str
-    instructor_id: str
-    class_id: str
-    student_id: str
+    authorId: str
+    authorName: str
+    authorRole: Literal["instructor", "advisor"]
     body: str
-    created_at: str
+    goalAgreed: str | None = None
+    goalMetAt: str | None = None
+    createdAt: str
 
 
 class NoteRequest(BaseModel):
-    body: str
+    body: str = Field(min_length=1, max_length=1000)
+    goalAgreed: str | None = Field(default=None, max_length=140)
+
+    @field_validator("body", "goalAgreed", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class NotePatch(BaseModel):
+    goalMet: Literal[True]
 
 
 class LevelView(BaseModel):
@@ -567,3 +579,85 @@ class MyFocus(BaseModel):
     strengths: list[str] | None = None
     focus: MyFocusItem | None = None
     goalMetAcknowledgement: GoalMet | None = None
+
+
+class FactorRecent(BaseModel):
+    week: int
+    value: float | None = None
+
+
+class FactorRow(BaseModel):
+    key: str
+    label: str
+    opposite: str
+    band: Literal["on_track", "could_help", "needs_support", "not_reported"]
+    bandLabel: str
+    code: str
+    value: float | None = None
+    unit: str
+    baseline: str
+    recent: list[FactorRecent]
+
+
+class LegendRow(BaseModel):
+    key: str
+    label: str
+    text: str
+
+
+class HoursRow(BaseModel):
+    key: str
+    label: str
+    hours: float
+
+
+class ReportActivity(BaseModel):
+    type: str
+    label: str
+    hours: float
+
+
+class StudyPlan(BaseModel):
+    thisHours: float
+    thisMinimum: float | None = None
+    otherHours: float
+    otherMinimum: float | None = None
+
+
+class ReportMessage(BaseModel):
+    body: str
+    at: str | None = None
+
+
+class ReportContext(BaseModel):
+    reported: bool
+    totalHours: float | None = None
+    categories: list[HoursRow]
+    activities: list[ReportActivity]
+    otherClasses: list[OtherClass]
+    studyPlan: StudyPlan | None = None
+    messages: list[ReportMessage]
+
+
+class HistoryRow(BaseModel):
+    week: int
+    level: LevelView | None = None
+    focusArea: str | None = None
+
+
+class SupportReport(BaseModel):
+    classId: str
+    studentId: str
+    displayName: str
+    week: int
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    focusText: str
+    moveUp: str | None = None
+    forecast: ForecastView
+    factors: list[FactorRow]
+    legend: list[LegendRow]
+    context: ReportContext
+    history: list[HistoryRow]
+    notes: list[Note]
+    referrals: list[dict[str, Any]]  # Slice C fills this

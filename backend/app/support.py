@@ -11,7 +11,7 @@ MVP decisions the spec leaves open (issue #181, recorded in spec 9.4):
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 ON_TRACK, COULD_HELP, NEEDS_SUPPORT, NOT_REPORTED = "on_track", "could_help", "needs_support", "not_reported"
@@ -257,6 +257,47 @@ def pick_focus(factors: list[Factor]) -> Factor | None:
     return max(needing, key=lambda f: (f.depth, -FACTOR_ORDER.index(f.key)))
 
 
+MORE_THAN_ONE_CHANGE = "More than one change is needed"
+
+
+def _move_text(factor: Factor, pass_mark: float) -> str:
+    """The change that lifts one factor a band, in words: back to its cut point, or under it."""
+    key, label = factor.key, factor.label
+    needs = factor.band == NEEDS_SUPPORT
+    cut = CUT_POINTS.get(key, (Fraction(0), Fraction(0)))[0 if needs else 1]
+    if key in PERCENT_CRITERIA:
+        return f"{label} back to {int(cut)}%"
+    if key == "on_track_to_pass":
+        return f"{label} back to {_g(pass_mark if needs else pass_mark + PASS_MARK_MARGIN)}"
+    if key == "steady_progress":
+        return f"{label}: fewer than {int(cut)} weeks of falling scores"
+    if key == "records_complete":
+        return f"{label}: fewer than {int(cut)} missing weeks"
+    return f"{label}: a week under {int(cut)} hours"
+
+
+def move_up(factors: list[Factor], pass_mark: float = 60) -> str | None:
+    """Spec 9.2, what would move this up a level: the one factor change that lifts the level most,
+    the nearest to its cut point first, then the 9.1 order. None when On track or there is no level."""
+    now = LEVEL_KEYS.index(level_of(factors))
+    if now == 0:
+        return None
+    best = None
+    for i, f in enumerate(factors):
+        if f.band not in (NEEDS_SUPPORT, COULD_HELP):
+            continue
+        lifted = COULD_HELP if f.band == NEEDS_SUPPORT else ON_TRACK
+        after = LEVEL_KEYS.index(level_of([*factors[:i], replace(f, band=lifted), *factors[i + 1:]]))
+        if after >= now:
+            continue
+        key = (after, f.depth if f.depth is not None else Fraction(1), FACTOR_ORDER.index(f.key))
+        if best is None or key < best[0]:
+            best = (key, f, after)
+    if best is None:
+        return MORE_THAN_ONE_CHANGE
+    return f"{_move_text(best[1], pass_mark)} would move this to {LEVEL_LABELS[LEVEL_KEYS[best[2]]]}"
+
+
 def _items_needed(earned: Fraction, possible: Fraction, cut_pct: Fraction) -> int:
     """Smallest N so that (earned + N) / (possible + N) reaches the cut point, if every item is done."""
     target = cut_pct / 100
@@ -342,9 +383,37 @@ def digest_status(level_now: str | None, level_before: str | None, *, first_week
     return None
 
 
+BAND_NAMES = {ON_TRACK: "on track", COULD_HELP: "could help", NEEDS_SUPPORT: "needs support",
+              NOT_REPORTED: "not reported"}
+
+
+def legend() -> list[tuple[str, str, str]]:
+    """One plain sentence per factor (spec 9.1): what it measures and how its bands are set."""
+    c = {k: (int(a), int(b)) for k, (a, b) in CUT_POINTS.items()}
+    pct = lambda k: (f"Needs support below {c[k][0]}%, could help from {c[k][0]}% to {c[k][1] - 1}%, "  # noqa: E731
+                     f"on track from {c[k][1]}%.")
+    text = {
+        "steady_progress": f"Weeks in a row that the weekly score fell. Needs support at {c['steady_progress'][0]} "
+                           f"or more, could help at {c['steady_progress'][1]}.",
+        "work_submitted": "The share of set homework handed in, term to date. " + pct("work_submitted"),
+        "attendance": "The share of sessions attended, term to date. " + pct("attendance"),
+        "participation": "The share of participation earned, term to date. " + pct("participation"),
+        "on_track_to_pass": "The term-to-date score against the pass mark. Needs support below the pass mark, "
+                            f"could help up to {int(PASS_MARK_MARGIN) - 1} points above it, on track from "
+                            f"{int(PASS_MARK_MARGIN)} points above.",
+        "records_complete": "Recent weeks in a row with no entries for this student. Needs support at "
+                            f"{c['records_complete'][0]} or more, could help at {c['records_complete'][1]}.",
+        "manageable_workload": "Total hours in the week, from the approved baseline and weekly updates. Needs "
+                               f"support at {c['manageable_workload'][0]} hours or more, could help from "
+                               f"{c['manageable_workload'][1]} hours.",
+    }
+    return [(key, label, text[key]) for key, label, _ in FACTORS]
+
+
 def all_strings() -> list[str]:
     """Every fixed string this module can return, for the wording test."""
-    strings = [NO_FOCUS_AREA, TALK_ABOUT_PASS_MARK, PARTICIPATION_GOAL, RECORDS_GOAL, WORKLOAD_GOAL]
+    strings = [NO_FOCUS_AREA, TALK_ABOUT_PASS_MARK, PARTICIPATION_GOAL, RECORDS_GOAL, WORKLOAD_GOAL, MORE_THAN_ONE_CHANGE]
     strings += [f"{label} ({opposite})" for _, label, opposite in FACTORS]
+    strings += [text for _, _, text in legend()] + list(BAND_NAMES.values())
     strings += [label for _, label, _ in LEVELS] + [code for _, _, code in LEVELS] + list(CODES.values())
     return strings

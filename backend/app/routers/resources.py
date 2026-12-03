@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app import resources, support
 from app.auth import Caller, get_caller, instructor_id_of, require_instructor
 from app.commitments import baseline_hours, resolve_week
-from app.deps import get_ctx, need_class, student_class_ids
+from app.deps import get_ctx, need_class, own_class, student_class_ids
 from app.models import (
     ClassSettings,
     ClassSettingsPatch,
@@ -16,7 +16,6 @@ from app.models import (
     Referral,
     ReferralRequest,
 )
-from app.routers.support import _own_class
 from app.service import active_baseline, class_support, evaluation_week_number
 
 router = APIRouter()
@@ -95,7 +94,7 @@ def get_my_resources(caller: Caller = Depends(get_caller), ctx=Depends(get_ctx))
              tags=["referrals"], responses={401: {}, 403: {}, 404: {}, 422: {}})
 def add_referrals(classId: str, studentId: str, body: ReferralRequest,
                   caller: Caller = Depends(require_instructor), ctx=Depends(get_ctx)):
-    snap = _own_class(ctx, caller, classId)
+    snap = own_class(ctx, caller, classId)
     if not any(s.id == studentId and s.active for s in snap.students):
         raise HTTPException(status_code=422, detail="That student is not in this class.")
     if not body.resource_ids:
@@ -123,7 +122,7 @@ def _referral_view(ref: dict, visible: dict[str, dict]) -> dict:
             tags=["referrals"], responses={401: {}, 403: {}, 404: {}})
 def list_referrals(classId: str, studentId: str, caller: Caller = Depends(require_instructor),
                    ctx=Depends(get_ctx)):
-    _own_class(ctx, caller, classId)
+    own_class(ctx, caller, classId)
     everything = {r["id"]: r for r in ctx.store.list_resources(classId)}
     return [_referral_view(r, everything) for r in ctx.store.list_referrals(classId, studentId)
             if r["resource_id"] in everything]
@@ -132,7 +131,7 @@ def list_referrals(classId: str, studentId: str, caller: Caller = Depends(requir
 @router.get("/classes/{classId}/settings", response_model=ClassSettings, tags=["settings"],
             responses={401: {}, 403: {}, 404: {}})
 def get_class_settings(classId: str, caller: Caller = Depends(require_instructor), ctx=Depends(get_ctx)):
-    _own_class(ctx, caller, classId)
+    own_class(ctx, caller, classId)
     return {"show_focus": ctx.store.get_show_focus(classId)}
 
 
@@ -140,7 +139,7 @@ def get_class_settings(classId: str, caller: Caller = Depends(require_instructor
               responses={401: {}, 403: {}, 404: {}, 422: {}})
 def patch_class_settings(classId: str, body: ClassSettingsPatch, caller: Caller = Depends(require_instructor),
                          ctx=Depends(get_ctx)):
-    _own_class(ctx, caller, classId)
+    own_class(ctx, caller, classId)
     value = ctx.store.set_show_focus(classId, body.show_focus, actor_id=instructor_id_of(caller), at=ctx.now_iso())
     return {"show_focus": value}
 

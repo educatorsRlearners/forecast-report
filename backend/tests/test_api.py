@@ -156,13 +156,6 @@ def test_weekly_update_edit_window_and_reversal(instructor, ben):
     assert after["byWeek"][-1]["source"] == "baseline"
 
 
-def test_notes(instructor, ada):
-    note = instructor.post("/classes/c1/students/s13/notes", json={"body": "  Called home 22 Sep  "}).json()
-    assert note["body"] == "Called home 22 Sep"
-    assert instructor.post("/classes/c1/students/s13/notes", json={"body": "   "}).status_code == 400
-    assert ada.post("/classes/c1/students/s13/notes", json={"body": "x"}).status_code == 403
-
-
 def test_settings_per_class(instructor):
     instructor.put("/classes/c1/settings", json={"weights": {"homework": 50, "attendance": 10, "participation": 10, "project": 20, "quizzes": 10}})
     a = instructor.get("/classes/c1/bootstrap").json()

@@ -223,7 +223,7 @@ def _approval_status(snapshot: Snapshot, student_id: str) -> str:
     return "approved" if rows[-1] == "superseded" else rows[-1]
 
 
-def class_support(snapshot: Snapshot, class_time: float | None, week: int) -> list[dict]:
+def class_support(snapshot: Snapshot, class_time: float | None, week: int, only: str | None = None) -> list[dict]:
     """One row per active student who has joined by `week`: score, band, movement, forecast, support
     (level, focus area) and workload. A week in which nobody has entries has no score and no level."""
     bands = class_bands(snapshot)
@@ -234,7 +234,7 @@ def class_support(snapshot: Snapshot, class_time: float | None, week: int) -> li
     has_data = week in class_weeks
     rows = []
     for s in snapshot.students:
-        if not s.active or (getattr(s, "joined_week", 1) or 1) > week:
+        if not s.active or (getattr(s, "joined_week", 1) or 1) > week or only not in (None, s.id):
             continue
         mine = [b for b in snapshot.baselines if b["student_id"] == s.id]
         resolved = resolve_week(mine, [u for u in snapshot.weekly_updates if u["student_id"] == s.id], week)

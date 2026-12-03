@@ -16,7 +16,6 @@ without code changes here.
 from __future__ import annotations
 
 import threading
-from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import inspect, select, text
@@ -58,8 +57,12 @@ class AppStore(Protocol):
     def decide_baseline(self, *, class_id: str, baseline_id: str, status: str, effective_from_week: int | None,
                         decided_by: str, decided_at: str, message: str | None = None) -> dict: ...
     def reverse_weekly_update(self, *, class_id: str, update_id: str, reversed_by: str, reversed_at: str) -> dict: ...
-    def add_note(self, *, class_id: str, student_id: str, instructor_id: str, body: str, at: str | None = None) -> dict: ...
-    def list_notes(self, class_id: str, student_id: str | None, instructor_id: str) -> list[dict]: ...
+    def add_note(self, *, class_id: str, student_id: str, author_id: str, author_role: str, body: str,
+                 goal_agreed: str | None, week_id: str | None, at: str) -> dict: ...
+    def get_note(self, class_id: str, student_id: str, note_id: str) -> dict | None: ...
+    def mark_goal_met(self, *, class_id: str, student_id: str, note_id: str, actor_id: str, actor_role: str,
+                      week_id: str | None, at: str) -> dict: ...
+    def list_notes(self, class_id: str, student_id: str | None = None) -> list[dict]: ...
     def list_change_log(self, class_id: str, student_id: str | None = None) -> list[dict]: ...
     def list_resources(self, class_id: str) -> list[dict]: ...
     def add_referrals(self, *, class_id: str, student_id: str, instructor_id: str, resource_ids: list[str],
@@ -88,7 +91,9 @@ _LOG_FIELDS = ("id", "actor_id", "actor_role", "action", "student_id", "week_id"
 _RESOURCE_FIELDS = ("id", "class_id", "key", "category", "name", "description", "location", "link", "hours",
                     "contact", "cost", "audience", "enabled", "is_placeholder")
 _REFERRAL_FIELDS = ("id", "class_id", "student_id", "instructor_id", "resource_id", "message", "created_at")
-_NOTE_FIELDS = ("id", "instructor_id", "class_id", "student_id", "body", "created_at")
+_NOTE_FIELDS = ("id", "instructor_id", "author_role", "class_id", "student_id", "body", "goal_agreed", "goal_met_at",
+                "created_at")
+_NOTE_DEFAULTS = {"author_role": "instructor", "goal_agreed": None, "goal_met_at": None}
 
 
 _LOG_HOURS_KEYS = {"work": "work_hours", "childcare": "childcare_hours", "eldercare": "eldercare_hours",
@@ -180,6 +185,8 @@ class SqlAlchemyStore:
                           ("study_other_hours", "FLOAT NOT NULL DEFAULT 0"), ("message", "TEXT")],
             "change_log": [("actor_role", "VARCHAR")],
             "league_settings": [("show_focus", "BOOLEAN NOT NULL DEFAULT FALSE")],
+            "notes": [("author_role", "VARCHAR NOT NULL DEFAULT 'instructor'"), ("goal_agreed", "VARCHAR"),
+                      ("goal_met_at", "VARCHAR")],
         }
         for table, columns in added.items():
             present = {c["name"] for c in inspect(self._engine).get_columns(table)}
@@ -234,7 +241,7 @@ class SqlAlchemyStore:
                         session.add(ResourceRow(**{k: r[k] for k in _RESOURCE_FIELDS}))
             for n in seed.get("notes", []):
                 if session.scalar(select(NoteRow).where(NoteRow.id == n["id"])) is None:
-                    session.add(NoteRow(**{k: n[k] for k in _NOTE_FIELDS}))
+                    session.add(NoteRow(**{k: n.get(k, _NOTE_DEFAULTS.get(k)) for k in _NOTE_FIELDS}))
             session.commit()
 
     def _get_or_create_league_row(self, session, class_id: str) -> LeagueSettingsRow:
@@ -598,20 +605,52 @@ class SqlAlchemyStore:
 
     # notes
 
-    def add_note(self, *, class_id: str, student_id: str, instructor_id: str, body: str, at: str | None = None) -> dict:
+    def add_note(self, *, class_id: str, student_id: str, author_id: str, author_role: str, body: str,
+                 goal_agreed: str | None, week_id: str | None, at: str) -> dict:
         with self._lock, self._session() as session:
             existing_ids = session.scalars(select(NoteRow.id)).all()
-            row = NoteRow(
-                id=_next_id(list(existing_ids), "n"), instructor_id=instructor_id, class_id=class_id,
-                student_id=student_id, body=body, created_at=at or datetime.now(UTC).isoformat(),
-            )
+            row = NoteRow(id=_next_id(list(existing_ids), "n"), instructor_id=author_id, author_role=author_role,
+                          class_id=class_id, student_id=student_id, body=body, goal_agreed=goal_agreed or None,
+                          created_at=at)
             session.add(row)
+            # The log records that a note exists, never its text or goal.
+            self._add_log(session, class_id=class_id, actor_id=author_id, actor_role=author_role,
+                          action="note.add", student_id=student_id, week_id=week_id, old_values=None,
+                          new_values=None, at=at)
             session.commit()
             return _row_to_dict(row, _NOTE_FIELDS)
 
-    def list_notes(self, class_id: str, student_id: str | None, instructor_id: str) -> list[dict]:
+    @staticmethod
+    def _note_query(class_id: str, student_id: str, note_id: str):
+        return select(NoteRow).where(NoteRow.class_id == class_id, NoteRow.student_id == student_id,
+                                     NoteRow.id == note_id)
+
+    def get_note(self, class_id: str, student_id: str, note_id: str) -> dict | None:
         with self._lock, self._session() as session:
-            query = select(NoteRow).where(NoteRow.class_id == class_id, NoteRow.instructor_id == instructor_id)
+            row = session.scalar(self._note_query(class_id, student_id, note_id))
+            return None if row is None else _row_to_dict(row, _NOTE_FIELDS)
+
+    def mark_goal_met(self, *, class_id: str, student_id: str, note_id: str, actor_id: str, actor_role: str,
+                      week_id: str | None, at: str) -> dict:
+        """Raises KeyError for an unknown note and ValueError when it has no goal or the goal is already met."""
+        with self._lock, self._session() as session:
+            row = session.scalar(self._note_query(class_id, student_id, note_id))
+            if row is None:
+                raise KeyError(note_id)
+            if not row.goal_agreed:
+                raise ValueError("This note has no goal to mark as met.")
+            if row.goal_met_at:
+                raise ValueError("This goal is already marked as met.")
+            row.goal_met_at = at
+            self._add_log(session, class_id=class_id, actor_id=actor_id, actor_role=actor_role,
+                          action="note.goal_met", student_id=student_id, week_id=week_id, old_values=None,
+                          new_values=None, at=at)
+            session.commit()
+            return _row_to_dict(row, _NOTE_FIELDS)
+
+    def list_notes(self, class_id: str, student_id: str | None = None) -> list[dict]:
+        with self._lock, self._session() as session:
+            query = select(NoteRow).where(NoteRow.class_id == class_id)
             if student_id:
                 query = query.where(NoteRow.student_id == student_id)
             rows = session.scalars(query.order_by(NoteRow.pk)).all()
