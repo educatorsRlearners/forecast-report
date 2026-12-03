@@ -6,7 +6,7 @@ uv run python <PYTHON-FILE>
 
 Regularly commit
 
-CI runs `make check` (lint, unit tests, frontend tests, compose port guard) on every pull request. Run `make check` before pushing for the quick loop, and `make test-all` (every suite, needs Docker + Node) before declaring a task done.
+CI runs the same checks as `make check` (lint, frontend checks, unit tests, frontend tests, compose port guard) as independent named steps with `if: always()` in one job on every pull request; the job fails if any check fails. Run `make check` before pushing for the quick loop, and `make test-all` (every suite, needs Docker + Node) before declaring a task done.
 
 Use the plugins found in .claude/ 
 

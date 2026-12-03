@@ -39,7 +39,7 @@ check-ports: ## Fail if a test compose override re-publishes the dev stack's hos
 lint: ## Run ruff and mypy over the backend
 	cd backend && uv run ruff check app tests && uv run mypy app
 
-check: lint lint-frontend test test-frontend check-ports ## Run lint, frontend checks, the unit tests, the frontend tests and the port guard, as CI does on every pull request (needs Node 22, no Docker)
+check: lint lint-frontend test test-frontend check-ports ## Run lint, frontend checks, the unit tests, the frontend tests and the port guard (needs Node 22, no Docker); CI runs the same checks as independent steps with if: always()
 
 test-all: ## Run every test suite: unit, frontend, port guard, integration, e2e (requires Docker + Node)
 	$(MAKE) test
