@@ -12,14 +12,14 @@ export function BandCounts({ distribution, large = false }: { distribution: Band
       {distribution.bands.map((b) => (
         <li key={b.label} className="band-row">
           <span className="band-label">{b.label}</span>
-          <span className="band-count">{large ? b.count : `${studentsIn(b.count)} in ${b.label}`}</span>
+          <span className="band-count">{large ? studentsIn(b.count) : `${studentsIn(b.count)} in ${b.label}`}</span>
           {!large && <span className="band-bar" aria-hidden={true} style={{ width: `${share(b.count)}%` }} />}
           {own && distribution.yourBand === b.label && <StatusChip tone="accent" label="Your band" />}
         </li>
       ))}
       <li className="band-row">
         <span className="band-label">No score yet</span>
-        <span className="band-count">{large ? distribution.noScore : studentsIn(distribution.noScore)}</span>
+        <span className="band-count">{studentsIn(distribution.noScore)}</span>
         {!large && <span className="band-bar" aria-hidden={true} style={{ width: `${share(distribution.noScore)}%` }} />}
         {own && distribution.yourBand === null && <StatusChip tone="accent" label="You are here" />}
       </li>

@@ -16,6 +16,7 @@ export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 export const BOOTSTRAP = {
+  klass: { id: "c1", instructor_id: "i1", name: "PHYS 204 Mechanics", term_id: "t1" },
   weeks: Array.from({ length: 16 }, (_, i) => ({ id: `w${i + 1}`, term_id: "t1", week_number: i + 1, start_date: "", end_date: "" })),
   latestCompleteWeekId: "w12",
 };

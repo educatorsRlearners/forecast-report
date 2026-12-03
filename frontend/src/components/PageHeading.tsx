@@ -8,7 +8,7 @@ export function PageHeading({ title, children }: { title: string; children?: Rea
   const { navigations } = useRouter();
 
   useEffect(() => {
-    document.title = `${title} | League Table`;
+    document.title = `${title} | Forecast Report`;
   }, [title]);
 
   useEffect(() => {

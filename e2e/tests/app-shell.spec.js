@@ -11,7 +11,7 @@ test.describe("sign-in and roles", () => {
     await loginAsInstructor(page);
     await expect(page).toHaveURL(/\/app\/instructor$/);
     await expect(page.getByText("Demo instructor")).toBeVisible();
-    await expect(page).toHaveTitle("Instructor home | League Table");
+    await expect(page).toHaveTitle("Instructor home | Forecast Report");
   });
 
   test("a student signs in with a demo code and lands on the student home", async ({ page }) => {

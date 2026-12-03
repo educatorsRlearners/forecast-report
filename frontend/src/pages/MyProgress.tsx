@@ -14,6 +14,9 @@ const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "
 
 function BreakdownTable({ title, view }: { title: string; view: ProgressBreakdown }) {
   return (
+    // A scrollable region must be focusable so keyboard users can scroll it.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={`${title} breakdown`}>
     <table className="breakdown">
       <caption>{title}</caption>
       <thead>
@@ -22,7 +25,7 @@ function BreakdownTable({ title, view }: { title: string; view: ProgressBreakdow
           <th scope="col">Earned</th>
           <th scope="col">Possible</th>
           <th scope="col">Weight</th>
-          <th scope="col">Counts for</th>
+          <th scope="col">Weight used</th>
           <th scope="col">Adds</th>
         </tr>
       </thead>
@@ -53,6 +56,7 @@ function BreakdownTable({ title, view }: { title: string; view: ProgressBreakdow
         </tr>
       </tfoot>
     </table>
+    </div>
   );
 }
 

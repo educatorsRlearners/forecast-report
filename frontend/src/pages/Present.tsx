@@ -53,6 +53,7 @@ export function Present() {
   return (
     <div className="present stack">
       <PageHeading title={`Class bands as of week ${week}`} />
+      {bootstrap.data && <p className="present-class">{bootstrap.data.klass.name}</p>}
       {failed ? (
         <div role="alert">
           <p>The class bands could not be loaded.</p>

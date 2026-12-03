@@ -93,7 +93,7 @@ function Shell({ children }: { children: ReactNode }) {
       </a>
       {!presenting && (
         <header className="nav">
-          <span className="nav-brand">League Table</span>
+          <span className="nav-brand">Forecast Report</span>
           {me && (
             <nav aria-label="Main" className="nav-links">
               <Link to={homeFor(me.role)}>Home</Link>

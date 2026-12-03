@@ -89,7 +89,7 @@ describe("navigation chrome", () => {
   it("sets the page title per route and the document language", async () => {
     renderApp("/app/instructor", { token: "i1" });
     await screen.findByRole("heading", { level: 1, name: "Instructor home" });
-    expect(document.title).toBe("Instructor home | League Table");
+    expect(document.title).toBe("Instructor home | Forecast Report");
   });
 });
 

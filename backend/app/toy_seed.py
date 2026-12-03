@@ -1,7 +1,6 @@
 """Seeded demo data.
 
-Two classes (c1, c2), 24 students each, 16 weeks, entries through week 12
-(week 12 partial). Deterministic via mulberry32.
+Two classes (c1, c2), 24 students each, 16 weeks, entries through week 16. Deterministic via mulberry32.
 """
 
 from __future__ import annotations

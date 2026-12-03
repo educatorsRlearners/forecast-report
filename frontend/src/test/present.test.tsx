@@ -38,7 +38,9 @@ describe("Present mode", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("80-89");
     expect(text).toContain("No score yet");
-    expect(text).not.toMatch(/Demo instructor|Amara|score of|forecast|hours|support|resource|advisor|Sign out|PHYS/i);
+    expect(text).not.toMatch(/Demo instructor|Amara|score of|forecast|hours|support|resource|advisor|Sign out/i);
+    expect(screen.getByText("PHYS 204 Mechanics")).toBeInTheDocument();
+    expect(screen.getByText("7 students")).toBeInTheDocument();
     assertNoBannedWords(text);
     expect(document.querySelector("header.nav")).toBeNull();
   });

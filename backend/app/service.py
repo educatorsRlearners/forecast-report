@@ -134,28 +134,32 @@ def class_weights(snapshot: Snapshot) -> dict:
     return normalise_weights(snapshot.settings.get("weights") or defaults)
 
 
-def weekly_results(snapshot: Snapshot, student, up_to_week: int) -> dict[int, dict]:
+def _criteria_view(snapshot: Snapshot) -> list[dict]:
+    return [{"key": c.key, "label": c.label} for c in snapshot.criteria]
+
+
+def _entries_by_student_week(snapshot: Snapshot) -> dict[str, dict[str, list]]:
+    grouped: dict[str, dict[str, list]] = {}
+    for e in snapshot.entries:
+        grouped.setdefault(e.student_id, {}).setdefault(e.week_id, []).append(
+            {"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible})
+    return grouped
+
+
+def weekly_results(snapshot: Snapshot, student, up_to_week: int, grouped: dict | None = None) -> dict[int, dict]:
     """score_student's output for each week up to `up_to_week` in which the student has entries.
     Weeks before the student joined, or with no entries, are left out (never scored as 0)."""
+    by_week = (grouped if grouped is not None else _entries_by_student_week(snapshot)).get(student.id, {})
     weights = class_weights(snapshot)
-    criteria = [{"key": c.key, "label": c.label} for c in snapshot.criteria]
+    criteria = _criteria_view(snapshot)
     joined = getattr(student, "joined_week", 1) or 1
-    by_week: dict[str, list] = {}
-    for e in snapshot.entries:
-        if e.student_id == student.id:
-            by_week.setdefault(e.week_id, []).append(
-                {"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible})
-    out: dict[int, dict] = {}
-    for w in snapshot.weeks:
-        if joined <= w.week_number <= up_to_week and w.id in by_week:
-            out[w.week_number] = score_student(entries=by_week[w.id], criteria=criteria, weights=weights)
-    return out
+    return {w.week_number: score_student(entries=by_week[w.id], criteria=criteria, weights=weights)
+            for w in snapshot.weeks if joined <= w.week_number <= up_to_week and w.id in by_week}
 
 
 def student_progress(snapshot: Snapshot, student, week: int) -> dict:
     weekly = weekly_results(snapshot, student, week)
-    criteria = [{"key": c.key, "label": c.label} for c in snapshot.criteria]
-    body = build_progress(weekly=weekly, week=week, criteria=criteria, weights=class_weights(snapshot),
+    body = build_progress(weekly=weekly, week=week, criteria=_criteria_view(snapshot), weights=class_weights(snapshot),
                           bands=class_bands(snapshot))
     return {"classId": snapshot.class_id, "studentId": student.id, **body}
 
@@ -166,10 +170,11 @@ def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | No
     counts = [0] * len(bands)
     no_score = 0
     own: int | None = None
+    grouped = _entries_by_student_week(snapshot)
     for s in snapshot.students:
         if not s.active:
             continue
-        i = band_index(bands, term_to_date_score(weekly_results(snapshot, s, week), week))
+        i = band_index(bands, term_to_date_score(weekly_results(snapshot, s, week, grouped), week))
         if i is None:
             no_score += 1
         else:

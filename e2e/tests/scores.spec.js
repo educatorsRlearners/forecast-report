@@ -30,6 +30,19 @@ test.describe("My progress", () => {
     await expectAccessible(page, { label: "my progress, breakdown open" });
   });
 
+  test("nothing overflows at 375 px with the breakdown open", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await loginAsStudent(page);
+    await page.getByText("How your band is worked out").click();
+    await expect(page.getByRole("table", { name: "Week 16" })).toBeVisible();
+    const widths = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      view: document.documentElement.clientWidth,
+    }));
+    expect(widths.doc).toBeLessThanOrEqual(widths.view);
+    await expectAccessible(page, { label: "my progress at 375 px, breakdown open" });
+  });
+
   test("a week with a missing entry says 'Not recorded'", async ({ page }) => {
     await loginAsStudent(page);
     await page.getByLabel("Week", { exact: true }).selectOption("5"); // no project entry in week 5
@@ -54,6 +67,7 @@ test.describe("Present mode", () => {
     expect(sizes.label).toBeGreaterThanOrEqual(48);
     expect(sizes.count).toBeGreaterThanOrEqual(40);
 
+    await expect(page.getByText("PHYS 204 · Mechanics")).toBeVisible();
     const text = await page.locator("body").innerText();
     expect(text).not.toMatch(/Amara|forecast|hours|support|resource|advisor|Demo instructor/i);
 
