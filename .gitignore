@@ -159,3 +159,6 @@ ai-artifacts/*
 e2e/test-results/
 e2e/playwright-report/
 e2e/blob-report/
+
+# Built frontend (npm run build in frontend/)
+frontend/dist/

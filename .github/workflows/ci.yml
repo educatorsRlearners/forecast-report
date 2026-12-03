@@ -70,22 +70,17 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - name: Install dependencies
-        run: make install
-
-      - name: Lint
-        run: make lint
-
-      - name: Unit tests
-        run: make test
-
       - name: Set up Node
         uses: actions/setup-node@v7.0.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Frontend tests
-        run: make test-frontend
+      - name: Install dependencies
+        run: make install
 
-      - name: Compose port guard
-        run: make check-ports
+      # Lint (backend and frontend), backend tests, frontend tests, generated
+      # types freshness and the compose port guard. Needs Node 22, no Docker.
+      - name: Check
+        run: make check

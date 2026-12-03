@@ -1,7 +1,6 @@
-"""Seeded demo data ported from frontend/services/mockSource.js.
+"""Seeded demo data.
 
-Two classes (c1, c2), 24 students each, 16 weeks, entries through week 12
-(week 12 partial). Deterministic via mulberry32.
+Two classes (c1, c2), 24 students each, 16 weeks, entries through week 16. Deterministic via mulberry32.
 """
 
 from __future__ import annotations
@@ -14,6 +13,7 @@ from typing import Any
 from app.datasource import Entry, Student
 from app.mock_db import MockDatabase
 from app.models import Class, Criterion, Week
+from app.resources import catalogue_for
 
 CLASSES = [
     {
@@ -432,6 +432,14 @@ def seed_commitments(class_id: str) -> tuple[list[dict], list[dict]]:
             "reversed_at": "2025-10-21T08:30:00Z",
         },
     ]
+    for b in baselines:
+        # Everyone plans the 6 study hours that 3 credits at the default ratio require.
+        b.update(activities=[], other_classes=[], study_this_hours=6, study_other_hours=0, message=None)
+    heavy = baselines[1]  # the second student carries another class, an activity and a long week
+    heavy.update(other_classes=[{"name": "BIO 101", "credits": 4, "class_time": 4}], study_other_hours=8,
+                 activities=[{"type": "club_sport", "hours": 6}])
+    baselines[0].update(activities=[{"type": "volunteering", "hours": 3}])
+    baselines[4]["message"] = "Thanks. This starts in week 6, when your shift changes."
     return baselines, updates
 
 
@@ -530,5 +538,8 @@ def build_toy() -> Toy:
         entries=entries,
         accounts=accounts,
     )
-    seed = {"baselines": baselines, "weekly_updates": updates, "notes": seed_notes()}
+    # Each demo class is 3 credits with 3 hours of class time a week.
+    settings = {c["id"]: {"credits": 3, "class_time": 3} for c in CLASSES}
+    seed = {"baselines": baselines, "weekly_updates": updates, "notes": seed_notes(),
+            "commitment_settings": settings, "resources": {c["id"]: catalogue_for(c["id"]) for c in CLASSES}}
     return Toy(db=db, seed=seed)

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "c1-log4",
+    "actor_id": "i1",
+    "actor_role": "instructor",
+    "action": "weekly.reverse",
+    "student_id": "s10",
+    "week_id": "w16",
+    "old_values": {
+      "work_hours": 5.0,
+      "childcare_hours": 6.0,
+      "eldercare_hours": 0.0,
+      "activities": [],
+      "other_classes": []
+    },
+    "new_values": {
+      "work_hours": 10.0,
+      "childcare_hours": 0,
+      "eldercare_hours": 0,
+      "activities": [
+        {
+          "type": "club_sport",
+          "hours": 2.0
+        }
+      ],
+      "other_classes": [
+        {
+          "name": "BIO 101",
+          "credits": 3.0,
+          "class_time": 3.0
+        }
+      ]
+    },
+    "at": "2027-01-15T08:00:00+00:00"
+  },
+  {
+    "id": "c1-log3",
+    "actor_id": "s10",
+    "actor_role": "student",
+    "action": "weekly.set",
+    "student_id": "s10",
+    "week_id": "w16",
+    "old_values": {
+      "work_hours": 10.0,
+      "childcare_hours": 0,
+      "eldercare_hours": 0,
+      "activities": [
+        {
+          "type": "club_sport",
+          "hours": 2.0
+        }
+      ],
+      "other_classes": [
+        {
+          "name": "BIO 101",
+          "credits": 3.0,
+          "class_time": 3.0
+        }
+      ]
+    },
+    "new_values": {
+      "work_hours": 5.0,
+      "childcare_hours": 6.0,
+      "eldercare_hours": 0,
+      "activities": [],
+      "other_classes": []
+    },
+    "at": "2027-01-15T08:00:00+00:00"
+  },
+  {
+    "id": "c1-log2",
+    "actor_id": "i1",
+    "actor_role": "instructor",
+    "action": "baseline.approve",
+    "student_id": "s10",
+    "week_id": null,
+    "old_values": null,
+    "new_values": {
+      "work_hours": 10.0,
+      "childcare_hours": 0.0,
+      "eldercare_hours": 0.0,
+      "activities": [
+        {
+          "type": "club_sport",
+          "hours": 2.0
+        }
+      ],
+      "other_classes": [
+        {
+          "name": "BIO 101",
+          "credits": 3.0,
+          "class_time": 3.0
+        }
+      ],
+      "study_this_hours": 6.0,
+      "study_other_hours": 6.0,
+      "effective_from_week": 1,
+      "message": "Welcome."
+    },
+    "at": "2027-01-15T08:00:00+00:00"
+  },
+  {
+    "id": "c1-log1",
+    "actor_id": "s10",
+    "actor_role": "student",
+    "action": "baseline.submit",
+    "student_id": "s10",
+    "week_id": null,
+    "old_values": null,
+    "new_values": {
+      "work_hours": 10.0,
+      "childcare_hours": 0,
+      "eldercare_hours": 0,
+      "activities": [
+        {
+          "type": "club_sport",
+          "hours": 2.0
+        }
+      ],
+      "other_classes": [
+        {
+          "name": "BIO 101",
+          "credits": 3.0,
+          "class_time": 3.0
+        }
+      ],
+      "study_this_hours": 6.0,
+      "study_other_hours": 6.0
+    },
+    "at": "2027-01-15T08:00:00+00:00"
+  }
+]

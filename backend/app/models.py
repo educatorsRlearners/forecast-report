@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-
-WindowMode = Literal["week", "rolling", "cumulative"]
-NameMode = Literal["full", "initials", "nickname"]
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class Error(BaseModel):
@@ -38,6 +35,13 @@ class LoginClass(BaseModel):
 
 class LoginOptions(BaseModel):
     classes: list[LoginClass]
+
+
+class Me(BaseModel):
+    role: Literal["student", "instructor", "advisor"]
+    displayName: str
+    studentId: str | None = None
+    classIds: list[str]
 
 
 class Week(BaseModel):
@@ -72,26 +76,83 @@ class Hours(BaseModel):
     eldercare: float = 0
 
 
-class TypeWeights(BaseModel):
-    work: float = 1
-    childcare: float = 1
-    eldercare: float = 1
+class Band(BaseModel):
+    lower: int
+    upper: int
 
 
 class LeagueSettings(BaseModel):
     weights: dict[str, float] | None = None
-    typeWeights: TypeWeights = Field(default_factory=TypeWeights)
-    rate: float = 0.01
-    cap: float = 1.25
-    tieBreakers: list[str] = Field(default_factory=lambda: ["attendance", "homework"])
+    bands: list[Band]
 
 
 class LeagueSettingsPatch(BaseModel):
     weights: dict[str, float] | None = None
-    typeWeights: TypeWeights | None = None
-    rate: float | None = None
-    cap: float | None = None
-    tieBreakers: list[str] | None = None
+    bands: list[Band] | None = None
+
+
+class BandLabel(BaseModel):
+    label: str
+    lower: int
+    upper: int
+
+
+class Gap(BaseModel):
+    points: float
+    nextBand: str
+
+
+class ProgressPart(BaseModel):
+    key: str
+    label: str
+    earned: float | None = None
+    possible: float | None = None
+    weight: float
+    effectiveWeight: float
+    points: float
+    missing: bool
+
+
+class ProgressBreakdown(BaseModel):
+    score: float | None = None
+    band: BandLabel | None = None
+    parts: list[ProgressPart]
+
+
+class ProgressBreakdowns(BaseModel):
+    week: ProgressBreakdown
+    termToDate: ProgressBreakdown
+
+
+class ForecastView(BaseModel):
+    state: Literal["available", "unavailable", "final"]
+    label: str | None = None
+    message: str | None = None
+    caption: str | None = None
+
+
+class StudentProgress(BaseModel):
+    classId: str
+    studentId: str
+    week: int
+    score: float | None = None
+    band: BandLabel | None = None
+    gap: Gap | None = None
+    movement: str | None = None
+    forecast: ForecastView
+    breakdown: ProgressBreakdowns
+
+
+class BandCount(BandLabel):
+    count: int
+
+
+class BandDistribution(BaseModel):
+    classId: str
+    week: int
+    bands: list[BandCount]
+    noScore: int
+    yourBand: str | None = None
 
 
 class SourceInfo(BaseModel):
@@ -107,95 +168,6 @@ class Issue(BaseModel):
     message: str
 
 
-class ScorePart(BaseModel):
-    key: str
-    label: str
-    earned: float | None = None
-    possible: float | None = None
-    normalised: float | None = None
-    weight: float
-    effectiveWeight: float
-    points: float
-    missing: bool
-
-
-class RankingRow(BaseModel):
-    student_id: str
-    display_name: str
-    score: float
-    rank: int
-    tied: bool
-    rank_delta: int | None = None
-    gap_to_next: float | None = None
-    gap_to_below: float | None = None
-    missing: list[str] = Field(default_factory=list)
-    is_self: bool = False
-    raw: float | None = None
-    factor: float | None = None
-    weighted_hours: float | None = None
-    capped: bool | None = None
-    hours_source: str | None = None
-
-
-class RankingResponse(BaseModel):
-    classId: str
-    weekId: str
-    windowMode: str
-    rollingN: int
-    criteriaKeys: list[str]
-    weights: dict[str, float]
-    rows: list[RankingRow]
-    weekCount: int
-    lastUpdated: int
-    stale: bool
-    issues: list[Issue] = Field(default_factory=list)
-
-
-class WeekScore(BaseModel):
-    week_number: int
-    raw: float
-    weighted_hours: float
-    factor: float
-    adjusted: float
-    capped: bool
-
-
-class Explanation(BaseModel):
-    student_id: str
-    display_name: str
-    rank: int
-    tied: bool
-    score: float
-    raw: float
-    focusRaw: float
-    focusAdjusted: float
-    focusCapped: bool
-    factor: float
-    weighted_hours: float
-    capped: bool
-    hours: Hours
-    hours_source: str | None = None
-    typeWeights: TypeWeights
-    rate: float
-    cap: float
-    focusWeek: int
-    parts: list[ScorePart]
-    weeks: list[WeekScore]
-    gap_to_next: float | None = None
-    gap_to_below: float | None = None
-    above: str | None = None
-    weekId: str
-    windowMode: str
-
-
-class Explainer(BaseModel):
-    typeWeights: TypeWeights
-    rate: float
-    cap: float
-    table: list[dict[str, float]]
-    example: dict[str, Any]
-
-
 class Bootstrap(BaseModel):
     klass: Class
     classes: list[Class]
@@ -203,15 +175,23 @@ class Bootstrap(BaseModel):
     criteria: list[Criterion]
     weights: dict[str, float]
     defaultWeights: dict[str, float]
-    settings: dict[str, Any]
-    tieBreakers: list[str]
     accounts: list[Account]
     weeksWithData: list[str]
     latestCompleteWeekId: str | None = None
     source: SourceInfo
     lastUpdated: int
     issues: list[Issue] = Field(default_factory=list)
-    rollingN: int = 4
+
+
+class Activity(BaseModel):
+    type: str
+    hours: float
+
+
+class OtherClass(BaseModel):
+    name: str
+    credits: float
+    class_time: float
 
 
 class Baseline(BaseModel):
@@ -220,11 +200,16 @@ class Baseline(BaseModel):
     work_hours: float = 0
     childcare_hours: float = 0
     eldercare_hours: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
+    study_this_hours: float = 0
+    study_other_hours: float = 0
     status: str
     effective_from_week: int | None = None
     submitted_at: str | None = None
     decided_by: str | None = None
     decided_at: str | None = None
+    message: str | None = None
 
 
 class WeeklyUpdate(BaseModel):
@@ -235,6 +220,8 @@ class WeeklyUpdate(BaseModel):
     work_hours: float = 0
     childcare_hours: float = 0
     eldercare_hours: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
     entered_at: str | None = None
     reversed_by: str | None = None
     reversed_at: str | None = None
@@ -243,12 +230,32 @@ class WeeklyUpdate(BaseModel):
 class ChangeLogEntry(BaseModel):
     id: str
     actor_id: str
-    action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse"]
+    actor_role: Literal["student", "instructor"] | None = None
+    action: Literal["baseline.submit", "baseline.approve", "baseline.reject", "weekly.set", "weekly.reverse",
+                    "referral", "settings.show_focus", "note.add", "note.goal_met"]
     student_id: str
     week_id: str | None = None
-    old_values: dict[str, float | int | None] | None = None
-    new_values: dict[str, float | int | None] | None = None
+    old_values: dict[str, Any] | None = None
+    new_values: dict[str, Any] | None = None
     at: str
+
+
+class WeekHours(BaseModel):
+    work: float = 0
+    childcare: float = 0
+    eldercare: float = 0
+    activities: list[Activity] = Field(default_factory=list)
+    other_classes: list[OtherClass] = Field(default_factory=list)
+    study_this: float = 0
+    study_other: float = 0
+
+
+class WeekCommitments(BaseModel):
+    week_number: int
+    hours: WeekHours
+    source: str
+    total: float | None = None
+    band: Literal["on_track", "could_help", "needs_support"] | None = None
 
 
 class Commitments(BaseModel):
@@ -256,40 +263,145 @@ class Commitments(BaseModel):
     baseline: Baseline | None = None
     activeBaseline: Baseline | None = None
     weeklyUpdates: list[WeeklyUpdate] = Field(default_factory=list)
-    byWeek: list[dict[str, Any]]
+    byWeek: list[WeekCommitments]
     editableWeeks: list[int] = Field(default_factory=list)
 
 
-class CommitmentHoursInput(BaseModel):
-    """A student's submitted hours: 0-80 per type, half-hour steps, <=120 total."""
+def _half_hour(v: float) -> float:
+    if round(v * 2) != v * 2:
+        raise ValueError("Hours must be in half-hour steps.")
+    return v
 
+
+class ActivityInput(BaseModel):
+    """One extracurricular activity: a type from the class's list, never free text."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(min_length=1, max_length=60)
+    hours: float = Field(ge=0, le=40)
+
+    @field_validator("hours")
+    @classmethod
+    def _step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class OtherClassInput(BaseModel):
+    """One other class. The name is the only free text: a course code or short title."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=40)
+    credits: float = Field(ge=0, le=10)
+    class_time: float = Field(ge=0, le=20)
+
+    @field_validator("name")
+    @classmethod
+    def _trim(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Enter a course code or short title.")
+        return v
+
+    @field_validator("class_time")
+    @classmethod
+    def _step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class WeeklyHoursInput(BaseModel):
+    """Hours a weekly update replaces. The study plan is baseline-only, so it is refused here."""
+
+    model_config = ConfigDict(extra="forbid")
     work: float = Field(0, ge=0, le=80)
     childcare: float = Field(0, ge=0, le=80)
     eldercare: float = Field(0, ge=0, le=80)
+    activities: list[ActivityInput] = Field(default_factory=list, max_length=10)
+    other_classes: list[OtherClassInput] = Field(default_factory=list, max_length=10)
 
     @field_validator("work", "childcare", "eldercare")
     @classmethod
     def _half_hour_steps(cls, v: float) -> float:
-        if round(v * 2) != v * 2:
-            raise ValueError("Hours must be in half-hour steps.")
-        return v
+        return _half_hour(v)
 
-    @model_validator(mode="after")
-    def _check_total(self) -> CommitmentHoursInput:
-        if self.work + self.childcare + self.eldercare > 120:
-            raise ValueError("Total hours across work, childcare and eldercare cannot exceed 120.")
-        return self
+
+class CommitmentHoursInput(WeeklyHoursInput):
+    """A semester baseline: the weekly hours plus the study plan (minimums are checked against class settings)."""
+
+    study_this: float = Field(0, ge=0, le=120)
+    study_other: float = Field(0, ge=0, le=120)
+
+    @field_validator("study_this", "study_other")
+    @classmethod
+    def _study_step(cls, v: float) -> float:
+        return _half_hour(v)
+
+
+class ActivityType(BaseModel):
+    id: str
+    label: str
+    hidden: bool = False
+
+
+class CommitmentSettings(BaseModel):
+    credits: float | None = None
+    class_time: float | None = None
+    study_ratio: float = 2
+    activity_types: list[ActivityType]
+    ready: bool = False
+
+
+class ActivityTypeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, max_length=40)
+    label: str = Field(min_length=1, max_length=40)
+    hidden: bool = False
+
+
+class CommitmentSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    credits: float | None = Field(default=None, gt=0, le=10)
+    class_time: float | None = Field(default=None, ge=0, le=20)
+    study_ratio: float | None = Field(default=None, ge=1, le=4)
+    activity_types: list[ActivityTypeInput] | None = Field(default=None, max_length=30)
+
+    @field_validator("study_ratio", "class_time")
+    @classmethod
+    def _step(cls, v: float | None) -> float | None:
+        return v if v is None else _half_hour(v)
 
 
 class BaselineDecisionRequest(BaseModel):
     decision: Literal["approved", "rejected"]
     effectiveFromWeek: int | None = None
+    message: str | None = Field(default=None, max_length=500)
 
 
 class PendingBaseline(BaseModel):
     baseline: Baseline
     student_id: str
     display_name: str
+    weekly_total: float
+    workload_band: Literal["on_track", "could_help", "needs_support"]
+    flagged: bool
+
+
+class TimeRange(BaseModel):
+    label: str
+    count: int
+    mine: bool
+
+
+class TimeCategory(BaseModel):
+    key: str
+    label: str
+    ranges: list[TimeRange]
+
+
+class TimeDistribution(BaseModel):
+    week: int
+    categories: list[TimeCategory]
+    not_reported: int
+    you_reported: bool
 
 
 class StudentWeeklyUpdate(BaseModel):
@@ -298,55 +410,79 @@ class StudentWeeklyUpdate(BaseModel):
     display_name: str
 
 
-class Signal(BaseModel):
+class Note(BaseModel):
+    id: str
+    authorId: str
+    authorName: str
+    authorRole: Literal["instructor", "advisor"]
+    body: str
+    goalAgreed: str | None = None
+    goalMetAt: str | None = None
+    createdAt: str
+
+
+class NoteRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+    goalAgreed: str | None = Field(default=None, max_length=140)
+
+    @field_validator("body", "goalAgreed", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class NotePatch(BaseModel):
+    goalMet: Literal[True]
+
+
+class LevelView(BaseModel):
+    key: Literal["on_track", "check_in", "support_recommended", "priority_support"]
+    label: str
+    code: str
+
+
+class FocusAreaView(BaseModel):
     key: str
     label: str
-    active: bool
-    on: bool
-    summary: str
-    evidence: list[dict[str, str]]
+    goal: str
 
 
-class RiskMetrics(BaseModel):
-    declineRun: int = 0
-    missedAssignments: int = 0
-    attendancePct: float | None = None
-    participationPct: float | None = None
-    projected: float | None = None
+class WorkloadView(BaseModel):
     hours: float | None = None
-    missingRun: int = 0
+    band: Literal["on_track", "could_help", "needs_support", "not_reported"]
 
 
-class RiskThresholds(BaseModel):
-    declineWeeks: int = 3
-    missedAssignments: int = 2
-    attendancePct: float = 70
-    participationPct: float = 50
-    projectedGrade: float = 60
-    commitmentHours: float = 20
-    missingWeeks: int = 2
+class ClassViewRow(BaseModel):
+    studentId: str
+    displayName: str
+    score: float | None = None
+    band: BandLabel | None = None
+    movement: str | None = None
+    forecast: ForecastView
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    workload: WorkloadView
+    approval: Literal["approved", "pending", "rejected", "none"]
 
 
-class RiskSettings(BaseModel):
-    thresholds: RiskThresholds = Field(default_factory=RiskThresholds)
-    active: dict[str, bool] = Field(default_factory=lambda: {
-        "downward_trend": True, "missed_engagement": True, "low_projected_grade": True,
-        "heavy_commitments": True, "missing_data": True})
-
-
-class RiskSettingsPatch(BaseModel):
-    thresholds: dict[str, float | int] | None = None
-    active: dict[str, bool] | None = None
+class ClassView(BaseModel):
+    classId: str
+    week: int
+    students: list[ClassViewRow]
 
 
 class DigestRow(BaseModel):
-    student_id: str
-    display_name: str
-    level: str
-    status: Literal["new", "still", "cleared"]
-    priorLevel: str | None = None
-    signals: list[str] = Field(default_factory=list)
+    studentId: str
+    displayName: str
+    classId: str
+    className: str
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    status: Literal["new", "still", "back_on_track"]
+    statusLabel: str
+    progressNote: str | None = None
     notes: int = 0
+    referrals: int = 0
 
 
 class DigestGroup(BaseModel):
@@ -354,51 +490,13 @@ class DigestGroup(BaseModel):
     className: str
     week: int
     comparedWith: int | None = None
-    rows: list[DigestRow] = Field(default_factory=list)
+    header: str
+    message: str | None = None
+    rows: list[DigestRow]
 
 
-class Digest(BaseModel):
-    instructorId: str
-    groups: list[DigestGroup] = Field(default_factory=list)
-    computedAt: str
-
-
-class Note(BaseModel):
-    id: str
-    instructor_id: str
-    class_id: str
-    student_id: str
-    body: str
-    created_at: str
-
-
-class NoteRequest(BaseModel):
-    body: str
-
-
-class RiskRecord(BaseModel):
-    classId: str
-    className: str
-    student_id: str
-    display_name: str
-    week: int
-    level: str
-    oneAway: str | None = None
-    signals: list[Signal]
-    metrics: RiskMetrics
-    thresholds: RiskThresholds
-    history: list[dict[str, Any]] = Field(default_factory=list)
-    notes: list[Note] = Field(default_factory=list)
-
-
-class Standing(BaseModel):
-    student_id: str
-    display_name: str
-    week: int
-    level: str
-    signals: list[Signal]
-    metrics: RiskMetrics
-    help: str
+class StaffDigest(BaseModel):
+    groups: list[DigestGroup]
 
 
 class RefreshResult(BaseModel):
@@ -412,3 +510,154 @@ class StatusResult(BaseModel):
     stale: bool = False
     issues: list[Issue] = Field(default_factory=list)
     source: SourceInfo
+
+
+class ResourceView(BaseModel):
+    id: str
+    name: str
+    description: str
+    category: str
+    location: str
+    link: str
+    hours: str
+    contact: str
+    cost: str
+    audience: str
+
+
+class ReferredResource(ResourceView):
+    message: str | None
+    referredAt: str
+
+
+class SuggestionGroup(BaseModel):
+    heading: str
+    resources: list[ResourceView]
+
+
+class MyResources(BaseModel):
+    directory: list[ResourceView]
+    suggestedForYou: list[SuggestionGroup]
+    suggestedByInstructor: list[ReferredResource]
+
+
+class ReferralRequest(BaseModel):
+    resource_ids: list[str]
+    message: str | None = None
+
+
+class Referral(BaseModel):
+    id: str
+    class_id: str
+    student_id: str
+    resource: ResourceView
+    message: str | None
+    created_at: str
+
+
+class ClassSettings(BaseModel):
+    show_focus: bool
+
+
+class ClassSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    show_focus: bool
+
+
+class MyFocusItem(BaseModel):
+    label: str
+    goal: str
+
+
+class GoalMet(BaseModel):
+    factor: str
+    text: str
+
+
+class MyFocus(BaseModel):
+    enabled: bool
+    strengths: list[str] | None = None
+    focus: MyFocusItem | None = None
+    goalMetAcknowledgement: GoalMet | None = None
+
+
+class FactorRecent(BaseModel):
+    week: int
+    value: float | None = None
+
+
+class FactorRow(BaseModel):
+    key: str
+    label: str
+    opposite: str
+    band: Literal["on_track", "could_help", "needs_support", "not_reported"]
+    bandLabel: str
+    code: str
+    value: float | None = None
+    unit: str
+    baseline: str
+    recent: list[FactorRecent]
+
+
+class LegendRow(BaseModel):
+    key: str
+    label: str
+    text: str
+
+
+class HoursRow(BaseModel):
+    key: str
+    label: str
+    hours: float
+
+
+class ReportActivity(BaseModel):
+    type: str
+    label: str
+    hours: float
+
+
+class StudyPlan(BaseModel):
+    thisHours: float
+    thisMinimum: float | None = None
+    otherHours: float
+    otherMinimum: float | None = None
+
+
+class ReportMessage(BaseModel):
+    body: str
+    at: str | None = None
+
+
+class ReportContext(BaseModel):
+    reported: bool
+    totalHours: float | None = None
+    categories: list[HoursRow]
+    activities: list[ReportActivity]
+    otherClasses: list[OtherClass]
+    studyPlan: StudyPlan | None = None
+    messages: list[ReportMessage]
+
+
+class HistoryRow(BaseModel):
+    week: int
+    level: LevelView | None = None
+    focusArea: str | None = None
+
+
+class SupportReport(BaseModel):
+    classId: str
+    studentId: str
+    displayName: str
+    week: int
+    level: LevelView | None = None
+    focusArea: FocusAreaView | None = None
+    focusText: str
+    moveUp: str | None = None
+    forecast: ForecastView
+    factors: list[FactorRow]
+    legend: list[LegendRow]
+    context: ReportContext
+    history: list[HistoryRow]
+    notes: list[Note]
+    referrals: list[Referral]

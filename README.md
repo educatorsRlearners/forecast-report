@@ -1,11 +1,11 @@
 <div align="center">
 
-# League Table
+# Forecast Report
 
-> A live scoreboard that ranks a university class fairly and shows every student how the score was worked out.
+> A private progress and support tool for a university class. Formerly League Table; the refactor is under way, and the text below still describes League Table.
 
-[![CI](https://github.com/educatorsRlearners/league-table/actions/workflows/ci.yml/badge.svg)](https://github.com/educatorsRlearners/league-table/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/educatorsRlearners/league-table)](LICENSE)
+[![CI](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml/badge.svg)](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/educatorsRlearners/forecast-report)](LICENSE)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
@@ -40,23 +40,33 @@ docker compose down
 ```
 
 ### Local   
-Install [uv](https://docs.astral.sh/uv/) and `make`, then run two commands:
+Install [uv](https://docs.astral.sh/uv/), Node 22, and `make`, then run two commands:
 
 ```sh
 make install
 make run
 ```
 
-`make run` serves the app at <http://localhost:8000> on in-memory SQLite, so each run starts empty and reseeds.
+`make run` builds the React app into `frontend/dist/` (`make build-frontend`) and serves it with the API at <http://localhost:8000> on in-memory SQLite, so each run starts empty and reseeds. FastAPI serves the built files, so the browser talks to one origin.
+
+To work on the frontend with hot reload, run the backend (`make run`) and, in a second terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+The Vite dev server at <http://localhost:5173> proxies the API paths to `localhost:8000`. After you change `openapi.yaml`, run `npm run gen:api` in `frontend/` to regenerate the typed client in `frontend/src/api/schema.d.ts`; `make check` fails if that file is stale.
 
 ## Usage example
 
 Open <http://localhost:8000>. The API docs are at <http://localhost:8000/docs>. The app seeds two demo classes of 24 students each (PHYS 204 and DATA 118).
 
-Sign in on the login screen as `i1` (the instructor) or `s01` (a student in class `c1`), or call the API with the same value as a Bearer token:
+Sign in with an access code. The sign-in screen lists the demo codes: `i1` (the instructor), `s01` (a student in class `c1`), and `t01` (a student in class `c2`). The same value works as a Bearer token for the API:
 
 ```sh
-curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/ranking?week=w5"
+curl -H "Authorization: Bearer i1" "http://localhost:8000/me"
 ```
 
 The demo tokens are public and unsigned; a production deployment needs signed identity tokens.
@@ -74,7 +84,7 @@ Reference docs:
 ## Development setup
 
 ```sh
-make check      # lint, backend and frontend tests, and compose port guard; CI runs this
+make check      # lint, typecheck, backend and frontend tests, and compose port guard; CI runs this (needs Node 22)
 make test-all   # every suite; needs Docker and Node
 ```
 
@@ -88,7 +98,7 @@ Distributed under the MIT license. See [LICENSE](LICENSE).
 
 ## Contributing
 
-1. Fork the repository (<https://github.com/educatorsRlearners/league-table/fork>).
+1. Fork the repository (<https://github.com/educatorsRlearners/forecast-report/fork>).
 2. Create a branch (`git checkout -b feat/42-my-change`).
 3. Commit your changes (`git commit -am 'Feature: Describe the change (#42)'`).
 4. Push to the branch (`git push origin feat/42-my-change`).

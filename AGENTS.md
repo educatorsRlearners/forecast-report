@@ -12,7 +12,7 @@ Use the plugins found in .claude/
 
 ## Project docs
 
-League Table is a live class scoreboard: a FastAPI backend with a Postgres-backed store, and a browser frontend served from the same origin. See [README.md](README.md) for what it does and how to run it.
+Forecast Report is a private progress and support tool for one university class: a FastAPI backend with a Postgres-backed store, and a browser frontend served from the same origin. It is being refactored from League Table (tag `v1-league-table`); until the phases in the spec land, the code still behaves as League Table. See [README.md](README.md) for how to run it.
 
 - [Product spec](_docs/spec.md): goals, scoring rules, data model, phasing and acceptance criteria
 - [Process](_docs/process.md): task lifecycle, orchestrator and rules. Tasks are GitHub issues.

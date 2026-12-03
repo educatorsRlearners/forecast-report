@@ -17,6 +17,17 @@ RUN uv sync --frozen --no-install-project --no-dev
 COPY backend/app ./app
 RUN uv sync --frozen --no-dev
 
+# --- Frontend build stage: compile the React app to static files -------------
+FROM node:22-slim AS frontend-build
+
+WORKDIR /app/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
 # --- Runtime stage -------------------------------------------------------------
 FROM python:3.13-slim AS runtime
 
@@ -26,7 +37,7 @@ WORKDIR /app
 
 COPY --from=backend-build /app/backend/.venv /app/backend/.venv
 COPY backend/app /app/backend/app
-COPY frontend /app/frontend
+COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 
 ENV PATH="/app/backend/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1

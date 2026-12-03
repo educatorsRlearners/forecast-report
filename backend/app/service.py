@@ -1,4 +1,4 @@
-"""Snapshot cache + shared ranking/risk helpers. Mirrors api.js load()/buildRows."""
+"""Snapshot cache + shared score helpers."""
 
 from __future__ import annotations
 
@@ -8,32 +8,28 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
+from app import support
+from app.commitments import reported, resolve_week, weekly_total, workload_band
 from app.datasource import DataSource, Snapshot, SourceUnavailable
 from app.errors import ClassNotFound, RefreshTooSoon
+from app.forecast import TERM_WEEKS, Forecaster, SimpleProjection
 from app.models import Issue, Week
-from app.risk import evaluate_signals
 from app.scoring import (
-    adjust,
-    commitment_factor,
-    display_name,
-    gap_to_below,
-    gap_to_next,
-    mean,
+    DEFAULT_BANDS,
+    band_index,
+    band_label,
+    band_view,
+    build_progress,
+    movement,
     normalise_weights,
-    rank_rows,
-    resolve_hours,
+    pass_mark,
     score_student,
-    weighted_hours,
+    term_to_date_score,
 )
 
 CACHE_TTL_SECONDS = 60
 REFRESH_COOLDOWN_SECONDS = 10
-DEFAULT_ROLLING_N = 4
-LEVEL_ORDER = ["Not flagged", "Watch", "At risk", "High risk"]
 COMPLETE_WEEK_SHARE = 0.8  # a week is "complete" once it has this share of the busiest week's entries
-DEFAULT_TYPE_WEIGHTS = {"work": 1, "childcare": 1, "eldercare": 1}
-DEFAULT_COMMITMENT_RATE = 0.01
-DEFAULT_COMMITMENT_CAP = 1.25
 
 Clock = Callable[[], float]
 
@@ -54,17 +50,6 @@ def data_check(students, entries) -> list[Issue]:
             issues.append(Issue(level="warning", where=e.id,
                                 message=f"{e.student_id}: {e.earned:g} earned of {e.possible:g} possible"))
     return issues
-
-
-def window_weeks(weeks, week_id: str, window_mode: str, rolling_n: int = DEFAULT_ROLLING_N):
-    idx = next((i for i, w in enumerate(weeks) if w.id == week_id), -1)
-    if idx < 0:
-        return []
-    if window_mode == "cumulative":
-        return weeks[: idx + 1]
-    if window_mode == "rolling":
-        return weeks[max(0, idx + 1 - rolling_n): idx + 1]
-    return [weeks[idx]]
 
 
 def latest_complete_week_id(snapshot: Snapshot) -> str | None:
@@ -118,108 +103,157 @@ def editable_week_numbers(weeks: list[Week], now: float) -> list[int]:
     return sorted(n for n in (current - 1, current) if n in numbers)
 
 
-def resolved_weights(snapshot: Snapshot, keys: list[str], override: dict | None) -> dict:
+def class_bands(snapshot: Snapshot) -> list[dict]:
+    return snapshot.settings.get("bands") or DEFAULT_BANDS
+
+
+def class_weights(snapshot: Snapshot) -> dict:
     defaults = {c.key: c.default_weight for c in snapshot.criteria}
-    base = override if override is not None else (snapshot.settings.get("weights") or defaults)
-    return normalise_weights({k: (base.get(k, 0) or 0) for k in keys})
+    return normalise_weights(snapshot.settings.get("weights") or defaults)
 
 
-def student_weeks(snapshot: Snapshot, student, wks, criteria, criteria_keys: list[str], weights: dict):
-    baseline = active_baseline(snapshot.baselines, student.id)
-    updates = [u for u in snapshot.weekly_updates if u["student_id"] == student.id]
-    type_weights = snapshot.settings.get("typeWeights", DEFAULT_TYPE_WEIGHTS)
-    rate = snapshot.settings.get("rate", DEFAULT_COMMITMENT_RATE)
-    cap = snapshot.settings.get("cap", DEFAULT_COMMITMENT_CAP)
-    out = []
-    for w in wks:
-        entries = [e for e in snapshot.entries
-                   if e.week_id == w.id and e.student_id == student.id and e.criterion_key in criteria_keys]
-        if not entries:
+def _criteria_view(snapshot: Snapshot) -> list[dict]:
+    return [{"key": c.key, "label": c.label} for c in snapshot.criteria]
+
+
+def _entries_by_student_week(snapshot: Snapshot) -> dict[str, dict[str, list]]:
+    grouped: dict[str, dict[str, list]] = {}
+    for e in snapshot.entries:
+        grouped.setdefault(e.student_id, {}).setdefault(e.week_id, []).append(
+            {"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible})
+    return grouped
+
+
+def weekly_results(snapshot: Snapshot, student, up_to_week: int, grouped: dict | None = None) -> dict[int, dict]:
+    """score_student's output for each week up to `up_to_week` in which the student has entries.
+    Weeks before the student joined, or with no entries, are left out (never scored as 0)."""
+    by_week = (grouped if grouped is not None else _entries_by_student_week(snapshot)).get(student.id, {})
+    weights = class_weights(snapshot)
+    criteria = _criteria_view(snapshot)
+    joined = getattr(student, "joined_week", 1) or 1
+    return {w.week_number: score_student(entries=by_week[w.id], criteria=criteria, weights=weights)
+            for w in snapshot.weeks if joined <= w.week_number <= up_to_week and w.id in by_week}
+
+
+FORECASTER: Forecaster = SimpleProjection()  # the method behind the forecast; a test can swap it
+FORECAST_UNAVAILABLE = "Forecast available from week 3"
+FORECAST_CAPTION = ("A projection from your scores so far this term, assuming things carry on as they are. "
+                    "It is not a prediction about you, and it changes as you go.")
+
+
+def forecast_view(weekly: dict[int, dict], week: int, bands: list[dict], term_band: dict | None) -> dict:
+    """The forecast as the student sees it: a band range or a message, never a number.
+    In the last week it is replaced by the final term-to-date band."""
+    if week >= TERM_WEEKS and term_band is not None:
+        return {"state": "final", "label": f"Final band: {term_band['label']}", "message": None, "caption": None}
+    scores = {w: r["score"] for w, r in weekly.items() if r["score"] is not None}
+    result = FORECASTER.forecast(scores, week, bands)
+    if result.low_band is None or result.high_band is None:
+        return {"state": "unavailable", "label": None, "message": FORECAST_UNAVAILABLE, "caption": None}
+    low, high = bands[result.low_band], bands[result.high_band]
+    label = band_label(low) if low == high else f"{low['lower']}-{high['upper']}"
+    return {"state": "available", "label": f"{label} likely", "message": None, "caption": FORECAST_CAPTION}
+
+
+def student_progress(snapshot: Snapshot, student, week: int) -> dict:
+    weekly = weekly_results(snapshot, student, week)
+    bands = class_bands(snapshot)
+    body = build_progress(weekly=weekly, week=week, criteria=_criteria_view(snapshot), weights=class_weights(snapshot),
+                          bands=bands)
+    return {"classId": snapshot.class_id, "studentId": student.id, **body,
+            "forecast": forecast_view(weekly, week, bands, body["band"])}
+
+
+def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | None = None) -> dict:
+    """Anonymous counts per band as of `week`. Nothing here identifies a student."""
+    bands = class_bands(snapshot)
+    counts = [0] * len(bands)
+    no_score = 0
+    own: int | None = None
+    grouped = _entries_by_student_week(snapshot)
+    for s in snapshot.students:
+        if not s.active:
             continue
-        result = score_student(entries=[{"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible}
-                                        for e in entries],
-                               criteria=[{"key": c.key, "label": c.label} for c in criteria],
-                               weights=weights)
-        if result["score"] is None:
-            continue
-        resolved = resolve_hours(baseline=baseline, weekly_updates=updates, week_number=w.week_number)
-        h = weighted_hours(resolved["hours"], type_weights)
-        factor = commitment_factor(h, rate, cap)
-        adj = adjust(result["score"], factor)
-        out.append({
-            "week_id": w.id, "week_number": w.week_number, "raw": result["score"],
-            "hours": resolved["hours"], "hours_source": resolved["source"],
-            "weighted_hours": h, "factor": factor, "adjusted": adj["adjusted"], "capped": adj["capped"],
-            "parts": result["parts"], "missingKeys": result["missingKeys"],
-        })
+        i = band_index(bands, term_to_date_score(weekly_results(snapshot, s, week, grouped), week))
+        if i is None:
+            no_score += 1
+        else:
+            counts[i] += 1
+        if s.id == caller_student_id:
+            own = i
+    out = {
+        "classId": snapshot.class_id,
+        "week": week,
+        "bands": [{"label": band_label(b), "lower": b["lower"], "upper": b["upper"], "count": counts[i]}
+                  for i, b in reversed(list(enumerate(bands)))],
+        "noScore": no_score,
+    }
+    if caller_student_id is not None:
+        out["yourBand"] = None if own is None else band_label(bands[own])
     return out
 
 
-def build_rows(snapshot: Snapshot, *, week_id: str, window_mode: str = "week",
-               rolling_n: int = DEFAULT_ROLLING_N, weights: dict, criteria_keys: list[str],
-               name_mode: str = "full") -> list[dict]:
-    criteria = [c for c in snapshot.criteria if c.key in criteria_keys]
-    wks = window_weeks(snapshot.weeks, week_id, window_mode, rolling_n)
-    tie_breakers = snapshot.settings.get("tieBreakers", []) or []
+def _student_data(snapshot: Snapshot, student, week: int, grouped: dict, weekly: dict[int, dict],
+                  week_of: dict[str, int], hours: float | None) -> support.StudentData:
+    tallies: dict[str, list] = {}  # key -> [earned, possible, latest week, weekly possible]
+    entry_weeks: set[int] = set()
+    for week_id, rows in grouped.get(student.id, {}).items():
+        n = week_of.get(week_id)
+        if n is None or n > week:
+            continue
+        entry_weeks.add(n)
+        for e in rows:
+            if e["earned"] is None or e["possible"] is None:
+                continue
+            t = tallies.setdefault(e["criterion_key"], [0, 0, 0, 0])
+            t[0] += e["earned"]
+            t[1] += e["possible"]
+            if n >= t[2]:
+                t[2], t[3] = n, e["possible"]
+    return support.StudentData(
+        weekly_scores={w: r["score"] for w, r in weekly.items() if r["score"] is not None},
+        tallies={k: support.Tally(t[0], t[1], t[3]) for k, t in tallies.items()},
+        entry_weeks=frozenset(entry_weeks), joined_week=getattr(student, "joined_week", 1) or 1, hours=hours)
+
+
+def _approval_status(snapshot: Snapshot, student_id: str) -> str:
+    rows = [b["status"] for b in snapshot.baselines if b["student_id"] == student_id]
+    if not rows:
+        return "none"
+    return "approved" if rows[-1] == "superseded" else rows[-1]
+
+
+def class_support(snapshot: Snapshot, class_time: float | None, week: int, only: str | None = None) -> list[dict]:
+    """One row per active student who has joined by `week`: score, band, movement, forecast, support
+    (level, focus area) and workload. A week in which nobody has entries has no score and no level."""
+    bands = class_bands(snapshot)
+    mark = pass_mark(bands)
+    grouped = _entries_by_student_week(snapshot)
+    week_of = {w.id: w.week_number for w in snapshot.weeks}
+    class_weeks = {week_of[e.week_id] for e in snapshot.entries if e.week_id in week_of}
+    has_data = week in class_weeks
     rows = []
     for s in snapshot.students:
-        week_rows = student_weeks(snapshot, s, wks, criteria, criteria_keys, weights)
-        if not week_rows:
+        if not s.active or (getattr(s, "joined_week", 1) or 1) > week or only not in (None, s.id):
             continue
-        last = week_rows[-1]
-        norm_by_key = {p["key"]: (p["normalised"] if p["normalised"] is not None else -1) for p in last["parts"]}
+        mine = [b for b in snapshot.baselines if b["student_id"] == s.id]
+        resolved = resolve_week(mine, [u for u in snapshot.weekly_updates if u["student_id"] == s.id], week)
+        hours = weekly_total(resolved["hours"], class_time) if reported(resolved["source"]) else None
+        weekly = weekly_results(snapshot, s, week, grouped)
+        result = support.evaluate(_student_data(snapshot, s, week, grouped, weekly, week_of, hours),
+                                  class_weeks, week, mark)
+        score = term_to_date_score(weekly, week) if has_data else None
+        if not has_data:
+            result = support.unreported(result)
+        before = term_to_date_score(weekly, week - 1) if week > 1 else None
         rows.append({
-            "student_id": s.id,
-            "display_name": display_name({"display_name": s.display_name, "nickname": s.nickname}, name_mode),
-            "full_name": s.display_name,
-            "score": mean([r["adjusted"] for r in week_rows]),
-            "raw": mean([r["raw"] for r in week_rows]),
-            "factor": mean([r["factor"] for r in week_rows]),
-            "weighted_hours": mean([r["weighted_hours"] for r in week_rows]),
-            "capped": any(r["capped"] for r in week_rows),
-            "hours_source": last["hours_source"],
-            "weeks": week_rows,
-            "parts": last["parts"],
-            "missingKeys": last["missingKeys"],
-            "normalisedByKey": norm_by_key,
-        })
-    ranked = rank_rows(rows, tie_breakers)
-    for i, r in enumerate(ranked):
-        r["gap_to_next"] = gap_to_next(ranked, i)
-        r["gap_to_below"] = gap_to_below(ranked, i)
-    return ranked
-
-
-def risk_weekly(snapshot: Snapshot, student, up_to_week: int) -> list[dict]:
-    defaults = {c.key: c.default_weight for c in snapshot.criteria}
-    w100 = normalise_weights(snapshot.settings.get("weights") or defaults)
-    out = []
-    for w in snapshot.weeks:
-        joined = getattr(student, "joined_week", 1) or 1
-        if not (joined <= w.week_number <= up_to_week):
-            continue
-        entries = [e for e in snapshot.entries if e.week_id == w.id and e.student_id == student.id]
-        by_key: dict[str, dict] = {}
-        for e in entries:
-            slot = by_key.setdefault(e.criterion_key, {"earned": 0, "possible": 0})
-            slot["earned"] += e.earned or 0
-            slot["possible"] += e.possible or 0
-        result = None
-        if entries:
-            result = score_student(
-                entries=[{"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible} for e in entries],
-                criteria=[{"key": c.key, "label": c.label} for c in snapshot.criteria],
-                weights=w100)
-        out.append({"week_number": w.week_number, "raw": result["score"] if result else None,
-                    "hasEntries": len(entries) > 0, "byKey": by_key})
-    return out
-
-
-def hours_at(snapshot: Snapshot, student, week_number: int) -> float:
-    baseline = active_baseline(snapshot.baselines, student.id)
-    updates = [u for u in snapshot.weekly_updates if u["student_id"] == student.id]
-    resolved = resolve_hours(baseline=baseline, weekly_updates=updates, week_number=week_number)
-    return weighted_hours(resolved["hours"], snapshot.settings.get("typeWeights", {}))
+            "student": s, "score": score, "band": band_view(bands, score),
+            "movement": movement(bands, score, before) if week > 1 and has_data else None,
+            "forecast": forecast_view(weekly, week, bands, band_view(bands, score)),
+            "support": result, "hours": hours,
+            "workload": workload_band(hours) if hours is not None else "not_reported",
+            "approval": _approval_status(snapshot, s.id)})
+    return rows
 
 
 class LeagueService:
@@ -292,16 +326,3 @@ class LeagueService:
         return Snapshot(at=self._clock(), class_id=class_id, students=students, criteria=criteria,
                         weeks=weeks, entries=entries, baselines=baselines, weekly_updates=updates,
                         settings=settings, issues=issues, stale=False)
-
-    def evaluate_class(self, class_id: str, up_to_week: int | None = None) -> dict:
-        snap = self.snapshot(class_id)
-        risk_settings = self.store.get_risk_settings(class_id)
-        week = up_to_week if up_to_week is not None else evaluation_week_number(snap)
-        rows = []
-        for s in snap.students:
-            weekly = risk_weekly(snap, s, week)
-            ev = evaluate_signals(weekly=weekly, hours=hours_at(snap, s, week),
-                                  thresholds=risk_settings["thresholds"], active=risk_settings["active"])
-            rows.append({"student_id": s.id, "display_name": s.display_name,
-                         "week_number": week, **ev})
-        return {"week": week, "settings": risk_settings, "rows": rows}

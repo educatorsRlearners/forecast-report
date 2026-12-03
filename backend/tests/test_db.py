@@ -57,6 +57,28 @@ def test_old_weekly_updates_table_gains_superseded_by_column(tmp_path):
     assert "superseded_by" in {c["name"] for c in inspect(store._engine).get_columns("weekly_updates")}
 
 
+def test_old_notes_table_gains_goal_and_role_columns(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'notes.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE notes (pk INTEGER PRIMARY KEY AUTOINCREMENT, id VARCHAR, instructor_id VARCHAR, "
+            "class_id VARCHAR, student_id VARCHAR, body TEXT, created_at VARCHAR)"))
+        conn.execute(text("INSERT INTO notes (id, instructor_id, class_id, student_id, body, created_at) "
+                          "VALUES ('n1', 'i1', 'c1', 's13', 'old', '2025-11-03T11:20:00Z')"))
+    engine.dispose()
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
+    assert {"author_role", "goal_agreed", "goal_met_at"} <= {c["name"] for c in inspect(store._engine).get_columns("notes")}
+    [note] = store.list_notes("c1", "s13")
+    assert (note["author_role"], note["goal_agreed"], note["goal_met_at"]) == ("instructor", None, None)
+    store._engine.dispose()
+    SqlAlchemyStore(database_url=url, class_ids=["c1"])._engine.dispose()  # a second start is a no-op
+
+
 def test_resolve_database_url_leaves_explicit_driver_alone():
     assert resolve_database_url("postgresql+psycopg2://user:pw@host:5432/db") == (
         "postgresql+psycopg2://user:pw@host:5432/db"
@@ -93,3 +115,62 @@ def test_pre_ping_replaces_stale_pooled_connection():
     with engine.connect() as c:
         assert c.execute(text("select 1")).scalar() == 1
         assert c.connection.dbapi_connection is not stale_dbapi
+
+
+def test_v1_league_settings_columns_are_dropped_and_settings_still_save(tmp_path):
+    """A database made by the v1 build has four extra NOT NULL columns; the new build drops them."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'v1.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE league_settings (class_id VARCHAR NOT NULL PRIMARY KEY, type_weights JSON NOT NULL, "
+            "rate FLOAT NOT NULL, cap FLOAT NOT NULL, tie_breakers JSON NOT NULL, weights JSON)"
+        ))
+        conn.execute(text(
+            "INSERT INTO league_settings VALUES ('c1', '{\"work\": 2}', 0.02, 1.5, '[\"homework\"]', '{\"homework\": 100}')"
+        ))
+    engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c9"])
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
+    assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "bands": None}  # existing data kept
+    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}, "bands": None}
+    assert store.get_league_settings("c-new") == {"weights": None, "bands": None}  # a new row inserts without the old columns
+    store._engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])  # a second start is a no-op
+    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}, "bands": None}
+
+
+def test_fresh_database_has_no_retired_league_settings_columns():
+    from sqlalchemy import inspect
+
+    from app.store import SqlAlchemyStore
+
+    store = SqlAlchemyStore(class_ids=["c1"])
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
+
+
+def test_stored_risk_settings_are_ignored_on_open(tmp_path):
+    """A database made before risk settings were removed still holds the table; the store leaves it alone."""
+    from sqlalchemy import create_engine, text
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE risk_settings (class_id VARCHAR NOT NULL PRIMARY KEY, thresholds JSON, active JSON)"))
+        conn.execute(text("INSERT INTO risk_settings VALUES ('c1', '{\"attendancePct\": 70}', '{}')"))
+    engine.dispose()
+
+    store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
+    assert store.get_league_settings("c1") == {"weights": None, "bands": None}
+    assert not hasattr(store, "get_risk_settings")
+    with store._engine.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM risk_settings")).scalar() == 1
+    store._engine.dispose()

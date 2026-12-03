@@ -3,22 +3,23 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.deps import AppContext, set_ctx
 from app.errors import install_handlers
-from app.routers import classes, data, ranking, risk
+from app.routers import classes, commitments, data, notes, resources, scores, support
 from app.service import LeagueService
 from app.store import SqlAlchemyStore
 
-FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
-FRONTEND_PAGE = "/League%20Table.dc.html"
+# The built React app (`npm run build` in frontend/). In the Docker image it is
+# copied to /app/frontend/dist.
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 DESCRIPTION = """\
-Backend contract derived exclusively from the frontend API client
-(`frontend/services/api.js`, `mockSource.js`, `scoring.js`, `risk.js`,
-`tests.js`, and callers in `frontend/League Table.dc.html`).
+Backend contract for the League Table web app (the React client in `frontend/`
+generates its types from this document). Every client route lives under
+`/app/`, so none collides with a path below.
 """
 
 
@@ -38,7 +39,7 @@ def create_app(
         if store is None:
             store = SqlAlchemyStore(database_url=database_url, class_ids=[c.id for c in toy.db.classes], seed=toy.seed)
     app = FastAPI(
-        title="League Table Backend (as expected by frontend/services/api.js)",
+        title="League Table Backend",
         version="1.0.0",
         description=DESCRIPTION,
         servers=[{"url": "http://localhost:8000"}],
@@ -48,7 +49,7 @@ def create_app(
     app.state.ctx = ctx
     install_handlers(app)
 
-    for module in (classes, ranking, risk, data):
+    for module in (classes, commitments, notes, resources, scores, support, data):
         app.include_router(module.router)
 
     # Align the served OpenAPI with openapi.yaml: global Bearer auth.
@@ -78,9 +79,16 @@ def create_app(
     app.state.telemetry = setup_telemetry(app, getattr(store, "_engine", None), exporters=telemetry_exporters)
 
     if frontend_dir is not None and Path(frontend_dir).exists():
-        @app.get("/", include_in_schema=False)
-        def root():
-            return RedirectResponse(FRONTEND_PAGE)
+        index_html = Path(frontend_dir) / "index.html"
 
+        # The single-page app: "/" and every client route under /app/ get
+        # index.html so a deep link survives a reload.
+        @app.get("/", include_in_schema=False)
+        @app.get("/app", include_in_schema=False)
+        @app.get("/app/{client_path:path}", include_in_schema=False)
+        def spa(client_path: str = ""):
+            return FileResponse(index_html)
+
+        # Built files (/assets/..., favicon). A missing file is a 404, never index.html.
         app.mount("/", StaticFiles(directory=frontend_dir), name="frontend")
     return app

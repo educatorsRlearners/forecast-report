@@ -1,0 +1,60 @@
+import type { SupportLevel } from "../api/support";
+
+// A level is never conveyed by colour alone: the chip always carries its text and its code.
+export function LevelChip({ level }: { level: SupportLevel | null }) {
+  if (level === null) return <span>No level</span>;
+  return (
+    <span className={`tag level-chip level-${level.key}`}>
+      {level.label} <span className="level-code">({level.code})</span>
+    </span>
+  );
+}
+
+const WORKLOAD_LABELS: Record<string, { label: string; code: string }> = {
+  on_track: { label: "On track", code: "+" },
+  could_help: { label: "Could help", code: "avg" },
+  needs_support: { label: "Needs support", code: "-" },
+  not_reported: { label: "Not reported", code: "n/a" },
+};
+
+const WORKLOAD_TONE: Record<string, string> = {
+  on_track: "level-on_track",
+  could_help: "level-check_in",
+  needs_support: "level-support_recommended",
+  not_reported: "level-none",
+};
+
+export function WorkloadChip({ band, hours }: { band: string; hours: number | null | undefined }) {
+  const { label, code } = WORKLOAD_LABELS[band] ?? WORKLOAD_LABELS.not_reported;
+  return (
+    <span className={`tag level-chip ${WORKLOAD_TONE[band] ?? "level-none"}`}>
+      {hours != null && <>{hours} h, </>}
+      {label} <span className="level-code">({code})</span>
+    </span>
+  );
+}
+
+export const LEVEL_LEGEND: { level: SupportLevel; text: string }[] = [
+  { level: { key: "on_track", label: "On track", code: "+" }, text: "No factor needs support, and at most one could help." },
+  { level: { key: "check_in", label: "Check-in could help", code: "avg" }, text: "One factor needs support, or two or more could help." },
+  { level: { key: "support_recommended", label: "Support recommended", code: "-" }, text: "Two factors need support." },
+  { level: { key: "priority_support", label: "Priority support", code: "- -" }, text: "Three or more factors need support." },
+];
+
+export function LevelLegend() {
+  return (
+    <section aria-labelledby="level-legend-heading" className="stack">
+      <h2 id="level-legend-heading">Support levels</h2>
+      <ul className="plain-list">
+        {LEVEL_LEGEND.map(({ level, text }) => (
+          <li key={level.key}>
+            <LevelChip level={level} /> {text}
+          </li>
+        ))}
+      </ul>
+      <p className="text-note">
+        These levels are rules applied to this class&apos;s data, not a prediction about a student. Use them to start a conversation.
+      </p>
+    </section>
+  );
+}

@@ -118,8 +118,8 @@ def validate_body(registry, schema_name, payload):
 def test_response_bodies_match_declared_schemas(registry, authed):
     checks = [
         ("Bootstrap", authed.get("/classes/c1/bootstrap")),
-        ("RankingResponse", authed.get("/classes/c1/ranking", params={"week": "w5"})),
-        ("Explainer", authed.get("/classes/c1/explainer")),
+        ("Me", authed.get("/me")),
+        ("Commitments", authed.get("/me/commitments", params={"classId": "c1", "studentId": "s01"})),
     ]
     for schema_name, res in checks:
         assert res.status_code == 200, schema_name
@@ -132,15 +132,15 @@ def test_response_bodies_match_declared_schemas(registry, authed):
 
 def test_schema_check_catches_drift(registry, authed):
     """The check above is only useful if it fails on a mismatched field."""
-    good = authed.get("/classes/c1/ranking", params={"week": "w5"}).json()
-    validate_body(registry, "RankingResponse", good)
+    good = authed.get("/classes/c1/bootstrap").json()
+    validate_body(registry, "Bootstrap", good)
 
     renamed = copy.deepcopy(good)
-    renamed["rows"][0]["socre"] = renamed["rows"][0].pop("score")
+    renamed["criteria"][0]["lable"] = renamed["criteria"][0].pop("label")
     with pytest.raises(ValidationError):
-        validate_body(registry, "RankingResponse", renamed)
+        validate_body(registry, "Bootstrap", renamed)
 
     retyped = copy.deepcopy(good)
-    retyped["weekCount"] = "one"
+    retyped["lastUpdated"] = "yesterday"
     with pytest.raises(ValidationError):
-        validate_body(registry, "RankingResponse", retyped)
+        validate_body(registry, "Bootstrap", retyped)

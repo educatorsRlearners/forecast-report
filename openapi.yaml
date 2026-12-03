@@ -1,29 +1,11 @@
 openapi: 3.1.0
 info:
-  title: League Table Backend (as expected by frontend/services/api.js)
+  title: League Table Backend
   version: 1.0.0
   description: |
-    Backend contract derived exclusively from the frontend API client
-    (`frontend/services/api.js`, `mockSource.js`, `scoring.js`, `risk.js`,
-    `tests.js`, and callers in `frontend/League Table.dc.html`).
-
-    Note on `.claude/settings.json`: it only enables editor plugins
-    (`typescript-lsp`, `code-simplifier`) — there are no extra data-source
-    tools to consult, so this spec is grounded in the files above.
-
-    Conventions used by the frontend:
-    - `createApi({ source, store })` fans out reads to a DataSource
-      (students/criteria/weeks/entries) and an AppStore (settings,
-      commitments, risk, notes). The HTTP surface below is what a FastAPI
-      service must expose to replace it.
-    - Every method sends a `caller` object (`{ role: 'instructor' }` or
-      `{ role: 'student', studentId, classId }`). Over HTTP this maps to the
-      Bearer JWT identity; role/ownership rules are documented per endpoint.
-    - Scores: raw 0-100 weighted sum (missing criteria excluded + rescaled),
-      factor `min(1 + rate*H, cap)`, adjusted `min(100, raw*factor)`.
-      Multi-week windows average weekly adjusted scores.
-    - Ranks are competition ranks (1,1,3), ordered by adjusted, then raw,
-      then configured tie-breakers.
+    Backend contract for the League Table web app (the React client in `frontend/`
+    generates its types from this document). Every client route lives under
+    `/app/`, so none collides with a path below.
 servers:
   - url: http://localhost:8000
 security:
@@ -31,11 +13,12 @@ security:
 tags:
   - name: login
   - name: classes
-  - name: ranking
   - name: students
   - name: commitments
-  - name: risk
+  - name: support
+  - name: notes
   - name: settings
+  - name: scores
   - name: cache
 paths:
   /login/options:
@@ -55,6 +38,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginOptions'
+
+  /me:
+    get:
+      tags: [login]
+      summary: The signed-in caller
+      description: |
+        Any signed-in caller. Returns the role, display name, student id (students
+        only) and the ids of the classes the caller belongs to or teaches, so the
+        browser never parses the token to learn the role. 401 without a valid
+        token, or for a student id that is not on any roster.
+      responses:
+        '200':
+          description: The caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /classes:
     get:
@@ -105,151 +107,10 @@ paths:
         '404': 
           $ref: '#/components/responses/NotFound'
 
-  /classes/{classId}/ranking:
-    get:
-      tags: [ranking]
-      summary: Fully ranked table for a week/window
-      description: |
-        Frontend: `getRanking({ classId, weekId, windowMode, rollingN,
-        criteriaKeys, weights, nameMode, caller })`.
-        Auth: instructor sees full rows (raw/factor/hours); a student caller
-        receives scoped rows (adjusted score + rank only, except own row).
-        Student requesting a class that is not theirs -> 403.
-        Unknown/empty week -> 200 with `rows: []`.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-        - name: week
-          in: query
-          required: true
-          description: Week id (e.g. `w5`). Matches `weekId` param.
-          schema: { type: string, example: w5 }
-        - name: criteria
-          in: query
-          required: false
-          description: Criterion keys. Repeat (`?criteria=a&criteria=b`) or comma-separated. Defaults to all.
-          schema: { type: array, items: { type: string } }
-          style: form
-          explode: true
-        - name: window
-          in: query
-          required: false
-          schema: { type: string, enum: [week, rolling, cumulative], default: week }
-        - name: rollingN
-          in: query
-          required: false
-          schema: { type: integer, minimum: 1, maximum: 16, default: 4 }
-        - name: weights
-          in: query
-          required: false
-          description: Weight override map (serialised JSON object). Rescaled to total 100 server-side.
-          schema: { type: object, additionalProperties: { type: number } }
-        - name: nameMode
-          in: query
-          required: false
-          schema: { type: string, enum: [full, initials, nickname], default: full }
-      responses:
-        '200':
-          description: Ranked rows
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RankingResponse'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Student asked for another class
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /classes/{classId}/students/{studentId}/explanation:
-    get:
-      tags: [students]
-      summary: Score breakdown for one student in a window
-      description: |
-        Frontend: `getExplanation({ classId, studentId, weekId, windowMode,
-        rollingN, criteriaKeys, weights, nameMode, caller })`.
-        Auth: instructor any student; student only own `studentId` -> else 403.
-        `parts` always describe the focus (latest) week; `weeks` carries the
-        per-week raw/hours/factor/adjusted series. 404 when the student has no
-        entries in the window.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-        - $ref: '#/components/parameters/StudentId'
-        - name: week
-          in: query
-          required: true
-          schema: { type: string }
-        - name: criteria
-          in: query
-          required: false
-          schema: { type: array, items: { type: string } }
-          style: form
-          explode: true
-        - name: window
-          in: query
-          required: false
-          schema: { type: string, enum: [week, rolling, cumulative], default: week }
-        - name: rollingN
-          in: query
-          required: false
-          schema: { type: integer, default: 4 }
-        - name: weights
-          in: query
-          required: false
-          schema: { type: object, additionalProperties: { type: number } }
-        - name: nameMode
-          in: query
-          required: false
-          schema: { type: string, enum: [full, initials, nickname], default: full }
-      responses:
-        '200':
-          description: Explanation payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Explanation'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Student asked for another student's breakdown
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: No entries for that student in this window
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-
-  /classes/{classId}/explainer:
-    get:
-      tags: [classes]
-      summary: Formula and current values, no personal data
-      description: |
-        Frontend: `getExplainer(classId)`. Returns typeWeights/rate/cap, a
-        factor table for hours [0,10,20,25], and the worked example
-        (raw 80, 12 work + 6 childcare -> 94.4). Must never mention students.
-        Auth: any authenticated user.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
-      responses:
-        '200':
-          description: Explainer payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Explainer'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-
   /me/commitments:
     get:
       tags: [commitments]
-      summary: Own hours, status and factor by week
+      summary: Own hours and status by week
       description: |
         Frontend: `getCommitments({ classId, studentId, caller })`.
         Auth: instructor any student; student only own `studentId` -> else 403.
@@ -283,13 +144,19 @@ paths:
       tags: [commitments]
       summary: Submit or change the semester baseline (own only)
       description: |
-        Frontend: `saveBaseline({ classId, studentId, hours, caller })`. A
-        student submits weekly hours (work/childcare/eldercare) for the
-        whole semester. Saved as a new pending baseline; it does not affect
-        scoring until an instructor approves it, and an already-approved
-        baseline (if any) keeps counting until then. Hours are 0-80 each in
-        half-hour steps, summing to at most 120. Auth: student, own
-        `studentId` only -> else 403.
+        A student submits their full semester baseline: work, child care,
+        elder care, up to 10 activities (a type from the class's list, never
+        free text), up to 10 other classes and the study plan. Saved as a
+        new pending baseline; it counts in no weekly total, band or
+        distribution until an instructor approves it, and an approved
+        baseline (if any) keeps counting until then. A new submission
+        replaces one still waiting. Limits are in `CommitmentHoursInput`
+        (out of range: 422). The service also returns 422, naming the
+        limit, when an activity type is unknown or hidden, when a study
+        plan is below its minimum (ratio x credits, spec 5.3), or when the
+        planned week (class time included) exceeds 120 hours. 409 when the
+        instructor has not yet set the class's credits and class time
+        ("not ready yet"). Auth: student, own `studentId` only -> else 403.
       parameters:
         - name: classId
           in: query
@@ -312,12 +179,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Commitments'
-        '400':
-          description: Hours out of range or over the 120-hour total
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -332,17 +193,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '409':
+          description: "Not ready yet: the class's credits or class time are not set"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: "A limit is broken: range, step, unknown activity type, study minimum or the 120-hour week. The message names it."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /me/commitments/weeks/{weekNumber}:
     put:
       tags: [commitments]
       summary: Edit this week's or last week's hours (own only)
       description: |
-        Frontend: `saveWeeklyUpdate({ classId, studentId, weekNumber, hours,
-        caller })`. Replaces the reported hours for one week; takes effect
-        immediately once a baseline is approved (before that it is stored
-        but has no effect), and can be reversed by the instructor. Only the
-        current or previous calendar week is editable. Auth: student, own
+        Replaces work, care, activity and other-class hours for one week.
+        Takes effect at once with no approval, changes only that week's
+        total, and can be reversed by the instructor. The study plan is not
+        accepted here (422): it changes through a new baseline. Only the
+        current or previous calendar week is editable (422 otherwise). 409
+        when no approved baseline applies to the week. Auth: student, own
         `studentId` only -> else 403.
       parameters:
         - name: weekNumber
@@ -362,7 +236,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CommitmentHoursInput'
+              $ref: '#/components/schemas/WeeklyHoursInput'
       responses:
         '200':
           description: Updated commitments, including the new weekly update
@@ -370,8 +244,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Commitments'
-        '400':
-          description: Hours out of range, or the week is outside the edit window
+        '409':
+          description: No approved baseline applies to this week
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: A limit is broken, the week is outside the edit window, or the body holds a study plan
           content:
             application/json:
               schema:
@@ -396,7 +276,11 @@ paths:
       tags: [commitments]
       summary: Queue of pending baselines awaiting approval
       description: |
-        Frontend: `getPendingBaselines(classId)`. Auth: instructor.
+        Each pending baseline with its hours by section, activities (with
+        types), other classes, study plan, weekly total (this class's class
+        time included) and workload band at the spec 9.1 default cut points
+        (under 50 h on track, 50-59.5 h could help, 60 h or more needs
+        support). `flagged` is true for the last two. Auth: instructor.
       parameters:
         - $ref: '#/components/parameters/ClassId'
       responses:
@@ -442,8 +326,9 @@ paths:
       tags: [commitments]
       summary: Commitment change log, newest first
       description: |
-        Every baseline submission, approval, rejection, weekly update and
-        reversal, with who made it, when, and the old and new hours. Entries
+        Every baseline submission, approval, rejection (with any message to
+        the student), weekly update and reversal, with who made it and their
+        role, when, and the old and new values. Entries
         are written in the same transaction as the change they describe, and
         are not back-filled for data that predates the log. Auth: instructor
         only; students receive 403.
@@ -483,7 +368,10 @@ paths:
         effectiveFromWeek, caller })`. Approving picks the week it counts
         from (defaults to the current calendar week) and supersedes any
         baseline it replaces; rejecting leaves the previous approved
-        baseline, if any, in effect. Auth: instructor.
+        baseline, if any, in effect. An optional message of at most 500
+        characters (422 beyond that) is stored on the baseline and shown to
+        the student. A baseline replaced from week N still applies to weeks
+        before N. Auth: instructor.
       parameters:
         - $ref: '#/components/parameters/ClassId'
         - name: baselineId
@@ -503,12 +391,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Baseline'
-        '400':
-          description: effectiveFromWeek is not a valid week number
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -521,6 +403,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Baseline has already been decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The message is longer than 500 characters, or effectiveFromWeek is not a valid week number (like all validation errors, 422)
           content:
             application/json:
               schema:
@@ -564,67 +452,234 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  /instructor/digest:
+  /classes/{classId}/commitments/settings:
     get:
-      tags: [risk]
-      summary: Cross-class risk digest
+      tags: [commitments]
+      summary: Class credits, class time, study ratio and activity types
       description: |
-        Frontend: `getDigest({ week })`.
-        Auth: instructor-only. The instructor is identified by the Bearer
-        token, not a client-supplied id. Covers every class taught. Each
-        class group is evaluated at `week` (or, if omitted, that class's own
-        latest complete week) and compared against week `week - 1`
-        (`comparedWith: null` when `week` is 1). Only rows with status
-        new|still|cleared (never `quiet`) are returned, sorted by level
-        severity.
-      parameters:
-        - name: week
-          in: query
-          required: false
-          schema: { type: integer }
-          description: Week number to evaluate. Defaults to each class's own latest complete week.
-      responses:
-        '200':
-          description: Digest payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Digest'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403': 
-          $ref: '#/components/responses/Forbidden'
-
-  /classes/{classId}/students/{studentId}/risk:
-    get:
-      tags: [risk]
-      summary: Risk record (instructor) / own standing source (student)
-      description: |
-        Frontend: `getRiskRecord({ classId, studentId, caller })`.
-        Auth: instructor gets everything incl. `notes`; student only own record
-        and receives `notes: []`. Other student's record -> 403. Unknown
-        student -> 404. Includes 5 signals (on or off) with summaries+evidence,
-        metrics, thresholds in force, and per-week level history.
+        What students need to fill in their commitments. `ready` is false
+        until the instructor has set both credits and class time; students
+        then see "not ready yet" and cannot submit. Auth: the instructor, or
+        a student in the class.
       parameters:
         - $ref: '#/components/parameters/ClassId'
-        - $ref: '#/components/parameters/StudentId'
       responses:
         '200':
-          description: Risk record
+          description: The class's commitment settings
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RiskRecord'
-        '401': 
+                $ref: '#/components/schemas/CommitmentSettings'
+        '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Student opened another student's standing
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    patch:
+      tags: [commitments]
+      summary: Change the class's commitment settings (instructor)
+      description: |
+        Partial update. Credits 0-10 (above 0), weekly class time 0-20 h,
+        study ratio 1-4 in half-hour steps. `activity_types`, when given, is
+        the whole list: send every existing id (rename with `label`, hide
+        with `hidden`; none may be removed, a hidden type stays on existing
+        entries) and leave `id` out to add one. Out-of-range values or a
+        changed list that drops a type return 422. Auth: instructor only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitmentSettingsPatch'
+      responses:
+        '200':
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitmentSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
-          description: No such student in this class
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: A value is outside its limit, or an activity type was dropped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/distribution/time:
+    get:
+      tags: [commitments]
+      summary: How the class spends its time, in coarse ranges (counts only)
+      description: |
+        Counts per category and range as in spec 6.2, from approved
+        baselines plus that week's weekly updates, and a separate
+        `not_reported` count for students without an approved baseline
+        (never counted as 0). The body holds no names, ids, exact hours,
+        activity types or class names. For a student caller the caller's own
+        range is marked `mine` in each category (`you_reported` is false
+        when the caller has no approved baseline); an instructor gets counts
+        only. `week` defaults to the current calendar week. Auth: the
+        instructor, or a student in the class.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer }
+      responses:
+        '200':
+          description: The time distribution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeDistribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The week is not in this term
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students:
+    get:
+      tags: [support]
+      summary: Class view (instructor)
+      description: |
+        Frontend: `getClassView({ classId, week })`. Auth: instructor of the
+        class only; a student gets 403 and no token gets 401. One row per
+        active student who has joined by `week` (default: the latest complete
+        week). Derived on each request, nothing is stored. The score is the
+        exact term-to-date score, the band a range, the forecast the same
+        label and state the progress endpoint returns (never a number). In a
+        week in which nobody has entries, `score` and `level` are null.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+      responses:
+        '200':
+          description: The class view
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The week is outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /staff/digest:
+    get:
+      tags: [support]
+      summary: Weekly digest (instructor)
+      description: |
+        Frontend: `getDigest({ week })`. Auth: instructor only (an advisor or
+        a student gets 403). Covers every class the instructor teaches. Each
+        group compares `week` with the week before (`comparedWith` is null in
+        week 1). Rows are ordered Priority support, Support recommended,
+        Check-in could help, then back on track; within a group, lowest
+        term-to-date score first, then name. `message` is set when `rows` is
+        empty.
+      parameters:
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+          description: Week number. Defaults to each class's own latest complete week.
+      responses:
+        '200':
+          description: The digest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffDigest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: The week is outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/support:
+    get:
+      tags: [support]
+      summary: Individual support report (instructor)
+      description: |
+        Frontend: `getSupportReport({ classId, studentId, week })`. Auth:
+        instructor of the class only (a student gets 403, also for their own
+        report). `week` defaults to the class's evaluation week; a week above
+        it, or before the student joined, is 422. Derived on each request.
+        `referrals` lists this student's referrals, newest first.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class or student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: The week is above the evaluation week, or before the student joined
           content:
             application/json:
               schema:
@@ -632,12 +687,14 @@ paths:
 
   /classes/{classId}/students/{studentId}/notes:
     post:
-      tags: [risk]
-      summary: Log outreach (instructor-private note)
+      tags: [notes]
+      summary: Add an outreach note with an optional agreed goal (instructor-private)
       description: |
-        Frontend: `addNote({ classId, studentId, body, caller })`.
-        Auth: instructor-only -> student 403. Empty body -> 400. Body is
-        trimmed server-side. Notes never travel to a student.
+        Frontend: `addNote({ classId, studentId, body, goalAgreed })`.
+        Auth: instructor of the class; a student gets 403. `body` and
+        `goalAgreed` are trimmed; an empty `goalAgreed` is stored as no goal.
+        Notes never travel to a student. Writes a "Note added" change-log row
+        without the text.
       parameters:
         - $ref: '#/components/parameters/ClassId'
         - $ref: '#/components/parameters/StudentId'
@@ -649,7 +706,8 @@ paths:
               type: object
               required: [body]
               properties:
-                body: { type: string, minLength: 1, example: 'Called home 22 Sep' }
+                body: { type: string, minLength: 1, maxLength: 1000, example: Called home 22 Sep }
+                goalAgreed: { type: string, nullable: true, maxLength: 140 }
       responses:
         '201':
           description: Created note
@@ -657,98 +715,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Note'
-        '400':
-          description: Empty note body
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class, or the student is not in it
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          description: Only an instructor can log outreach
+        '422':
+          description: Empty body, body over 1000 characters, or goal over 140
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  /classes/{classId}/risk-settings:
-    get:
-      tags: [risk]
-      summary: Get per-class risk thresholds
+  /classes/{classId}/students/{studentId}/notes/{noteId}:
+    patch:
+      tags: [notes]
+      summary: Mark a note's goal met (the note's author only)
       description: |
-        Frontend: `getRiskSettings(classId)`. Per-class; never crosses over.
-        Auth: instructor.
+        Frontend: `markGoalMet({ classId, studentId, noteId })`. Body is
+        `{ goalMet: true }`; there is no way to un-mark a goal. 409 when the
+        note has no goal or the goal is already met. Writes a "Goal marked
+        met" change-log row.
       parameters:
         - $ref: '#/components/parameters/ClassId'
-      responses:
-        '200':
-          description: Risk settings
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RiskSettings'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403': 
-          $ref: '#/components/responses/Forbidden'
-    put:
-      tags: [risk]
-      summary: Save per-class risk thresholds
-      description: |
-        Frontend: `saveRiskSettings(classId, patch)`. Partial `{ thresholds,
-        active }` merged server-side. Recomputes going forward; stored
-        snapshots keep levels in effect at the time (history not rewritten).
-        Auth: instructor.
-      parameters:
-        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - name: noteId
+          in: path
+          required: true
+          schema: { type: string, example: n1 }
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RiskSettingsPatch'
+              type: object
+              required: [goalMet]
+              properties:
+                goalMet: { type: boolean, enum: [true] }
       responses:
         '200':
-          description: Saved risk settings
+          description: The updated note
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RiskSettings'
-        '401': 
-          $ref: '#/components/responses/Unauthorized'
-        '403': 
-          $ref: '#/components/responses/Forbidden'
-
-  /me/standing:
-    get:
-      tags: [students]
-      summary: Student's own level and signals, nothing else
-      description: |
-        Frontend: `getMyStanding({ classId, studentId, caller })`.
-        Auth: student own only -> else 403. Lists only signals that are on,
-        plus `help` pointer. Contains no `notes`, no rank/classmate
-        comparison, no other student data.
-      parameters:
-        - name: classId
-          in: query
-          required: true
-          schema: { type: string }
-        - name: studentId
-          in: query
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Own standing
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Standing'
-        '401': 
+                $ref: '#/components/schemas/Note'
+        '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Student asked for another student's standing
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Unknown class, or no such note for this student
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The note has no goal, or the goal is already met
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: goalMet is not true
           content:
             application/json:
               schema:
@@ -757,11 +790,16 @@ paths:
   /classes/{classId}/settings:
     put:
       tags: [settings]
-      summary: Save weights and adjustment parameters
+      summary: Save criterion weights and band boundaries
       description: |
-        Frontend: `saveSettings(classId, patch)`. `{ weights, typeWeights,
-        rate, cap, tieBreakers? }`; weights normalised to total 100
-        server-side and become the new default. Per-class. Auth: instructor.
+        Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
+        normalised to total 100 server-side and become the new default.
+        `bands` lists the score bands lowest first, as whole-number
+        `{ lower, upper }` ranges (default 0-59, 60-69, 70-79, 80-89, 90-100).
+        It must have 3 to 7 bands, strictly increasing, with no gap or overlap,
+        covering 0 to 100; otherwise 422 with a message naming the rule and
+        nothing is saved. Other fields are ignored. Per-class. Auth: instructor
+        (a student gets 403).
       parameters:
         - $ref: '#/components/parameters/ClassId'
       requestBody:
@@ -772,7 +810,7 @@ paths:
               $ref: '#/components/schemas/LeagueSettingsPatch'
       responses:
         '200':
-          description: Saved league settings (incl. normalised weights)
+          description: Saved league settings (incl. normalised weights and bands)
           content:
             application/json:
               schema:
@@ -781,6 +819,325 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403': 
           $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Band boundaries break a rule; the message names it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    get:
+      tags: [settings]
+      summary: Read the class settings the instructor can switch (show_focus)
+      description: |
+        Frontend: `getClassSettings(classId)`. Auth: the instructor of this class
+        only (a student, or an instructor of another class, gets 403).
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [settings]
+      summary: Switch My focus on or off for the whole class
+      description: |
+        Frontend: `setShowFocus(classId, showFocus)`. `show_focus` is class-wide
+        and off by default. Only `show_focus` is accepted; any other field is
+        422. Logged in the change log (action `settings.show_focus`). Auth: the
+        instructor of this class only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassSettingsPatch'
+      responses:
+        '200':
+          description: The saved settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: A field other than show_focus, or a value that is not true or false
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/referrals:
+    post:
+      tags: [referrals]
+      summary: Refer a student to one or more resources (instructor)
+      description: |
+        Frontend: `addReferrals(classId, studentId, { resource_ids, message })`.
+        Auth: the instructor of this class only (student 403, an instructor of
+        another class 403). Returns one referral per resource. A whitespace-only
+        message is stored as no message. 422 for: empty `resource_ids`, an id
+        not in this class's catalogue, a placeholder or switched-off resource, a
+        message over 500 characters, a student not in this class. Each referral
+        is written to the change log (action `referral`) in the same transaction.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferralRequest'
+      responses:
+        '201':
+          description: The new referrals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Referral'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The request breaks a rule; the message names it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [referrals]
+      summary: One student's referrals, newest first (instructor)
+      description: |
+        Frontend: `listReferrals(classId, studentId)`. Auth: the instructor of
+        this class only; a student gets 403.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+      responses:
+        '200':
+          description: Referrals, newest first (empty list when none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Referral'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /classes/{classId}/resources:
+    get:
+      tags: [resources]
+      summary: The resources an instructor can refer a student to
+      description: |
+        Frontend: `listClassResources(classId)`. This class's enabled,
+        non-placeholder resources, in catalogue order (the referral picker
+        groups them by `category`). Auth: the instructor of this class only.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+      responses:
+        '200':
+          description: The resources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /me/resources:
+    get:
+      tags: [resources]
+      summary: The resource directory and this student's suggestions
+      description: |
+        Frontend: `getMyResources()`. Auth: a student only (403 otherwise).
+        `directory` holds every enabled, non-placeholder resource of the
+        student's class. `suggestedForYou` groups resources under a neutral
+        heading; it carries no factor name, level, band, hours or trigger.
+        `suggestedByInstructor` holds this student's referrals, once per
+        resource with the latest message. A resource in the second list is not
+        repeated in the first. A placeholder, switched-off resource, or one with
+        no contact and no link is never returned.
+      responses:
+        '200':
+          description: The resources
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyResources'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /me/focus:
+    get:
+      tags: [focus]
+      summary: My focus (student)
+      description: |
+        Frontend: `getMyFocus()`. Auth: a student only. While the class's
+        `show_focus` is off the body is exactly `{ "enabled": false }`. When on:
+        `strengths` (positive labels of the factors on track), `focus` (the
+        one needs-support focus area and its goal, absent when none) and
+        `goalMetAcknowledgement` (absent unless the focus area of the week
+        before is no longer in needs support and the student has not yet
+        acknowledged it). Never carries a level, a class comparison, notes or
+        referrals.
+      parameters:
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+          description: Week number. Defaults to the latest complete week.
+      responses:
+        '200':
+          description: My focus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyFocus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: The week is outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /me/focus/acknowledge:
+    post:
+      tags: [focus]
+      summary: Record that the goal-met message was seen
+      description: |
+        Frontend: `acknowledgeGoalMet(factor)`. Stored per student on the
+        server, so the message is not shown again on reload or revisit. Auth: a
+        student only.
+      parameters:
+        - name: factor
+          in: query
+          required: true
+          schema: { type: string }
+          description: The `factor` from `goalMetAcknowledgement`.
+        - name: week
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 16 }
+      responses:
+        '204':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Unknown factor, or a week outside 1 to 16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/progress:
+    get:
+      tags: [scores]
+      summary: Term-to-date band, gap, movement and breakdown
+      description: |
+        Derived on request, never stored. The term-to-date score is the mean
+        of the weekly scores for weeks 1..N that have one (unscored weeks are
+        skipped). `band` is null when no week up to N has a score. `gap` is
+        null in the top band. `movement` is null in week 1 or when either
+        week has no band. Auth: the instructor; a student for their own id
+        only (another id -> 403). Unknown class or student -> 404; `week`
+        outside 1-16 -> 422. Defaults to the latest complete week.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - $ref: '#/components/parameters/Week'
+      responses:
+        '200':
+          description: Progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentProgress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Week outside 1-16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/distribution/bands:
+    get:
+      tags: [scores]
+      summary: Anonymous class band distribution
+      description: |
+        Counts of enrolled students per band as of the week, highest band
+        first, plus `noScore`. Counts plus `noScore` equal the enrolled
+        students. For a student caller the response also carries `yourBand`
+        (null when the caller has no score yet). No field identifies another
+        student. Auth: the instructor; a student of the class.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/Week'
+      responses:
+        '200':
+          description: Band counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BandDistribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Week outside 1-16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /classes/{classId}/refresh:
     post:
@@ -855,7 +1212,7 @@ components:
       description: |
         JWT identifying the caller. Server derives role (instructor/student),
         studentId, and class membership; this replaces the frontend `caller`
-        object. Ownership rules (own row/breakdown/commitments/standing only)
+        object. Ownership rules (own row/breakdown/commitments only)
         are enforced with 403.
 
   parameters:
@@ -869,6 +1226,12 @@ components:
       in: path
       required: true
       schema: { type: string, example: s01 }
+    Week:
+      name: week
+      in: query
+      required: false
+      description: Week number, 1-16. Defaults to the latest complete week.
+      schema: { type: integer, minimum: 1, maximum: 16 }
     InstructorIdQuery:
       name: instructor_id
       in: query
@@ -902,6 +1265,15 @@ components:
       properties:
         message: { type: string }
         status: { type: integer }
+        errors:
+          type: array
+          description: On a 422, one entry per invalid field.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
 
     Class:
       type: object
@@ -929,6 +1301,15 @@ components:
         name: { type: string, example: 'PHYS 204 · Mechanics' }
         instructor_id: { type: string, example: i1 }
         students: { type: array, items: { $ref: '#/components/schemas/LoginStudent' } }
+
+    Me:
+      type: object
+      required: [role, displayName, classIds]
+      properties:
+        role: { type: string, enum: [student, instructor, advisor], example: student }
+        displayName: { type: string, example: Amara Okafor }
+        studentId: { type: string, example: s01, description: Present for students only }
+        classIds: { type: array, items: { type: string }, example: [c1] }
 
     LoginOptions:
       type: object
@@ -976,32 +1357,109 @@ components:
         childcare: { type: number }
         eldercare: { type: number }
 
-    TypeWeights:
+    Band:
       type: object
-      required: [work, childcare, eldercare]
+      required: [lower, upper]
       properties:
-        work: { type: number, example: 1 }
-        childcare: { type: number, example: 1 }
-        eldercare: { type: number, example: 1 }
+        lower: { type: integer, example: 80 }
+        upper: { type: integer, example: 89 }
 
     LeagueSettings:
       type: object
-      required: [typeWeights, rate, cap]
+      required: [weights, bands]
       properties:
         weights: { type: object, additionalProperties: { type: number }, nullable: true }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number, example: 0.01 }
-        cap: { type: number, example: 1.25 }
-        tieBreakers: { type: array, items: { type: string }, example: [attendance, homework] }
+        bands: { type: array, items: { $ref: '#/components/schemas/Band' } }
 
     LeagueSettingsPatch:
       type: object
       properties:
         weights: { type: object, additionalProperties: { type: number } }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        tieBreakers: { type: array, items: { type: string } }
+        bands: { type: array, items: { $ref: '#/components/schemas/Band' } }
+
+    BandLabel:
+      type: object
+      required: [label, lower, upper]
+      properties:
+        label: { type: string, example: 80-89 }
+        lower: { type: integer }
+        upper: { type: integer }
+
+    Gap:
+      type: object
+      required: [points, nextBand]
+      properties:
+        points: { type: number, example: 5.2 }
+        nextBand: { type: string, example: 90-100 }
+
+    ProgressPart:
+      type: object
+      required: [key, label, earned, possible, weight, effectiveWeight, points, missing]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        earned: { type: number, nullable: true }
+        possible: { type: number, nullable: true }
+        weight: { type: number }
+        effectiveWeight: { type: number, description: Weight after rescaling over the criteria that have an entry }
+        points: { type: number, description: Points this criterion adds to the score }
+        missing: { type: boolean, description: No entry (never scored as zero) }
+
+    ProgressBreakdown:
+      type: object
+      required: [score, band, parts]
+      properties:
+        score: { type: number, nullable: true }
+        band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
+        parts: { type: array, items: { $ref: '#/components/schemas/ProgressPart' } }
+
+    Forecast:
+      type: object
+      description: End-of-term band range (spec 4.4). Never a number.
+      required: [state, label, message, caption]
+      properties:
+        state: { type: string, enum: [available, unavailable, final] }
+        label: { type: string, nullable: true, example: 80-100 likely }
+        message: { type: string, nullable: true, example: Forecast available from week 3 }
+        caption: { type: string, nullable: true, description: Shown whenever a range is shown }
+
+    StudentProgress:
+      type: object
+      required: [classId, studentId, week, score, band, gap, movement, forecast, breakdown]
+      properties:
+        classId: { type: string }
+        studentId: { type: string }
+        week: { type: integer }
+        score: { type: number, nullable: true, description: Term-to-date score to one decimal }
+        band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
+        gap: { allOf: [{ $ref: '#/components/schemas/Gap' }], nullable: true }
+        movement: { type: string, nullable: true, example: up one band }
+        forecast: { $ref: '#/components/schemas/Forecast' }
+        breakdown:
+          type: object
+          required: [week, termToDate]
+          properties:
+            week: { $ref: '#/components/schemas/ProgressBreakdown' }
+            termToDate: { $ref: '#/components/schemas/ProgressBreakdown' }
+
+    BandCount:
+      type: object
+      required: [label, lower, upper, count]
+      properties:
+        label: { type: string }
+        lower: { type: integer }
+        upper: { type: integer }
+        count: { type: integer }
+
+    BandDistribution:
+      type: object
+      required: [classId, week, bands, noScore]
+      properties:
+        classId: { type: string }
+        week: { type: integer, description: The "as of week N" }
+        bands: { type: array, items: { $ref: '#/components/schemas/BandCount' } }
+        noScore: { type: integer }
+        yourBand: { type: string, nullable: true, description: Only for a student caller }
 
     SourceInfo:
       type: object
@@ -1020,118 +1478,9 @@ components:
         where: { type: string, description: Entry id }
         message: { type: string }
 
-    ScorePart:
-      type: object
-      required: [key, label, weight, effectiveWeight, points, missing]
-      properties:
-        key: { type: string }
-        label: { type: string }
-        earned: { type: number, nullable: true }
-        possible: { type: number, nullable: true }
-        normalised: { type: number, nullable: true }
-        weight: { type: number }
-        effectiveWeight: { type: number }
-        points: { type: number }
-        missing: { type: boolean }
-
-    RankingRow:
-      type: object
-      required: [student_id, display_name, score, rank, tied, rank_delta, gap_to_next, gap_to_below, missing, is_self]
-      properties:
-        student_id: { type: string }
-        display_name: { type: string }
-        score: { type: number, description: Adjusted score (window mean), 0-100 }
-        rank: { type: integer }
-        tied: { type: boolean }
-        rank_delta: { type: integer, nullable: true, description: Previous-week rank minus current rank; null on first appearance }
-        gap_to_next: { type: number, nullable: true }
-        gap_to_below: { type: number, nullable: true }
-        missing: { type: array, items: { type: string } }
-        is_self: { type: boolean }
-        raw: { type: number, description: Instructor or own row only }
-        factor: { type: number, description: Instructor or own row only }
-        weighted_hours: { type: number, description: Instructor or own row only }
-        capped: { type: boolean, description: Instructor or own row only }
-        hours_source: { type: string, nullable: true, description: Instructor or own row only }
-
-    RankingResponse:
-      type: object
-      required: [classId, weekId, windowMode, rollingN, criteriaKeys, weights, rows, weekCount, lastUpdated, stale, issues]
-      properties:
-        classId: { type: string }
-        weekId: { type: string }
-        windowMode: { type: string, enum: [week, rolling, cumulative] }
-        rollingN: { type: integer }
-        criteriaKeys: { type: array, items: { type: string } }
-        weights: { type: object, additionalProperties: { type: number } }
-        rows: { type: array, items: { $ref: '#/components/schemas/RankingRow' } }
-        weekCount: { type: integer, description: Weeks covered by the window }
-        lastUpdated: { type: integer }
-        stale: { type: boolean }
-        issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
-
-    WeekScore:
-      type: object
-      required: [week_number, raw, weighted_hours, factor, adjusted, capped]
-      properties:
-        week_number: { type: integer }
-        raw: { type: number }
-        weighted_hours: { type: number }
-        factor: { type: number }
-        adjusted: { type: number }
-        capped: { type: boolean }
-
-    Explanation:
-      type: object
-      required: [student_id, display_name, rank, tied, score, raw, focusRaw, focusAdjusted, focusCapped, factor, weighted_hours, capped, hours, typeWeights, rate, cap, focusWeek, parts, weeks, weekId, windowMode]
-      properties:
-        student_id: { type: string }
-        display_name: { type: string }
-        rank: { type: integer }
-        tied: { type: boolean }
-        score: { type: number }
-        raw: { type: number }
-        focusRaw: { type: number }
-        focusAdjusted: { type: number }
-        focusCapped: { type: boolean }
-        factor: { type: number }
-        weighted_hours: { type: number }
-        capped: { type: boolean }
-        hours: { $ref: '#/components/schemas/Hours' }
-        hours_source: { type: string, nullable: true }
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        focusWeek: { type: integer }
-        parts: { type: array, items: { $ref: '#/components/schemas/ScorePart' } }
-        weeks: { type: array, items: { $ref: '#/components/schemas/WeekScore' } }
-        gap_to_next: { type: number, nullable: true }
-        gap_to_below: { type: number, nullable: true }
-        above: { type: string, nullable: true }
-        weekId: { type: string }
-        windowMode: { type: string }
-
-    Explainer:
-      type: object
-      required: [typeWeights, rate, cap, table, example]
-      properties:
-        typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-        rate: { type: number }
-        cap: { type: number }
-        table: { type: array, items: { type: object, required: [hours, factor], properties: { hours: { type: number }, factor: { type: number } } } }
-        example:
-          type: object
-          required: [raw, hours, weighted_hours, factor, adjusted]
-          properties:
-            raw: { type: number, example: 80 }
-            hours: { $ref: '#/components/schemas/Hours' }
-            weighted_hours: { type: number }
-            factor: { type: number }
-            adjusted: { type: number }
-
     Bootstrap:
       type: object
-      required: [klass, classes, weeks, criteria, weights, defaultWeights, settings, tieBreakers, accounts, weeksWithData, latestCompleteWeekId, source, lastUpdated, issues, rollingN]
+      required: [klass, classes, weeks, criteria, weights, defaultWeights, accounts, weeksWithData, latestCompleteWeekId, source, lastUpdated, issues]
       properties:
         klass: { $ref: '#/components/schemas/Class' }
         classes: { type: array, items: { $ref: '#/components/schemas/Class' } }
@@ -1139,21 +1488,27 @@ components:
         criteria: { type: array, items: { $ref: '#/components/schemas/Criterion' } }
         weights: { type: object, additionalProperties: { type: number } }
         defaultWeights: { type: object, additionalProperties: { type: number } }
-        settings:
-          type: object
-          required: [typeWeights, rate, cap]
-          properties:
-            typeWeights: { $ref: '#/components/schemas/TypeWeights' }
-            rate: { type: number }
-            cap: { type: number }
-        tieBreakers: { type: array, items: { type: string }, description: Resolved labels }
         accounts: { type: array, items: { $ref: '#/components/schemas/Account' } }
         weeksWithData: { type: array, items: { type: string } }
         latestCompleteWeekId: { type: string, nullable: true }
         source: { $ref: '#/components/schemas/SourceInfo' }
         lastUpdated: { type: integer }
         issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
-        rollingN: { type: integer }
+
+    Activity:
+      type: object
+      required: [type, hours]
+      properties:
+        type: { type: string, description: An activity type id from the class's settings }
+        hours: { type: number }
+
+    OtherClass:
+      type: object
+      required: [name, credits, class_time]
+      properties:
+        name: { type: string, description: Course code or short title }
+        credits: { type: number }
+        class_time: { type: number, description: Hours a week in lectures, labs and seminars }
 
     Baseline:
       type: object
@@ -1163,11 +1518,16 @@ components:
         work_hours: { type: number }
         childcare_hours: { type: number }
         eldercare_hours: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
+        study_this_hours: { type: number }
+        study_other_hours: { type: number }
         status: { type: string, enum: [approved, pending, rejected, superseded] }
         effective_from_week: { type: integer, nullable: true }
         submitted_at: { type: string, format: date-time, nullable: true }
         decided_by: { type: string, nullable: true }
         decided_at: { type: string, format: date-time, nullable: true }
+        message: { type: string, nullable: true, description: The instructor's message with the decision }
 
     WeeklyUpdate:
       type: object
@@ -1179,6 +1539,8 @@ components:
         work_hours: { type: number }
         childcare_hours: { type: number }
         eldercare_hours: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
         entered_at: { type: string, format: date-time }
         reversed_by: { type: string, nullable: true }
         reversed_at: { type: string, format: date-time, nullable: true }
@@ -1189,29 +1551,45 @@ components:
       properties:
         id: { type: string }
         actor_id: { type: string }
+        actor_role: { type: string, enum: [student, instructor], nullable: true }
         action:
           type: string
-          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse]
+          enum: [baseline.submit, baseline.approve, baseline.reject, weekly.set, weekly.reverse, referral, settings.show_focus, note.add, note.goal_met]
         student_id: { type: string }
         week_id: { type: string, nullable: true, description: Null for baseline actions }
         old_values:
           type: object
           nullable: true
-          description: Hours before the change, or null when none applied
-          properties:
-            work_hours: { type: number }
-            childcare_hours: { type: number }
-            eldercare_hours: { type: number }
+          description: |
+            Values before the change, or null when none applied: `work_hours`,
+            `childcare_hours`, `eldercare_hours`, `activities`, `other_classes`
+            and, for a baseline, `study_this_hours` and `study_other_hours`.
+          additionalProperties: true
         new_values:
           type: object
           nullable: true
-          description: Hours after the change; baseline.approve also carries effective_from_week
-          properties:
-            work_hours: { type: number }
-            childcare_hours: { type: number }
-            eldercare_hours: { type: number }
-            effective_from_week: { type: integer }
+          description: |
+            Values after the change, in the same keys; baseline.approve also
+            carries `effective_from_week`, and a decision carries `message`
+            when the instructor wrote one.
+          additionalProperties: true
         at: { type: string, format: date-time }
+
+    WeekHours:
+      type: object
+      properties:
+        work: { type: number }
+        childcare: { type: number }
+        eldercare: { type: number }
+        activities: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        other_classes: { type: array, items: { $ref: '#/components/schemas/OtherClass' } }
+        study_this: { type: number }
+        study_other: { type: number }
+
+    WorkloadBand:
+      type: string
+      enum: [on_track, could_help, needs_support]
+      description: Weekly total under 50 h, 50-59.5 h, 60 h or more (spec 9.1 defaults)
 
     Commitments:
       type: object
@@ -1225,25 +1603,98 @@ components:
           type: array
           items:
             type: object
-            required: [week_number, hours, weighted_hours, factor]
+            required: [week_number, hours, source]
             properties:
               week_number: { type: integer }
-              hours: { $ref: '#/components/schemas/Hours' }
-              source: { type: string, nullable: true }
-              weighted_hours: { type: number }
-              factor: { type: number }
+              hours: { $ref: '#/components/schemas/WeekHours' }
+              source:
+                type: string
+                description: One of baseline, weekly, before-effective (a week before the baseline's effective week) or none
+              total:
+                type: number
+                nullable: true
+                description: Weekly total hours, or null when the week is not reported
+              band: { $ref: '#/components/schemas/WorkloadBand', nullable: true }
         editableWeeks:
           type: array
           items: { type: integer }
           description: The current and previous calendar week - the only weeks a student may edit right now.
 
-    CommitmentHoursInput:
+    ActivityInput:
       type: object
+      required: [type, hours]
+      properties:
+        type: { type: string, description: An activity type id from the class's settings (an unknown one returns 422) }
+        hours: { type: number, minimum: 0, maximum: 40, multipleOf: 0.5 }
+
+    OtherClassInput:
+      type: object
+      required: [name, credits, class_time]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 40, description: Course code or short title only }
+        credits: { type: number, minimum: 0, maximum: 10 }
+        class_time: { type: number, minimum: 0, maximum: 20, multipleOf: 0.5 }
+
+    WeeklyHoursInput:
+      type: object
+      additionalProperties: false
       properties:
         work: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
         childcare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
         eldercare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
-      description: Each type 0-80 in half-hour steps; the three types sum to at most 120.
+        activities: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/ActivityInput' } }
+        other_classes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/OtherClassInput' } }
+      description: "What a weekly update replaces. No study plan: sending one returns 422."
+
+    CommitmentHoursInput:
+      type: object
+      additionalProperties: false
+      properties:
+        work: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        childcare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        eldercare: { type: number, minimum: 0, maximum: 80, multipleOf: 0.5, default: 0 }
+        activities: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/ActivityInput' } }
+        other_classes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/OtherClassInput' } }
+        study_this: { type: number, minimum: 0, maximum: 120, multipleOf: 0.5, default: 0, description: Planned weekly study for this class, at least ratio x credits }
+        study_other: { type: number, minimum: 0, maximum: 120, multipleOf: 0.5, default: 0, description: Planned weekly study for all other classes, at least ratio x their credits }
+      description: A full baseline. The planned week, including class time, is at most 120 hours.
+
+    ActivityType:
+      type: object
+      required: [id, label, hidden]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        hidden: { type: boolean }
+
+    CommitmentSettings:
+      type: object
+      required: [credits, class_time, study_ratio, activity_types, ready]
+      properties:
+        credits: { type: number, nullable: true }
+        class_time: { type: number, nullable: true }
+        study_ratio: { type: number, description: Study hours a week per credit, 1-4 in half-hour steps }
+        activity_types: { type: array, items: { $ref: '#/components/schemas/ActivityType' } }
+        ready: { type: boolean, description: True once both credits and class time are set }
+
+    CommitmentSettingsPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        credits: { type: number, exclusiveMinimum: 0, maximum: 10, nullable: true }
+        class_time: { type: number, minimum: 0, maximum: 20, multipleOf: 0.5, nullable: true }
+        study_ratio: { type: number, minimum: 1, maximum: 4, multipleOf: 0.5, nullable: true }
+        activity_types:
+          type: array
+          nullable: true
+          maxItems: 30
+          items:
+            type: object
+            required: [label]
+            properties:
+              id: { type: string, nullable: true, description: Leave out to add a type }
+              label: { type: string, minLength: 1, maxLength: 40 }
+              hidden: { type: boolean, default: false }
 
     BaselineDecisionRequest:
       type: object
@@ -1254,14 +1705,47 @@ components:
           type: integer
           nullable: true
           description: Week the approved baseline counts from; defaults to the current calendar week. Ignored when rejecting.
+        message:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: Message to the student, shown on their commitments screen and logged
 
     PendingBaseline:
       type: object
-      required: [baseline, student_id, display_name]
+      required: [baseline, student_id, display_name, weekly_total, workload_band, flagged]
       properties:
         baseline: { $ref: '#/components/schemas/Baseline' }
         student_id: { type: string }
         display_name: { type: string }
+        weekly_total: { type: number }
+        workload_band: { $ref: '#/components/schemas/WorkloadBand' }
+        flagged: { type: boolean, description: True for could help and needs support }
+
+    TimeRange:
+      type: object
+      required: [label, count, mine]
+      properties:
+        label: { type: string }
+        count: { type: integer }
+        mine: { type: boolean, description: The student caller's own range (always false for an instructor) }
+
+    TimeCategory:
+      type: object
+      required: [key, label, ranges]
+      properties:
+        key: { type: string, enum: [study_this, study_other, other_class_time, work, care, activities] }
+        label: { type: string }
+        ranges: { type: array, items: { $ref: '#/components/schemas/TimeRange' } }
+
+    TimeDistribution:
+      type: object
+      required: [week, categories, not_reported, you_reported]
+      properties:
+        week: { type: integer }
+        categories: { type: array, items: { $ref: '#/components/schemas/TimeCategory' } }
+        not_reported: { type: integer, description: Students without an approved baseline for the week }
+        you_reported: { type: boolean }
 
     StudentWeeklyUpdate:
       type: object
@@ -1271,154 +1755,298 @@ components:
         student_id: { type: string }
         display_name: { type: string }
 
-    Signal:
+    SupportLevel:
       type: object
-      required: [key, label, active, on, summary, evidence]
+      description: A support level (spec 9.2). Instructor-only; never in a student response.
+      required: [key, label, code]
       properties:
-        key: { type: string, enum: [downward_trend, missed_engagement, low_projected_grade, heavy_commitments, missing_data] }
-        label: { type: string }
-        active: { type: boolean }
-        on: { type: boolean }
-        summary: { type: string }
-        evidence: { type: array, items: { type: object, required: [label, value], properties: { label: { type: string }, value: { type: string } } } }
+        key: { type: string, enum: [on_track, check_in, support_recommended, priority_support] }
+        label: { type: string, example: Support recommended }
+        code: { type: string, enum: ['+', avg, '-', '- -'], description: Text equivalent of the colour }
 
-    RiskMetrics:
+    FocusArea:
       type: object
+      description: The needs-support factor furthest into its band (spec 9.4, MVP rule), with its goal.
+      required: [key, label, goal]
       properties:
-        declineRun: { type: integer }
-        missedAssignments: { type: integer }
-        attendancePct: { type: number, nullable: true }
-        participationPct: { type: number, nullable: true }
-        projected: { type: number, nullable: true }
-        hours: { type: number, nullable: true }
-        missingRun: { type: integer }
+        key: { type: string, example: work_submitted }
+        label: { type: string, example: Work handed in }
+        goal: { type: string, example: Hand in the next 10 homework tasks to reach 80%. }
 
-    RiskThresholds:
+    Workload:
       type: object
-      required: [declineWeeks, missedAssignments, attendancePct, participationPct, projectedGrade, commitmentHours, missingWeeks]
+      required: [hours, band]
       properties:
-        declineWeeks: { type: integer, example: 3 }
-        missedAssignments: { type: integer, example: 2 }
-        attendancePct: { type: number, example: 70 }
-        participationPct: { type: number, example: 50 }
-        projectedGrade: { type: number, example: 60 }
-        commitmentHours: { type: number, example: 20 }
-        missingWeeks: { type: integer, example: 2 }
+        hours: { type: number, nullable: true, description: Weekly total hours; null when not reported }
+        band: { type: string, enum: [on_track, could_help, needs_support, not_reported] }
 
-    RiskSettings:
+    ClassViewRow:
       type: object
-      required: [thresholds, active]
+      required: [studentId, displayName, score, band, movement, forecast, level, focusArea, workload, approval]
       properties:
-        thresholds: { $ref: '#/components/schemas/RiskThresholds' }
-        active:
-          type: object
-          required: [downward_trend, missed_engagement, low_projected_grade, heavy_commitments, missing_data]
-          properties:
-            downward_trend: { type: boolean }
-            missed_engagement: { type: boolean }
-            low_projected_grade: { type: boolean }
-            heavy_commitments: { type: boolean }
-            missing_data: { type: boolean }
+        studentId: { type: string }
+        displayName: { type: string }
+        score: { type: number, nullable: true, description: Term-to-date score to one decimal }
+        band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
+        movement: { type: string, nullable: true, example: same band }
+        forecast: { $ref: '#/components/schemas/Forecast' }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { allOf: [{ $ref: '#/components/schemas/FocusArea' }], nullable: true }
+        workload: { $ref: '#/components/schemas/Workload' }
+        approval: { type: string, enum: [approved, pending, rejected, none] }
 
-    RiskSettingsPatch:
+    ClassView:
       type: object
+      required: [classId, week, students]
       properties:
-        thresholds:
-          type: object
-          properties:
-            declineWeeks: { type: integer }
-            missedAssignments: { type: integer }
-            attendancePct: { type: number }
-            participationPct: { type: number }
-            projectedGrade: { type: number }
-            commitmentHours: { type: number }
-            missingWeeks: { type: integer }
-        active:
-          type: object
-          properties:
-            downward_trend: { type: boolean }
-            missed_engagement: { type: boolean }
-            low_projected_grade: { type: boolean }
-            heavy_commitments: { type: boolean }
-            missing_data: { type: boolean }
+        classId: { type: string }
+        week: { type: integer }
+        students: { type: array, items: { $ref: '#/components/schemas/ClassViewRow' } }
 
     DigestRow:
       type: object
-      required: [student_id, display_name, level, status, signals, notes]
+      required: [studentId, displayName, classId, className, level, focusArea, status, statusLabel, progressNote, notes, referrals]
       properties:
-        student_id: { type: string }
-        display_name: { type: string }
-        level: { type: string, enum: ['Not flagged', Watch, 'At risk', 'High risk'] }
-        status: { type: string, enum: [new, still, cleared] }
-        priorLevel: { type: string, nullable: true }
-        signals: { type: array, items: { type: string }, description: Labels of signals on }
+        studentId: { type: string }
+        displayName: { type: string }
+        classId: { type: string }
+        className: { type: string }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { allOf: [{ $ref: '#/components/schemas/FocusArea' }], nullable: true }
+        status: { type: string, enum: [new, still, back_on_track] }
+        statusLabel: { type: string, enum: [New, Still, Back on track] }
+        progressNote: { type: string, nullable: true, example: 'Back on track: attendance now 78%.', description: Set on back-on-track rows }
         notes: { type: integer }
+        referrals: { type: integer, description: Referrals made to this student }
 
-    Digest:
+    DigestGroup:
       type: object
-      required: [instructorId, groups, computedAt]
-      properties:
-        instructorId: { type: string }
-        groups:
-          type: array
-          items:
-            type: object
-            required: [classId, className, week, comparedWith, rows]
-            properties:
-              classId: { type: string }
-              className: { type: string }
-              week: { type: integer }
-              comparedWith: { type: integer, nullable: true }
-              rows: { type: array, items: { $ref: '#/components/schemas/DigestRow' } }
-        computedAt: { type: string, format: date-time }
-
-    Note:
-      type: object
-      required: [id, instructor_id, class_id, student_id, body, created_at]
-      properties:
-        id: { type: string }
-        instructor_id: { type: string }
-        class_id: { type: string }
-        student_id: { type: string }
-        body: { type: string }
-        created_at: { type: string, format: date-time }
-
-    RiskRecord:
-      type: object
-      required: [classId, className, student_id, display_name, week, level, signals, metrics, thresholds, history, notes]
+      required: [classId, className, week, comparedWith, header, message, rows]
       properties:
         classId: { type: string }
         className: { type: string }
-        student_id: { type: string }
-        display_name: { type: string }
         week: { type: integer }
-        level: { type: string }
-        oneAway: { type: string, nullable: true }
-        signals: { type: array, items: { $ref: '#/components/schemas/Signal' } }
-        metrics: { $ref: '#/components/schemas/RiskMetrics' }
-        thresholds: { $ref: '#/components/schemas/RiskThresholds' }
-        history:
+        comparedWith: { type: integer, nullable: true }
+        header: { type: string, example: 13 of 24 students have a focus area this week. }
+        message: { type: string, nullable: true, example: No students need a check-in this week }
+        rows: { type: array, items: { $ref: '#/components/schemas/DigestRow' } }
+
+    StaffDigest:
+      type: object
+      required: [groups]
+      properties:
+        groups: { type: array, items: { $ref: '#/components/schemas/DigestGroup' } }
+
+    ResourceView:
+      type: object
+      required: [id, name, description, category, location, link, hours, contact, cost, audience]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        location: { type: string }
+        link: { type: string }
+        hours: { type: string }
+        contact: { type: string }
+        cost: { type: string }
+        audience: { type: string }
+
+    ReferredResource:
+      allOf:
+        - $ref: '#/components/schemas/ResourceView'
+        - type: object
+          required: [message, referredAt]
+          properties:
+            message: { type: string, nullable: true }
+            referredAt: { type: string, format: date-time }
+
+    SuggestionGroup:
+      type: object
+      required: [heading, resources]
+      properties:
+        heading: { type: string, example: Resources for students with caring responsibilities }
+        resources: { type: array, items: { $ref: '#/components/schemas/ResourceView' } }
+
+    MyResources:
+      type: object
+      required: [directory, suggestedForYou, suggestedByInstructor]
+      properties:
+        directory: { type: array, items: { $ref: '#/components/schemas/ResourceView' } }
+        suggestedForYou: { type: array, items: { $ref: '#/components/schemas/SuggestionGroup' } }
+        suggestedByInstructor: { type: array, items: { $ref: '#/components/schemas/ReferredResource' } }
+
+    ReferralRequest:
+      type: object
+      required: [resource_ids]
+      properties:
+        resource_ids: { type: array, items: { type: string }, description: One or more resource ids from this class }
+        message: { type: string, nullable: true, maxLength: 500 }
+
+    Referral:
+      type: object
+      required: [id, class_id, student_id, resource, message, created_at]
+      properties:
+        id: { type: string }
+        class_id: { type: string }
+        student_id: { type: string }
+        resource: { $ref: '#/components/schemas/ResourceView' }
+        message: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    ClassSettings:
+      type: object
+      required: [show_focus]
+      properties:
+        show_focus: { type: boolean }
+
+    ClassSettingsPatch:
+      type: object
+      required: [show_focus]
+      additionalProperties: false
+      properties:
+        show_focus: { type: boolean }
+
+    MyFocus:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        strengths: { type: array, items: { type: string }, description: Only when enabled }
+        focus:
+          type: object
+          required: [label, goal]
+          description: Only when enabled and the student has a focus area
+          properties:
+            label: { type: string, example: Attendance }
+            goal: { type: string, example: Attend the next 3 sessions to bring attendance to 70%. }
+        goalMetAcknowledgement:
+          type: object
+          required: [factor, text]
+          description: Only until the student acknowledges it
+          properties:
+            factor: { type: string, example: attendance }
+            text: { type: string, example: 'Goal met: attendance is back above 70%.' }
+
+    Note:
+      type: object
+      required: [id, authorId, authorName, authorRole, body, goalAgreed, goalMetAt, createdAt]
+      properties:
+        id: { type: string }
+        authorId: { type: string }
+        authorName: { type: string }
+        authorRole: { type: string, enum: [instructor, advisor], description: Always instructor until advisors exist }
+        body: { type: string, maxLength: 1000 }
+        goalAgreed: { type: string, nullable: true, maxLength: 140 }
+        goalMetAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    FactorRecent:
+      type: object
+      required: [week, value]
+      properties:
+        week: { type: integer }
+        value: { type: number, nullable: true, description: Null when there is no entry for that week }
+
+    FactorRow:
+      type: object
+      required: [key, label, opposite, band, bandLabel, code, value, unit, baseline, recent]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        opposite: { type: string }
+        band: { type: string, enum: [on_track, could_help, needs_support, not_reported] }
+        bandLabel: { type: string, example: needs support }
+        code: { type: string, example: '-' }
+        value: { type: number, nullable: true }
+        unit: { type: string, example: '%' }
+        baseline: { type: string, example: 'Attendance: needs support · 7 of 24 students' }
+        recent: { type: array, items: { $ref: '#/components/schemas/FactorRecent' }, description: Up to the last 6 weeks }
+
+    LegendRow:
+      type: object
+      required: [key, label, text]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        text: { type: string }
+
+    HoursRow:
+      type: object
+      required: [key, label, hours]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        hours: { type: number }
+
+    ReportActivity:
+      type: object
+      required: [type, label, hours]
+      properties:
+        type: { type: string }
+        label: { type: string }
+        hours: { type: number }
+
+    StudyPlan:
+      type: object
+      required: [thisHours, thisMinimum, otherHours, otherMinimum]
+      properties:
+        thisHours: { type: number }
+        thisMinimum: { type: number, nullable: true }
+        otherHours: { type: number }
+        otherMinimum: { type: number, nullable: true }
+
+    ReportMessage:
+      type: object
+      required: [body, at]
+      properties:
+        body: { type: string }
+        at: { type: string, nullable: true }
+
+    ReportContext:
+      type: object
+      required: [reported, totalHours, categories, activities, otherClasses, studyPlan, messages]
+      properties:
+        reported: { type: boolean, description: False when the student has no approved baseline for the week }
+        totalHours: { type: number, nullable: true }
+        categories: { type: array, items: { $ref: '#/components/schemas/HoursRow' } }
+        activities: { type: array, items: { $ref: '#/components/schemas/ReportActivity' } }
+        otherClasses:
           type: array
           items:
             type: object
-            required: [week_number, level, count]
+            required: [name, credits, class_time]
             properties:
-              week_number: { type: integer }
-              level: { type: string }
-              count: { type: integer }
-        notes:
-          type: array
-          description: Instructor-private; always [] for a student caller
-          items: { $ref: '#/components/schemas/Note' }
+              name: { type: string }
+              credits: { type: number }
+              class_time: { type: number }
+        studyPlan: { allOf: [{ $ref: '#/components/schemas/StudyPlan' }], nullable: true }
+        messages: { type: array, items: { $ref: '#/components/schemas/ReportMessage' } }
 
-    Standing:
+    HistoryRow:
       type: object
-      required: [student_id, display_name, week, level, signals, metrics, help]
+      required: [week, level, focusArea]
       properties:
-        student_id: { type: string }
-        display_name: { type: string }
         week: { type: integer }
-        level: { type: string }
-        signals: { type: array, items: { $ref: '#/components/schemas/Signal' }, description: Only signals with on=true }
-        metrics: { $ref: '#/components/schemas/RiskMetrics' }
-        help: { type: string }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { type: string, nullable: true, description: Focus area label, null when none }
+
+    SupportReport:
+      type: object
+      required: [classId, studentId, displayName, week, level, focusArea, focusText, moveUp, forecast, factors, legend, context, history, notes, referrals]
+      properties:
+        classId: { type: string }
+        studentId: { type: string }
+        displayName: { type: string }
+        week: { type: integer }
+        level: { allOf: [{ $ref: '#/components/schemas/SupportLevel' }], nullable: true }
+        focusArea: { allOf: [{ $ref: '#/components/schemas/FocusArea' }], nullable: true }
+        focusText: { type: string, example: 'No focus area: all on track' }
+        moveUp: { type: string, nullable: true, example: Attendance back to 70% would move this to Check-in could help, description: Null for On track }
+        forecast: { $ref: '#/components/schemas/Forecast' }
+        factors: { type: array, items: { $ref: '#/components/schemas/FactorRow' } }
+        legend: { type: array, items: { $ref: '#/components/schemas/LegendRow' } }
+        context: { $ref: '#/components/schemas/ReportContext' }
+        history: { type: array, items: { $ref: '#/components/schemas/HistoryRow' } }
+        notes: { type: array, items: { $ref: '#/components/schemas/Note' }, description: Newest first }
+        referrals: { type: array, items: { $ref: '#/components/schemas/Referral' }, description: Newest first }

@@ -1,460 +1,610 @@
-# Classroom League Table: Spec Sheet
+# Forecast Report: Spec Sheet
 
-## Overview and goals
+**Status:** draft for review · **Replaces:** `_docs/spec.md` (League Table) · **Repository:** `educatorsRlearners/league-table`, to be renamed `forecast-report` · **Drafted:** 1 Dec 2026 · **Revised:** 2 Dec 2026 (advisor role added)
 
-The league table is a display for a single university class that shows which students are leading each week of a 16-week semester. Students are ranked on criteria the instructor chooses (homework, attendance, participation, project scores and more), and each student's score is adjusted for the time they spend on work, child care and elder care outside university. The instructor projects the table in class and students open the same table on their own devices, so it must be readable from the back of the room, simple to run mid-lesson, and able to explain every rank.
+## 1. Overview and goals
 
-Six goals shape every decision below:
+Forecast Report is a private progress and support tool for a single university class over a 16-week term. Each student sees where their own score stands, where it is likely to end up, how their week compares with their classmates' (as anonymous distributions), and which resources can help. The instructor sees every student's scores and workload, gets a weekly digest of who could use support and why, and records outreach and referrals. Advisors, who may be a student's academic advisor or staff at a support centre or programme, see the same reports for the students assigned to them and can add notes and make referrals.
 
-- **Engaging and competitive:** the ranking should feel like a live scoreboard, with motion, movement indicators, a clear top three and the gap to the next place, not a spreadsheet on a screen.
-- **Easy to use:** the instructor can change the week or the criterion in one click, and a student can update their commitments in under a minute.
-- **Fair to students with heavy outside commitments:** a student's raw score is multiplied by a capped factor based on the hours they report, so a strong result achieved alongside a job or caring duties is recognised.
-- **Transparent:** every student can see exactly how their rank is calculated, including their own adjustment, criterion by criterion.
-- **Private:** commitments are personal, so only the student and the instructor can see them; classmates see final scores only.
-- **Data-source independent:** the FastAPI backend reads scores from a Google Sheet today or from a built-in toy dataset for demos, development and testing, chosen by configuration alone.
+It replaces League Table. The public ranking, the podium and the score adjustment for outside commitments are removed. The design follows the principles in Ocumpaugh et al. (2017), *Guidance Counselor Reports of the ASSISTments College Prediction Model* (§2).
 
-Proposed success measures (targets to confirm):
+Goals:
 
-- Switching week or criterion takes one interaction and updates the table in under 500 ms.
-- The table renders in under 1 second for a class of 35 students over 16 weeks.
-- A student can set a semester baseline and update this week's hours in under a minute.
-- A student can open their own score breakdown in two taps, and the breakdown shows exactly how the adjusted score was reached, including when it is capped at 100.
-- Swapping the data source requires a config change and no edits to UI code.
+- **Private, not competitive.** No student ever sees another student's score, rank, band, hours or circumstances. Students see their own results, plus anonymous class distributions as context.
+- **Honest about precision.** Scores are shown to students as bands and the forecast as a range. Nothing implies more precision than the data supports.
+- **Framed around tasks and goals.** Every flag describes the work, not the person, uses positive wording, and comes with a concrete next step.
+- **Clear about expectations.** Every student, and especially a first-generation student who may not know the unwritten rules, can see how much study their credits require and what a realistic week looks like.
+- **Connected to help.** Every issue the app can raise points to a resource the student can use.
+- **Shared support.** The people who support a student, whether an instructor, an academic advisor or support-centre staff, work from the same picture of that student and can see each other's notes and referrals, while the student knows who they are.
+- **Workload-aware.** The instructor knows each student's full week (other classes, study, work, care, extracurriculars) and can step in when it isn't realistic.
+- **Transparent.** A student can see exactly how their own score, band and forecast were worked out.
+- **Data-source independent.** Scores come from a Google Sheet or a toy dataset, chosen by configuration (unchanged from League Table).
 
-## Users and key scenarios
+Success measures (targets to confirm):
 
-The instructor runs the classroom display and approves commitments; students use the same table on their own devices, enter their outside commitments and see how their score is calculated.
+- A student can set up their semester baseline (commitments, activities, other classes, study plan) in under 5 minutes, and update a week in under a minute.
+- A student can open the breakdown of their own score in two taps.
+- Every support factor shown to a student or instructor has at least one matching resource suggestion.
+- First render in under 1 second and interactions in under 500 ms for 35 students over 16 weeks.
+
+## 2. Research basis
+
+The paper co-designed reports with school guidance counsellors and set out design principles from risk-communication research (RC) and student-feedback research (SF). This spec applies them as follows.
+
+| Code | Principle | Where it applies here |
+| --- | --- | --- |
+| RC1a | Bar graphs encourage comparisons between people | No public table or bars; individual reports are tables (§9.5) |
+| RC1b | Tables suit looking up individuals | Instructor's class view and individual support report |
+| RC1c | Pie charts show part-to-whole for few categories | Group focus-area summary (§9.7) |
+| RC1d | Keep scales the same direction | Every factor is banded so green / "+" always means better (§9.1) |
+| RC1e | Related things share colours and labels | Focus area matches its factor's colour and name everywhere |
+| RC1f | Duplicate information | Every colour has a text code; works in greyscale print |
+| RC2a | Use familiar metaphors | Traffic-light bands |
+| RC2b | Frame labels for supportive ("fail-soft") responses | Support levels describe the help to offer, not the student |
+| RC3 | Show how factors interact | Legends and a worked example in settings |
+| RC4 | Give baselines | Class distributions of bands and time; "N of M students" in reports |
+| RC5 | Don't overstate precision | Score bands, forecast ranges, banded factors |
+| SF1 | Evaluate the task, not the learner | Factor labels and copy rules (§9.1, §15) |
+| SF2 | Frame feedback positively | Positive labels with the opposite in brackets; strengths first |
+| SF3 | Help set concrete goals | Focus area plus a goal with a task and a number |
+
+Other points carried over from the paper: one report for one-to-one conversations and one for groups; models are correlational, so the forecast carries a caveat; users prefer simpler, less precise designs than they can read accurately, so designs are tested on what users *do*. The paper also notes that reports for academic advisors in higher education are beginning to become standard, and its counsellors used the reports in one-to-one conversations; advisors here get the same reports (§7.1). Limits of the evidence: four counsellors, a US middle-school setting, no outcome evaluation. This spec adopts the paper's communication principles, not its model.
+
+## 3. Users and key scenarios
 
 | Role | What they need |
 | --- | --- |
-| Instructor | Pick a week and criteria, reveal the ranking, tune the adjustment, approve commitments and review the change log |
-| Student (university) | See the full ranking, find their own row, enter and update time commitments, and understand exactly how their score and adjustment are calculated |
-| Admin / developer | Point the FastAPI service at a different data source and store, and run it with demo data |
+| Student | Enter their commitments, activities, other classes and study plan; see their own band, forecast, breakdown and how their week compares with classmates'; find resources |
+| Instructor | Set up the class (credits, bands, thresholds, resources); approve baselines and give feedback; see every student's scores and workload; act on the digest; record notes and referrals |
+| Advisor | See the reports of the students assigned to them across all their classes; add notes and agreed goals; refer students to resources |
+| Admin / developer | Point the service at a data source and store; run it with demo data |
 
-Scenarios the design must handle well:
+Scenarios:
 
-1. **Monday reveal:** the instructor opens last week's ranking and plays a countdown from fifth place to first.
-2. **Criterion switch:** the instructor asks "who had the best attendance?" and flips the table to that single criterion.
-3. **Mid-term check:** the instructor scrubs back through weeks to show how the top ranks changed over the semester.
-4. **Setting up:** in week 1 a student enters a semester baseline of weekly hours for work, child care and elder care, and the instructor approves it.
-5. **Weekly update:** a student's shifts change, so they edit this week's hours (or correct last week's) and see their own adjustment update immediately.
-6. **Student check:** a student opens the table on a phone, finds their rank, and taps to see their raw score, factor, adjusted score and the gap to the next place.
-7. **Approval:** the instructor opens the approval queue, reviews hours by type, and approves a baseline from a chosen week.
-8. **Demo or training:** someone runs the app with toy data and no network, without risk to real student records.
+1. **Week 1 setup.** A student enters work hours, child care, a university-team activity, two other classes with credits, and a study plan. The form explains why a 3-credit class means at least 6 hours of study a week and won't accept less. They submit it for approval.
+2. **Approval with feedback.** The instructor sees a baseline totalling 63 hours a week, marked "Needs support", approves it, and attaches a message suggesting a talk with an academic adviser.
+3. **Checking progress.** In week 6 a student sees "80–89", "3 points to reach 90–100", "up one band since last week", a forecast of "80–100 likely", and how many classmates are in each band.
+4. **Finding help.** A student with child care hours sees campus childcare and a student-parent group in their suggestions, without anyone else seeing that.
+5. **Monday digest.** The instructor opens the digest, sees two students who are new to "Support recommended", opens one report, sees the focus area is attendance, logs a note with an agreed goal and refers the student to advising.
+6. **Group intervention.** The instructor opens the focus-area summary, sees that work handed in is the most common focus area, and posts a reminder of the next two deadlines.
+7. **In class.** The instructor projects the anonymous band counts for the week.
+8. **Demo.** Someone runs the app with toy data and no network.
+9. **Advisor caseload.** A support-centre advisor opens their caseload, sees a student who is new to "Support recommended" in one class, reads the instructor's note, adds their own note with an agreed goal, and refers the student to the tutoring centre. The student later sees "Suggested by your advisor".
 
-## Ranking criteria and scoring
+## 4. Scores
 
-A student's ranking score is a weighted sum of criteria, multiplied by an adjustment factor that comes from the time commitments they report, with the result capped at 100. Each criterion is first converted to a 0–100 scale so different units are comparable.
+### 4.1 Raw score (unchanged)
 
-| Criterion | Example measure | Example default weight |
+A student's weekly score is a weighted sum of criteria chosen by the instructor, each converted to a 0–100 scale. Weights total 100.
+
+```latex
+score_{iw} = \sum_{c} w_c \cdot n_{icw}, \qquad n_{icw} = 100 \cdot \frac{earned_{icw}}{possible_{icw}}
+```
+
+- A criterion with no entry for a student that week is excluded and the remaining weights are rescaled, so missing data is never scored as zero. The breakdown marks these cells.
+- Default criteria and weights as in League Table: homework 25, attendance 20, participation 20, project scores 25, quizzes 10. The instructor can add criteria.
+- There is **no adjustment for outside commitments**. The factor, rate, cap and type weights are removed.
+
+### 4.2 Term-to-date score and bands
+
+- **Term-to-date score:** the mean of the student's weekly scores for every week up to the selected week that has a score.
+- **Bands:** the term-to-date score is placed in a grade-style band. Boundaries are set per class by the instructor; the default is US letter-grade boundaries: 90–100, 80–89, 70–79, 60–69, 0–59.
+- **Label:** bands are always shown as a numeric range ("80–89"), never as a letter or grade name, so they don't read as an official grade.
+- **Pass mark:** the lower boundary of the lowest passing band, 60 by default. It is used by the "On track to pass" factor (§9.1).
+- Band boundaries must be strictly increasing, cover 0–100 with no gaps, and have 3–7 bands.
+
+### 4.3 Gap and movement
+
+- **Gap to next band:** the points the term-to-date score needs to rise to reach the next band's lower boundary, to one decimal. It is not shown in the top band.
+- **Band movement:** this week's band compared with last week's term-to-date band: "up one band", "down one band", "same band" (or "up two bands", etc.).
+
+### 4.4 Forecast of end-of-term band
+
+The forecast estimates where the term-to-date score will be after week 16 and shows it as a range of bands.
+
+**Method (version 1, simple projection):**
+
+1. It needs at least 3 scored weeks; before that, the student sees "Forecast available from week 3".
+2. Fit a straight line to the student's weekly scores over the last 6 scored weeks (or fewer if not available). Clamp the slope to ±5 points a week.
+3. Project each remaining week's score from the fitted line, clipped to 0–100.
+4. Projected end-of-term score = mean of the actual weekly scores so far and the projected remaining weeks.
+5. Margin = the standard deviation of the student's weekly scores × (remaining weeks ÷ 16), with a minimum of 3 points.
+6. Show the bands that the interval [projected − margin, projected + margin] (clipped to 0–100) touches, as one range: "70–89 likely". If it touches one band, show that band: "80–89 likely".
+7. After week 16, the forecast is replaced by the final term-to-date band.
+
+**Rules:**
+
+- The forecast is always a band range, never a number.
+- It always carries this caption: "A projection from your scores so far this term, assuming things carry on as they are. It is not a prediction about you, and it changes as you go."
+- Students see their own forecast; the instructor sees every student's.
+- The method sits behind a `Forecaster` interface so it can later be replaced by a model trained on past terms (§13). Past terms' weekly scores and final bands are retained (anonymised as in §14) so that becomes possible.
+
+## 5. Commitments, other classes and study plan
+
+### 5.1 What students enter
+
+| Section | Fields | Limits |
 | --- | --- | --- |
-| Homework | % of assignments submitted on time | 25 |
-| Attendance | % of sessions attended | 20 |
-| Participation | Instructor-awarded points per session (0–5) as % of maximum | 20 |
-| Project scores | Mark as % of maximum | 25 |
-| Quizzes | Mark as % of maximum | 10 |
+| Work | Hours per week | 0–80, half-hour steps |
+| Child care | Hours per week | 0–80 |
+| Elder care | Hours per week | 0–80 |
+| Extracurricular activities | One row per activity: type (from list) and hours per week | 0–40 per activity; up to 10 activities |
+| Other classes | One row per class: name or code, credits, weekly class time (lectures, labs, seminars) | Credits 0–10 per class; class time 0–20 h; up to 10 classes |
+| Study plan | Planned weekly study hours for this class; planned weekly study hours for all other classes combined | Minimums in §5.3 |
 
-The instructor can add custom criteria (for example, reading log). Weights always total 100.
+- Across everything, a student's planned week is capped at 120 hours.
+- Activities use a type, never free text. Default types: university team, club sport, intramural sport, student society or club, volunteering, arts or performance, religious or community group, other. The instructor can add, rename or hide types per class. A hidden type stays on existing entries.
+- Other-class name or code is the only free text a student enters, limited to 40 characters. The help text says to enter a course code or short title only.
 
-**Step 1: raw score for week w**
-
-```latex
-raw_{iw} = \sum_{c} w_c \cdot n_{icw}, \qquad n_{icw} = 100 \cdot \frac{earned_{icw}}{possible_{icw}}
-```
-
-**Step 2: adjustment factor**
-
-Each week a student has weekly hours for work, child care and elder care. These are combined into weighted commitment hours, converted into a factor, and the factor is capped.
-
-```latex
-H_{iw} = \sum_{k} a_k \, h_{ikw}, \qquad f_{iw} = \min\bigl(1 + r \cdot H_{iw},\; f_{max}\bigr)
-```
-
-**Step 3: adjusted score**
-
-```latex
-adjusted_{iw} = \min\bigl(100,\; raw_{iw} \cdot f_{iw}\bigr)
-```
-
-| Parameter | Meaning | Starting value (placeholder) |
-| --- | --- | --- |
-| h | Hours per week the student reports for a commitment type in week w | Entered by the student |
-| a | How much an hour of each type counts (work, child care, elder care) | 1.0 for each |
-| r | Factor added per weighted hour | 0.01, one percentage point per hour |
-| f\_max | Cap on the factor | 1.25 |
-
-The instructor can tune a, r and f\_max. A change re-ranks every affected week, and the current values appear in a general explainer that all students can read, without anyone's hours.
-
-| Weighted hours | Factor |
-| --- | --- |
-| 0 | ×1.00 |
-| 10 | ×1.10 |
-| 20 | ×1.20 |
-| 25 or more | ×1.25 (cap) |
-
-Worked example: a raw score of 80 with 12 hours of work, 6 hours of child care and no elder care gives 18 weighted hours, a factor of 1.18 and an adjusted score of 94.4. A raw score of 92 at ×1.20 would come to 110.4, so it is shown as 100.
-
-Rules to build in:
-
-- **Optional and neutral by default:** a student who enters nothing, or whose baseline is not yet approved, has a factor of 1.00.
-- **Capped factor:** no combination of hours can push the factor above the cap.
-- **Scores stop at 100:** the adjusted score is clipped at 100, so a raw 92 at ×1.20 (110.4) shows as 100. The breakdown says when a score was capped, and bars use a fixed 0–100 scale.
-- **Missing data:** a criterion with no entry for a student that week is excluded and the remaining weights are rescaled, so absence of data is not scored as zero. The UI marks these cells.
-- **Time windows:** the table can show a single week, a cumulative total, or a rolling average of the last N weeks. Cumulative and rolling views average the weekly adjusted scores, so each week's factor and cap apply to that week only, and an average never exceeds 100.
-- **Ties and movement:** students tied on adjusted score (compared at one-decimal precision), including several at 100, share a rank (1, 1, 3) and are ordered for display by the higher raw score, then the configured tie-breakers (by default attendance, then homework), then name. Rank movement compares adjusted ranks week to week.
-- **Effective week:** an approved baseline counts from the week the instructor chooses when approving, by default the current week, so earlier weeks keep a factor of 1.00 unless the instructor picks an earlier start.
-- **Direction:** every criterion is "higher is better" in v1.
-- **Explainable scores:** a student's own breakdown, and the instructor's view of any student, shows each criterion's earned and possible values and weight, then the raw score, weighted hours by type, the factor, the adjusted score, a note if it was capped at 100, and the points needed to reach the next rank. The breakdown comes from the same calculation as the rank, so the parts always add up.
-
-## Time commitments
-
-Students enter the hours they spend each week on work, child care and elder care, once for the whole semester and then week by week wherever things change.
-
-| Commitment | What the student enters |
-| --- | --- |
-| Work | Hours per week |
-| Child care | Hours per week |
-| Elder care | Hours per week |
-
-Hours are entered in half-hour steps. Placeholder limits: 0–80 for each type and at most 120 in total, with the instructor's approval as the real check. There are no free-text notes, so no extra personal detail is collected. Entering commitments is optional.
-
-**How entries work**
+### 5.2 Baseline, weekly updates and approval
 
 | Entry | What it is | Approval | Effect |
 | --- | --- | --- | --- |
-| Semester baseline | One set of weekly hours that applies to all 16 weeks | Instructor approves before it counts | Factor stays ×1.00 until approved, then applies from the week chosen at approval |
-| Weekly update | Replaces the baseline hours for one week | None; the instructor can reverse it | Takes effect immediately and is logged |
-| Baseline change | A new baseline part-way through the semester | Instructor approves | Replaces the old baseline from the chosen week; earlier weeks keep their factors |
+| Semester baseline | Everything in §5.1, applying to all 16 weeks | Instructor approves | Counts towards support and distributions from the week chosen at approval |
+| Weekly update (optional) | Replaces the baseline's work, care, activity or other-class hours for one week | None; instructor can reverse | Takes effect immediately; logged |
+| Baseline change | A new baseline mid-term | Instructor approves | Replaces the old one from the chosen week |
 
-- **Edit window:** a student can edit the current week and the previous week. Older weeks are locked, and future weeks follow the baseline. The service enforces this from the Weeks calendar and its own clock, not the browser.
-- **Before approval:** weekly updates are stored but have no effect until a baseline has been approved.
-- **Change log:** every submission, approval, rejection, weekly update and reversal is logged with who, when, and the old and new values.
+- **Study plan is baseline-only.** It isn't part of weekly updates. A student changes it through a baseline change.
+- **Weekly updates are optional.** Students update a week only when something changes, so there is no weekly admin.
+- **Edit window:** the current and previous week only, enforced by the service.
+- **Before approval:** nothing counts towards support or distributions. The student's own view shows "pending approval".
+- **Change log:** every submission, approval, rejection, message, weekly update and reversal is logged with who, when, and old and new values.
 
-**Who sees what**
+### 5.3 Minimum study (credit hours)
 
-| Who | Sees |
+The US federal credit-hour definition (34 CFR 600.2) expects at least one hour of instruction and two hours of out-of-class work per credit each week, while letting institutions define their own equivalent.
+
+- **This class:** the instructor sets the class's credits and weekly class time in class settings. Students can't change them.
+- **Ratio:** minimum study hours per credit per week, default **2**, set by the instructor per class (between 1 and 4, in half-hour steps).
+- **Minimums:**
+  - This class: ratio × this class's credits (for example, 3 credits → at least 6 hours a week).
+  - Other classes: ratio × the total credits of the other classes the student entered.
+- **Hard floor:** the form won't accept a study plan below either minimum. The service rejects one too (HTTP 422). Changing other classes' credits recalculates the minimum; a plan that now falls short must be raised before the baseline can be submitted.
+- **Guidance at entry:** next to each study field, a plain-language explanation shows the student's own numbers. For example: "Your 3-credit class expects at least 6 hours of study a week outside class. Your other classes add up to 12 credits, so plan at least 24 hours for them. These are minimums; many students need more." It links to the guide in §12.
+- US semester credits only.
+
+### 5.4 Instructor feedback on a baseline
+
+- The approval queue shows each pending baseline with hours by section, each activity and its type, other classes with credits and class time, the study plan, and the week's total (§9.1, Manageable workload) with its band.
+- The queue marks baselines whose total is in "Check-in could help" or "Needs support".
+- When approving or rejecting, the instructor can attach a **message to the student** (up to 500 characters). The student sees it on their commitments screen, whether or not standing is switched on. Messages are logged.
+- The instructor can also add a **private note** to the student's support report (§9.5).
+
+## 6. What students see
+
+All of this is the student's own data unless it says "class distribution". Nothing about another student is ever shown.
+
+### 6.1 My progress (always on)
+
+- **Band:** the term-to-date band as a range, with "as of week N".
+- **Gap to next band** and **band movement** (§4.3).
+- **Forecast:** the end-of-term band range with its caption (§4.4).
+- **Breakdown:** for the selected week and for term to date: each criterion's earned, possible and weight, the exact score, and which band it falls in. Missing cells are marked. The breakdown comes from the same calculation as the band, so the parts always add up.
+- **Class band distribution:** anonymous counts of classmates in each band for the selected week ("6 students in 80–89"), with the student's own band marked for them only. Students with no score that week are counted as "no score yet".
+- **Week selector** for weeks 1–16; the default is the most recent completed week.
+
+### 6.2 My week (always on)
+
+- The student's own baseline, weekly updates, approval status and instructor messages.
+- **How my week compares:** for each category, the class distribution in coarse ranges, with the student's own range marked:
+
+| Category | Ranges (hours a week) |
 | --- | --- |
-| The student | Their own hours, approval status, factor and full breakdown |
-| Instructor | Every student's hours by type, approval status, factor and the change log |
-| Classmates | The final adjusted score and rank only, never hours, factor or raw score |
+| Study for this class | 0–9, 10–19, 20–29, 30+ |
+| Study for other classes | 0–9, 10–19, 20–29, 30+ |
+| Class time in other classes | 0, 1–5, 6–15, 16+ |
+| Work | 0, 1–5, 6–15, 16+ |
+| Care (child and elder care combined) | 0, 1–5, 6–15, 16+ |
+| Extracurricular activities (all combined) | 0, 1–5, 6–15, 16+ |
 
-Everyone can read the general explainer of the formula and its current parameter values.
+- Distributions use approved baselines with this week's weekly updates. Students without an approved baseline are shown as "not reported", never as 0.
+- Counts only, never names, and never a single student's exact hours. Distributions show no activity types or class names.
 
-**Guarding against inflated hours**
+### 6.3 My focus (off by default; instructor switches on per class)
 
-- The factor cap means no entry can move a student's score by more than a fixed amount.
-- The instructor approves each baseline and can reverse any weekly update.
-- The change log gives the instructor a record to review if numbers look odd.
-- The instructor can tune the rate and cap if the adjustment proves too generous or too small.
+- **Strengths first:** factors that are on track, as a list.
+- **One focus area with a goal** (§9.4), worded around the task.
+- **Goal met:** when a focus area clears, a one-time acknowledgement ("Goal met: attendance is back above 70%").
+- No support level name, no class comparison, no notes.
+- While it is off, the student sees "Your instructor will share this after you've had a chance to talk."
 
-**Student screen: My commitments**
+### 6.4 Resources (always on)
 
-- Three hour inputs, one each for work, child care and elder care.
-- Two clear modes: all 16 weeks (the baseline), and this week or last week (weekly updates), with a reset-to-baseline button.
-- A status chip on the baseline: pending, approved from week N, or rejected.
-- A live preview of the student's own factor and adjusted score as they type.
-- A short notice on first use saying who sees the data and how it is used.
+- The resource directory, plus **suggested for you** (matched to the student's own factors and commitments) and **suggested by your instructor or advisor** (referrals). See §10.
+- **Your advisors:** the name and label of each advisor assigned to the student, so they know who can see their reports.
+- Suggestions appear even while My focus is off. They are worded neutrally ("Resources for students with caring responsibilities"), never as a judgement.
 
-**Instructor screen: Approvals**
+### 6.5 Guide (always on)
 
-- A queue of pending baselines and baseline changes, showing hours by type.
-- Approve with an effective week, or reject.
-- The change log, with a reverse button on weekly updates.
-- A flag when a weekly entry differs from the baseline by more than a set number of hours.
+Plain-language guidance for every student (§12).
 
-## Core features
+## 7. What instructors and advisors see
 
-Version 1 covers the adjusted ranking, student-entered commitments with instructor approval, and the data layer behind them; extras that raise engagement follow once the basics are solid.
+| View | Contents |
+| --- | --- |
+| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level or workload (sorting by a single criterion is post-MVP). Filter by band, support level or focus area |
+| Student breakdown | The same breakdown the student sees, plus their full commitments, activities, other classes, study plan and the change log |
+| Digest | §9.6 |
+| Individual support report | §9.5 |
+| Focus areas | §9.7 |
+| Approvals | §5.4 |
+| Resources | §10 |
+| Evaluation | §11 |
+| Settings | §13 |
 
-**Must have**
+Every instructor and advisor view is hidden in Present mode.
 
-- Ranked table for the class, a chosen week and set of criteria, showing adjusted score, rank and rank movement
-- Highlighted top three (podium) above the full list
-- Score breakdown: a student opens their own row, and the instructor any row, to see criteria, raw score, factor and adjusted score
-- Simple sign-in with a personal access code for students and one passcode for the instructor
-- My commitments screen: semester baseline plus weekly updates for the current and previous week, with a live preview of the student's own factor
-- Approvals screen: approve or reject baselines, choose the effective week, review the change log and reverse weekly updates
-- Adjustment settings: the instructor can view and tune the type weights, rate and cap
-- General explainer of the formula and parameters, readable by every student
-- Criterion picker with per-criterion weights and a single-criterion view (instructor)
-- Week selector for all 16 weeks, plus a cumulative view
-- Present mode that hides all controls and personal panels for projection
-- Swappable data: scores from the Google Sheet or the toy dataset, and app data in a database file or in memory, chosen by configuration
-- Read-only access to scores, which the instructor enters in a Google Sheet
-- Data check: mistakes in the sheet, such as an unknown student ID or a non-numeric score, are listed for the instructor instead of breaking the table
-- Clear loading, empty and error states, including a "last updated" time
+### 7.1 Advisors
 
-**Should have**
+**Who counts as an advisor.** One role covers two kinds of person: a student's **academic advisor**, and **staff at a support centre or programme** (for example a scholars or first-generation programme, where a student is supported by a network of campus offices and mentors). Each assignment carries a label (academic advisor, programme advisor, support-centre staff) that the student and instructor can see.
 
-- "Gap to next rank" callouts, such as the points needed to overtake the student above
-- Animated reveal that counts down from a chosen rank to first place
-- Week-by-week replay where rows glide to their new positions
-- Streaks and badges, such as "biggest climber" or "three weeks at the top"
-- Head-to-head comparison of two students across criteria
-- Display options: full name, first name and initial, or nickname
-- Top N display, or a "most improved" board beside the main ranking
-- Weekly trend line per student
-- Instructor-only raw view, shown outside Present mode, for checking how much the adjustment changes the order
-- Instructor tool that generates and revokes student access codes
-- Saved views (for example, "Attendance this term")
+**Assignment.**
 
-**Later**
+- **In a real deployment, the university's student information system is the source of truth** for which advisors are tied to which students. This project is a toy, so the Google Sheet roster stands in for it, behind an `AdvisorDirectory` interface (§17). Nothing in the app edits assignments.
+- A student can have several advisors, and an advisor can have many students, in any number of classes.
+- An advisor sees only students assigned to them. Any other student returns HTTP 403.
+- Assignment changes take effect at the next refresh of the advisor directory (§17). Removing an assignment removes access at that point.
 
-- Real sign-in through Google, Microsoft or the university's single sign-on
-- Weekly reminder to update commitments
-- Themes such as sports league or esports
-- Export of a week's table as an image or PDF
-- Team or study-group leagues alongside individual ranking
+**What an advisor sees.** For each assigned student, everything the instructor sees: the class-view row, breakdown, forecast, support report, full commitments, activities, other classes and study plan, instructor messages, change log, and every note and referral. They never see unassigned students, the class view of other students, or the instructor's settings.
 
-## Visual and interaction design
+**Advisor views.**
 
-The display should read like a live scoreboard for a competitive university class: a podium at the top, a ranked list of bars below, and motion that explains change rather than decorating it. The tone is league football or esports, aimed at adults.
+| View | Contents |
+| --- | --- |
+| Caseload | Table of assigned students across classes with score, band, movement, forecast, support level, focus area, workload band and approval status; sortable and filterable as the class view is |
+| Student report | The individual support report (§9.5) and the student breakdown |
+| Digest | §9.6, limited to assigned students |
+| Focus areas | §9.7, limited to assigned students |
+| Evaluation | §11 counts for the advisor's own caseload |
 
-**Layout**
+**What an advisor can do.**
 
-- **Podium:** the top three shown larger, with avatar, name and adjusted score, first place centred.
-- **Ranked list:** one row per student with rank number, name, a horizontal bar proportional to adjusted score, the score and a movement arrow (up, down or unchanged, with the number of places).
-- **Control bar:** week scrubber (weeks 1–16), criterion chips, view toggle (week, cumulative, rolling) and a Present button. It collapses in Present mode.
+- Add private notes with an optional agreed goal, and mark the goal met on their own notes (§9.5).
+- Refer a student to resources, with an optional short message (§10.4).
 
-**Motion**
+**What an advisor cannot do.** Approve or reject baselines, send baseline messages, reverse weekly updates, change class settings, edit the resource catalogue, switch My focus on, or enter anything on a student's behalf.
 
-- When the week or criterion changes, rows glide to their new positions and bars grow or shrink; scores count up.
-- The reveal animation builds from a chosen rank to first place, one row at a time.
-- Motion respects the operating system's reduced-motion setting, and sound is off by default.
+**Notes between staff.** Every note shows its author and role. A note is visible to the instructor and to all advisors assigned to that student, and never to the student. Advisors' notes are not private from the instructor.
 
-**Readability from the back of the room**
+**What students see.** Their advisors' names and labels (§6.4), referrals from an advisor labelled "Suggested by your advisor", and a first-use notice naming everyone who can see their data (§18). Students never see notes.
 
-- At 1920×1080, rank numbers at least 48 px, names at least 32 px, and row height at least 64 px.
-- Colour is never the only signal: movement uses arrows and text as well as green and red.
-- A high-contrast palette and a light and dark theme, both readable on a washed-out projector.
+**Sign-in.** Advisors have a personal access code in demo mode and use university sign-in before real use, like other roles.
 
-**Ease of use**
+## 8. Present mode
 
-- Keyboard shortcuts for the instructor: left and right arrows change week, number keys pick a criterion, P toggles Present mode.
-- Every control is at least 44 px and works by touch on an interactive whiteboard.
-- Opening the app lands on the most recent completed week with the last-used criteria, so no setup is needed to start.
-- A privacy toggle instantly switches names to initials or nicknames before the screen is shared.
+- Projects only the **anonymous class band distribution** for the selected week, in large type, with "as of week N".
+- No names, scores, forecasts, hours, support levels or resources.
+- Readable from the back of the room: at 1920×1080, band labels at least 48 px and counts at least 40 px.
+- Keyboard: left and right arrows change week; P or Esc leaves Present mode.
 
-**Competitive feel**
+## 9. Support
 
-- Every row shows the gap to the place above and the place below, in adjusted points.
-- Streaks, big climbs and a new leader trigger a short banner.
-- The reveal countdown and replay are built for a class watching together.
-- Ties are shown side by side, and the tie-breaker is stated on screen.
+### 9.1 Factors
 
-**Student view**
+A factor is a task-level measure with a positive label, its opposite in brackets, and three bands: **on track** (green, "+"), **could help** (amber, "avg") and **needs support** (red, "−"). Defaults below; the instructor can tune cut points per class.
 
-- The signed-in student's row is pinned and highlighted, even when it is far down the list.
-- Tapping their own row opens the breakdown: criteria, raw score, weighted hours by type, factor, adjusted score, and the gap to the next rank. Other students' rows show only rank, name and adjusted score.
-- On a phone the ranked list is the main view and the podium collapses.
-- Students see the same numbers as the instructor for their own row; there is no separate student score.
+| Key | Label (opposite) | Measure | Needs support | Could help | On track |
+| --- | --- | --- | --- | --- | --- |
+| `steady_progress` | Steady progress (falling scores) | Consecutive weeks of falling weekly score | Fell 3+ weeks running | Fell 2 weeks running | Otherwise |
+| `work_submitted` | Work handed in (missed assignments) | % of set homework handed in, term to date | < 80% | 80–94% | ≥ 95% |
+| `attendance` | Attendance (missed sessions) | Attendance %, term to date | < 70% | 70–84% | ≥ 85% |
+| `participation` | Participation (quiet in class) | Participation %, term to date | < 50% | 50–69% | ≥ 70% |
+| `on_track_to_pass` | On track to pass (below pass mark) | Term-to-date score vs pass mark | < pass mark | Pass mark to pass mark + 9 | ≥ pass mark + 10 |
+| `records_complete` | Records complete (missing weeks) | Consecutive recent weeks with no entries for this student | 2+ weeks | 1 week | 0 |
+| `manageable_workload` | Manageable workload (heavy week) | Weekly total hours (below) | ≥ 60 h | 50–59.5 h | < 50 h |
 
-**Commitments screens**
+**Weekly total hours** = this class's class time + planned study for this class + class time in other classes + planned study for other classes + work + child care + elder care + all extracurricular activities. It uses the approved baseline plus that week's weekly updates. A student without an approved baseline has no workload band and is shown as "not reported".
 
-- Three large hour inputs for work, child care and elder care, with clear, neutral wording throughout.
-- Baseline and weekly modes are separate tabs, with a status chip and a live factor preview.
-- The approvals queue and every panel showing hours are hidden in Present mode, so nothing personal can reach the projector.
-- Both screens work at phone width.
+Rules:
 
-## Data model
+- **Same direction:** on every factor, the better band is always green with "+". Settings that would invert this are rejected (HTTP 422).
+- **Data gaps:** if *no* student has entries for a week, `records_complete` ignores that week and the data-check panel shows the gap instead.
+- **Active switches:** the instructor can switch any factor off for their class. Switched-off factors don't count and aren't shown.
+- **Legend:** every view that shows factors has a legend with one plain sentence per factor saying what it measures and how its band is set.
 
-The service reads scores from the Google Sheet and keeps its own database for accounts, commitments, approvals and the change log. Rankings are computed on the fly, so changing a weight, a parameter or a reversal re-ranks every affected week.
+### 9.2 Support levels
 
-| Entity | Key fields | Where it lives |
+| Level | Default rule | Colour · text |
 | --- | --- | --- |
-| Class | id, external\_id, name, term\_id | Google Sheet |
-| Student | id, external\_id, class\_id, display\_name, nickname, avatar\_url, active | Google Sheet |
-| Criterion | id, class\_id, key, label, unit, sort\_order | Google Sheet |
-| Week | id, term\_id, week\_number (1–16), start\_date, end\_date | Google Sheet |
-| Entry | id, student\_id, criterion\_id, week\_id, earned, possible, recorded\_at | Google Sheet, read-only |
-| Account | id, role (instructor or student), student\_id, access\_code\_hash | App database |
-| Commitment baseline | id, student\_id, hours (a map of work, child care and elder care hours), status (pending, approved, rejected, superseded), effective\_from\_week, submitted\_at, decided\_by, decided\_at | App database |
-| Weekly update | id, student\_id, week\_id, week\_number, hours (a map of work, child care and elder care hours), entered\_at, reversed\_by, reversed\_at | App database |
-| Change log | id, actor\_id, action, student\_id, week\_id, old\_values, new\_values, at | App database |
-| Settings | class\_id, criterion weights, type weights a, rate r, cap f\_max, saved views | App database |
-| Ranking row | student\_id, week\_id, raw\_score, weighted\_hours, factor, adjusted\_score, capped, rank, rank\_delta, per-criterion breakdown | Derived by the scoring service |
+| On track | No factor in needs support, and at most 1 in could help | Green · + |
+| Check-in could help | 1 factor in needs support, or 2+ in could help | Light green · avg |
+| Support recommended | 2 factors in needs support | Orange · − |
+| Priority support | 3+ factors in needs support | Red · − − |
 
-Notes:
+- Levels describe the support the instructor should offer. They are never shown to students.
+- **What would move this up a level:** the report names the single factor and band change that would improve the level most simply, for example "Attendance back to 70% would move this to Check-in could help".
+- The level is a band, never a number.
 
-- An entry holds `earned` and `possible` rather than a percentage, so "4 of 5 homework tasks" and "82 of 100 on a project" both fit the same shape.
-- Students carry an `active` flag so a student who joins or leaves mid-semester does not distort earlier weeks.
-- Commitment hours are stored per type and served as an `Hours` map (`{work, childcare, eldercare}` numbers, never free text), so no extra personal detail is collected.
-- The commitment types (work, child care, elder care) are a configured list, so a fourth can be added without changing the schema.
-- The factor is derived, never stored, so it always reflects the current parameters and approvals; the change log keeps the history.
-- The Weeks tab is validated to have 16 weeks, with a warning if it does not.
-- `external_id` holds the ID from an outside system, so a later sign-in provider can be matched to students without changing the model.
+### 9.3 Context shown to the instructor
 
-## Data layer: FastAPI, Google Sheet and app database
+Beside the factors, the support report shows: weekly total hours by category; each activity with its type; other classes with credits; the study plan against its minimums; and any instructor messages. Child care and elder care hours also trigger resource suggestions (§10).
 
-The browser talks only to a FastAPI service, which is built from scratch for this project. The service enforces who can see what, runs the scoring, and reaches data through two interfaces: a read-only `DataSource` for scores and a read-write `AppStore` for accounts, commitments, approvals and the change log. Each interface has a real adapter and a toy adapter, chosen by configuration.
+### 9.4 Focus area and goal
 
-```mermaid
-flowchart LR
-  UI["Browser UI<br/>instructor and student views"] -->|"HTTPS, OpenAPI schema"| API["FastAPI service<br/>auth, roles, scoring, rules"]
-  API --> DS["DataSource<br/>read-only scores"]
-  API --> AS["AppStore<br/>accounts, commitments, log"]
-  DS --> A1["SheetsAdapter"] --> SRC["Google Sheet"]
-  DS --> A2["ToyScores"] --> SEED["Seeded demo data"]
-  AS --> B1["SqliteStore"] --> DB["Database file"]
-  AS --> B2["MemoryStore"] --> MEM["In memory"]
-  API -.-> IDP["IdentityProvider<br/>access codes now, university sign-in later"]
-```
+- **Focus area:** the active factor in the lowest band. Ties go to the factor furthest below its band's upper cut point (normalised by band width), then to the order in §9.1.
+- **MVP interim (issue #181):** only a needs-support factor can be a focus area; a could-help factor never is, so a student whose factors are all on track or could help shows "No focus area: all on track". The level still counts could-help factors (§9.2). The full rule above returns after the MVP.
+- **Tie rule (MVP):** the focus area is the needs-support factor with the greatest depth into its band, as an exact fraction. For work handed in, attendance and participation, depth is (cut point - value) / cut point. For on track to pass it is (pass mark - score) / pass mark; for steady progress, (falling weeks - 2) / 3; for records complete, (missing weeks - 1) / 2; for manageable workload, (hours - 60) / 60. Equal depths go to the order in §9.1, steady progress first and manageable workload last.
+- No focus area when every factor is on track: "No focus area: all on track".
+- **Goal:** each focus area generates a concrete goal with a task and a number, from the cut points:
+  - Work handed in: "Hand in the next 2 homework tasks to reach 80%."
+  - Attendance: "Attend the next 3 sessions to bring attendance to 70%."
+  - Participation: "Contribute in each of the next 2 sessions."
+  - On track to pass: "Average 62 or more over the next 2 weeks to pass the 60 mark."
+  - Steady progress: "Aim to beat last week's score of 68 this week."
+  - Records complete: "Check with your instructor that this week's work has been recorded."
+  - Manageable workload: "Talk with your instructor about bringing your week under 50 hours." (advisors are cut from the MVP)
+- **Goal numbers (MVP):** N, the count of homework tasks or sessions, is the smallest count that reaches the cut point if every item is done, but never more than two weeks of items (homework: twice the criterion's weekly possible; sessions: twice the weekly possible). When the cap applies, the goal says "toward": "Hand in the next 10 homework tasks to move work handed in toward 80%." For on track to pass, A is the smallest whole number so that (sum of weekly scores + 2A) / (scored weeks + 2) reaches the pass mark; if A is above 100 the goal reads "Talk to your instructor about a plan to reach the pass mark." For steady progress, X is the selected week's weekly score to one decimal.
+- **Other MVP decisions (issue #181):** cut points are fixed at the §9.1 defaults, with the pass mark taken from the class bands; there are no settings or active switches yet. Records complete counts consecutive weeks ending at the selected week with no entries for the student; weeks before the student joined stop the count, and a week in which no student in the class has entries is skipped. A `not_reported` factor (no approved baseline, or no criterion for it in the class) counts in neither column of the level. Digest status: new is above On track now and On track the week before (or week 1, or joined after last week); still is above On track both weeks; back on track is above On track last week and On track now. A back-on-track row names last week's focus area and how it reads now ("Back on track: attendance now 78%." for a percentage; "Back on track: weekly score no longer falling.", "Back on track: this week's work is recorded.", "Back on track: this week is under 50 hours." and "Back on track: term score now 64.2, at or above the pass mark." for the others) or, with none, reads "Back on track this week." The digest header counts students with a focus area among the active students who have joined by the selected week. Class view sorting and filtering run in the browser over the full list. The digest is for instructors only (advisors get 403 until #132).
+- Goals never name a trait. They are shown to the student only when My focus is on (§6.3).
 
-Scoring, the edit window and the approval rules live in the service, not the browser, so a student's device only receives what that student is allowed to see. The scoring code works only with the normalised types from the data model, so no adapter detail leaks into ranking or UI code.
+### 9.5 Individual support report (instructor)
 
-**Two data interfaces**
+- **Header:** name, week, support level, focus area and goal, what would move it up a level, forecast range.
+- **Factor table:** label (opposite), band chip (colour and text), exact value with unit, class baseline ("Attendance: needs support · 3 of 24 students"), and the last 6 weeks as values. No bar charts.
+- **Context:** §9.3.
+- **History:** weekly support level and focus area for the term.
+- **Notes:** timestamped outreach notes, written by the instructor or an assigned advisor. Each shows its author and role and is visible to the instructor and the student's advisors, never to the student. **MVP (issue #180):** notes are written and read by the instructor only (the author role column accepts `advisor` for #132, but no advisor path exists), only the note's author can mark its goal met, and there is no way to edit, delete or un-mark. The change log records "Note added" and "Goal marked met" without the note or goal text. Each can have an optional **goal agreed** (up to 140 characters) that can be marked met. The prompt reads "What was discussed and what support was offered".
+- **Referrals:** referred resources and when (§10.4). **MVP:** the report carries `referrals: []` and an empty labelled section; referrals arrive in Slice C (#179).
+- **What would move it up a level (MVP):** the one factor change that lifts the level most (the factor nearest its cut point, then the §9.1 order), worded "Attendance back to 70% would move this to Check-in could help"; "More than one change is needed" when no single change lifts the level; none for On track.
+- **Caption:** "These factors are rules applied to this class's data, not a prediction about the student. Use them to start a conversation."
 
-| Interface | Methods | Real adapter | Toy adapter |
-| --- | --- | --- | --- |
-| `DataSource` (read-only) | `listClasses()`, `listStudents(classId)`, `listCriteria(classId)`, `listWeeks(termId)`, `getEntries({ classId, weekId?, criterionIds? })` | Google Sheet | Seeded dataset |
-| `AppStore` (read-write) | `getBaseline`, `saveBaseline`, `decideBaseline`, `getWeeklyUpdates`, `saveWeeklyUpdate`, `reverseWeeklyUpdate`, `appendLog`, `getSettings`, `saveSettings`, `getAccountByCode` | Database file (SQLite) | In memory |
+### 9.6 Digest
 
-Scores are read-only because the instructor enters them in the Google Sheet. Everything students enter goes to the `AppStore`.
+- Covers every class the instructor teaches. The selected week is compared with the one before.
+- Each row shows the support-level chip, focus area, status (new, still, back on track) and the count of notes and referrals.
+- Ordered Priority support → Support recommended → Check-in could help → back on track. Back-on-track rows are framed as progress: "Back on track: attendance now 78%."
+- The header gives the baseline: "4 of 24 students have a focus area this week."
+- Advisors get the same digest for their assigned students, across classes. The baseline counts their caseload.
 
-**FastAPI service**
+### 9.7 Group focus-area summary (instructor)
 
-We assume a REST API with JSON responses, and FastAPI provides exactly that. It publishes its own OpenAPI schema, so the front end can generate a typed client and the interactive API docs stay in step with the code. The implemented surface (see `openapi.yaml`, which the contract test checks against the running app):
+- Pick a class, a week and a group: all students, a support level, a band, or a digest status. Advisors see the same view for their assigned students only.
+- A pie or donut chart of focus areas in the group (at most 7 factors plus "no focus area"), in the same colours and labels as the report, always with a table of factor, count and %.
+- Class baseline: "In the whole class, the most common focus area is Attendance (7 of 24)."
+- Each slice or row links to its students.
+- One suggested class-wide action per factor that does no harm if it doesn't apply to everyone (for example, "Post a reminder of the next two deadlines"), editable in settings, with linked resources (§10).
 
-| Endpoint | Who can call it | Returns or does |
+## 10. Resources
+
+### 10.1 Catalogue
+
+The app ships a starter catalogue. Each class gets its own copy, and the instructor fills in the real details. Each resource has: name, plain-language description, category, location or link, hours, contact, cost, who it's for, and an on/off switch for the class.
+
+- **Placeholders hidden:** a shipped resource is hidden from students until the instructor has filled in its contact or link and switched it on. Students never see a placeholder contact.
+- The instructor can add resources specific to the class (for example, this class's study group or office hours).
+
+### 10.2 Categories and triggers
+
+| Trigger | Suggested resources |
+| --- | --- |
+| Work handed in | Study groups, tutoring, academic or time-management coaching |
+| Attendance | Academic advising, dean of students, health services |
+| Participation | Public speaking coaching, guide to office hours |
+| On track to pass | Tutoring, maths centre, writing centre, study groups, office hours |
+| Steady progress | Tutoring, academic coaching, counselling and wellbeing |
+| Manageable workload | Academic advising (course load), financial aid, time-management coaching |
+| Child care hours > 0 | Campus childcare, childcare subsidies, student-parent groups |
+| Elder care hours > 0 | Caregiver support groups, counselling |
+| Work hours > 0 | Financial aid, emergency funds, on-campus jobs |
+| Activity type: university team | Athletics academic support |
+| Always in the directory | Counselling, basic needs (food pantry, housing), disability services, first-generation student programmes, library, IT help, office hours |
+
+- Factor triggers fire when the factor is in could help or needs support. Commitment triggers fire when hours are above 0 in the approved baseline or the current week.
+- The instructor can change the trigger-to-resource mapping per class.
+
+### 10.3 What the student sees
+
+- **Directory:** every switched-on resource, grouped by category, searchable.
+- **Suggested for you:** resources matched to the student's own triggers, worded neutrally, with no factor names or levels.
+- **Suggested by your instructor or advisor:** referrals (§10.4), each labelled with who made it.
+- Suggestions are visible only to that student.
+
+### 10.4 Referrals
+
+- From a support report, the instructor or an assigned advisor can refer a student to one or more resources, with an optional short message.
+- The student sees the referral under "Suggested by your instructor" or "Suggested by your advisor".
+- Referrals are logged and counted in evaluation (§11).
+
+## 11. Evaluation
+
+An instructor page per class and term, with in-app counts only. Advisors see the same counts for their own caseload.
+
+- Goals agreed and goals marked met
+- Focus areas that cleared, and median weeks to clear
+- Notes logged and referrals made, by resource category and by role (instructor or advisor)
+- Students moving between support levels, week on week
+- Students with an approved baseline, and the share whose week is in each workload band
+
+These are aggregate counts. They don't measure whether a resource was used and make no claim about causes. They support the paper's next step: checking whether the reports help.
+
+## 12. Guidance for every student
+
+Plain-language guidance, written so a first-generation student needs no prior knowledge of how university works. Nobody is asked whether they are first-generation; everyone gets the same guidance.
+
+- **Credit hours:** what a credit is, the 2-hours-per-credit expectation, with the student's own numbers.
+- **Planning a week:** a worked example of a realistic week, and what to do when it doesn't add up.
+- **Office hours:** what they are, that they are for everyone, and what to bring.
+- **Reading your progress:** what bands, gap, movement and the forecast mean, and why the forecast is a range.
+- **Using resources:** that the services are for every student, not only those in difficulty.
+- **Glossary:** credit, syllabus, office hours, adviser, academic standing and other common terms.
+
+Writing rules: short sentences, no jargon without a definition, about a US grade 8 reading level, with the same task-focused framing as §15.
+
+## 13. Settings (instructor, per class)
+
+| Setting | Default |
+| --- | --- |
+| Criteria and weights | As §4.1 |
+| Band boundaries | 90 / 80 / 70 / 60 |
+| This class's credits and weekly class time | Required before students can submit a baseline |
+| Study ratio (hours per credit) | 2 |
+| Activity types | §5.1 list |
+| Factor cut points and active switches | §9.1 |
+| Level rules | §9.2 |
+| Group actions per factor | Shipped text |
+| Resources and trigger mapping | §10 |
+| Show My focus to students | Off |
+
+The settings dialog explains how factors combine into a level, with one worked example. Changing a setting recomputes every affected week.
+
+## 14. Data model
+
+The service reads scores from the Google Sheet and keeps everything else in its own database. Scores, bands, forecasts, factors and levels are derived, never stored.
+
+| Entity | Key fields | Where |
+| --- | --- | --- |
+| Class | id, external_id, name, term_id | Sheet |
+| Student | id, external_id, class_id, display_name, active | Sheet |
+| Advisor | id, external_id, display_name | Sheet (toy stand-in for the university database) |
+| Advisor assignment | student_id, advisor_id, label (academic advisor, programme advisor, support-centre staff) | Sheet (toy stand-in for the university database) |
+| Criterion | id, class_id, key, label, unit, sort_order | Sheet |
+| Week | id, term_id, week_number (1–16), start_date, end_date | Sheet |
+| Entry | id, student_id, criterion_id, week_id, earned, possible, recorded_at | Sheet, read-only |
+| Account | id, role (instructor, advisor, student), student_id or advisor_id, access_code_hash | App DB |
+| Class settings | class_id, credits, class_time_hours, study_ratio, band_boundaries, criterion weights, factor cut points and switches, level rules, group actions, activity types, show_focus | App DB |
+| Baseline | id, student_id, hours {work, childcare, eldercare}, activities [{type, hours}], other_classes [{name, credits, class_time_hours}], study {this_class, other_classes}, status (pending, approved, rejected, superseded), effective_from_week, submitted_at, decided_by, decided_at | App DB |
+| Weekly update | id, student_id, week_number, hours, activities, other_classes (not study), entered_at, reversed_by, reversed_at | App DB |
+| Instructor message | id, baseline_id, student_id, body (≤500), created_by, created_at | App DB |
+| Note | id, author_id, author_role (instructor, advisor), class_id, student_id, body, goal_agreed (≤140), goal_met_at, created_at | App DB |
+| Resource | id, class_id, category, name, description, location, link, hours, contact, cost, audience, enabled, is_placeholder | App DB |
+| Trigger mapping | class_id, trigger_key, resource_ids | App DB |
+| Referral | id, referrer_id, referrer_role (instructor, advisor), student_id, resource_id, message, created_at | App DB |
+| Change log | id, actor_id, actor_role, action, student_id, week_id, old_values, new_values, at | App DB |
+| Term archive | term_id, class_id, pseudonymous student key, weekly scores, final band | App DB; for a future trained forecaster |
+
+## 15. Wording rules
+
+- No screen uses: "risk", "at risk", "flagged", "failing", "weak", "poor", "attempted", "lazy", "behind", or any adjective describing a student.
+- Factor labels are positive, followed by their opposite in smaller text in brackets.
+- Copy describes the work: "Your work handed in: 6 of 8 tasks", not "You missed 2 assignments".
+- Every colour has a text equivalent.
+- A frontend test checks for the banned words.
+
+## 16. API
+
+All endpoints run through the FastAPI service, which enforces roles. `openapi.yaml` is the contract, checked by the contract test.
+
+| Endpoint | Who | Returns or does |
 | --- | --- | --- |
 | `GET /classes` | Instructor | The instructor's classes |
-| `GET /classes/{classId}/bootstrap` | Instructor, student (own class) | Weeks, criteria, weights, settings, tie-breakers, accounts, issues, data source info |
-| `GET /classes/{classId}/ranking?week=&criteria=&window=` | Instructor, student | Ranked rows: rank, name as displayed, adjusted score, rank change. Students never receive another student's raw score, factor or hours |
-| `GET /classes/{classId}/students/{studentId}/explanation?week=` | Instructor (any student), student (own only) | Criteria breakdown, raw score, weighted hours by type, factor, adjusted score, points to the next rank |
-| `GET /classes/{classId}/explainer` | Instructor, student | The formula, current parameters and worked examples, with no personal data |
-| `GET /classes/{classId}/status` | Instructor, student | Cache status ("last updated", stale flag, data-check issues) |
-| `POST /classes/{classId}/refresh` | Instructor, student | Forces a fresh read; rate-limited to one every 10 seconds |
-| `PUT /classes/{classId}/settings` | Instructor | Criterion weights and adjustment parameters |
-| `GET /me/commitments?classId=&studentId=` | Student (own only) | Own baseline, weekly updates, approval status and factor by week |
-| `GET /me/standing?classId=&studentId=` | Student (own only) | The student's own level, active signals and help pointer; no ranks, no classmates, no notes |
-| `GET /instructor/digest` | Instructor | Cross-class risk digest: newly, still and recently-cleared flags |
-| `GET /classes/{classId}/students/{studentId}/risk` | Instructor (any student), student (own only) | Full risk record for instructors (signals, metrics, thresholds, history, notes); own standing for students |
-| `POST /classes/{classId}/students/{studentId}/notes` | Instructor | Logs a private outreach note on the student's risk record |
-| `GET /classes/{classId}/risk-settings` | Instructor | Per-class risk thresholds and active signals |
-| `PUT /classes/{classId}/risk-settings` | Instructor | Saves per-class risk thresholds and active signals |
+| `GET /classes/{c}/bootstrap` | Instructor, student (own class) | Weeks, criteria, settings visible to the caller, data-source info |
+| `GET /classes/{c}/students?week=` | Instructor | Class view rows (§7) |
+| `GET /classes/{c}/students/{s}/progress?week=` | Instructor; assigned advisor; student (own) | Band, gap, movement, forecast, breakdown |
+| `GET /classes/{c}/students/{s}/commitments` | Instructor; assigned advisor | Full baseline, weekly updates, activities, other classes, study plan |
+| `GET /classes/{c}/distribution/bands?week=` | Instructor, student | Anonymous band counts |
+| `GET /classes/{c}/distribution/time?week=` | Instructor, student | Anonymous time ranges by category; the caller's own range if a student |
+| `GET /me/commitments?classId=` | Student | Own baseline, weekly updates, status, messages, minimums |
+| `PUT /me/commitments/baseline?classId=` | Student | Submit a baseline (422 if below study minimums or over limits) |
+| `PUT /me/commitments/weeks/{n}?classId=` | Student | Weekly update within the edit window |
+| `GET /classes/{c}/approvals` | Instructor | Pending baselines with totals and workload band |
+| `POST /classes/{c}/approvals/{id}` | Instructor | Approve or reject, effective week, optional message |
+| `POST /classes/{c}/weekly-updates/{id}/reverse` | Instructor | Reverse a weekly update |
+| `GET /classes/{c}/commitments/change-log` | Instructor; assigned advisor (requires `studentId`) | Change log |
+| `GET /staff/digest?week=` | Instructor (their classes); advisor (their caseload) | Digest (§9.6) |
+| `GET /classes/{c}/students/{s}/support?week=` | Instructor; assigned advisor | Individual support report |
+| `GET /me/focus?classId=` | Student | Strengths, focus area, goal, goal-met (or "not shared yet") |
+| `GET /me/advisors?classId=` | Student | Name and label of each assigned advisor |
+| `GET /classes/{c}/focus-areas?week=&group=` | Instructor; advisor (assigned students only) | Group summary |
+| `GET /advisor/caseload?week=` | Advisor | Assigned students across classes (§7.1) |
+| `POST /classes/{c}/students/{s}/notes` | Instructor; assigned advisor | Add a note |
+| `PATCH /classes/{c}/students/{s}/notes/{id}` | Note's author (instructor or advisor) | Mark the agreed goal met |
+| `GET /classes/{c}/resources` | Instructor (all); student (enabled only) | Directory |
+| `PUT /classes/{c}/resources/{id}` | Instructor | Create or edit a resource |
+| `GET /me/resources?classId=` | Student | Directory, suggested for you, suggested by your instructor |
+| `POST /classes/{c}/students/{s}/referrals` | Instructor; assigned advisor | Refer a student to resources |
+| `GET /classes/{c}/evaluation?term=` | Instructor | §11 counts |
+| `GET`, `PUT /classes/{c}/settings` | Instructor | §13 |
+| `GET /classes/{c}/status`, `POST /classes/{c}/refresh` | Instructor, student | Cache status; refresh (rate-limited) |
 
-Weeks are addressed by week id in queries (e.g. `?week=w5`) and by `week_number` in commitment payloads. The change log is served by `GET /classes/{classId}/commitments/change-log` (instructor only, optional `?studentId=`, newest first); old and new hours use `{work_hours, childcare_hours, eldercare_hours}`. Not yet in the API: access-code sign-in — the browser demo covers that flow through its in-memory mock, and it remains the next endpoint to build.
+Renamed or removed from League Table: `/risk` → `/support`, `/risk-settings` → part of `/settings`, `/me/standing` → `/me/focus` and `/me/resources`, `/ranking` and `/explainer` removed, `/instructor/digest` → `/staff/digest`.
 
-**Service requirements**
+Advisors have no access to approvals, reversals, settings, resource editing or evaluation for classes, apart from the caseload variants listed. The service checks each advisor request against the sheet's assignments and returns 403 for any student not assigned to the caller.
 
-- The Google service account key, the instructor passcode and the database path live only in the service's environment and never reach the browser.
-- Each request to the sheet times out after 5 seconds and retries up to 3 times with backoff, following Google's exponential backoff guidance for HTTP 429 responses.
-- Sheet responses are cached for 60 seconds and refreshed in the background, so switching weeks feels instant. Commitments are read straight from the app store, so a student's edit shows in the ranking immediately.
-- If the sheet is unreachable, the service returns the last cached scores and the UI shows a "last updated" time instead of a blank screen; commitments keep working.
-- Every response is checked against the caller's role before it is sent, so a student cannot request another student's breakdown, hours or factor.
-- The edit window, approval rules and factor cap are enforced in the service, using the Weeks calendar and the server clock.
-- Every commitment change and its change-log entry are saved in one transaction.
+## 17. Data layer
 
-**Google Sheets adapter**
+Unchanged from League Table except as noted: `DataSource` (Google Sheet or toy scores, read-only) and `AppStore` (Postgres or memory), chosen by configuration and covered by the same contract suites; the sheet cache, retries, data check and refresh limit; and the `IdentityProvider` with access codes for demo only. New: a `Forecaster` interface with the simple projection as its first implementation. Advisor assignments are read through a read-only `AdvisorDirectory` interface, with the same toy and real adapter pattern as `DataSource`. The toy adapter reads an **Advisors** tab (advisor_id, display_name) and an **Advisor assignments** tab (student_id, advisor_id, label) in the sheet, or the seeded dataset in toy mode; the data check lists unknown IDs. A real adapter would read the university's student information system, with no change to scoring, support or UI code. The service resolves an advisor's access from the directory on each refresh.
 
-The instructor enters scores in a Google Sheet that follows a fixed template, and the adapter only reads it; the sheet stays the one place scores are edited. Student commitments are not entered in the sheet. Proposed template:
+**Toy seed** additions: an academic advisor and a support-centre advisor, a student with two advisors, an advisor with students in two classes, a student with no advisor, notes from both roles, an advisor referral; students with each band and band movement; a forecast spanning one band and one spanning two; fewer than 3 scored weeks; each factor in each band; a three-way focus-area tie; all on track; a class-wide missing week; baselines with activities of several types, other classes, study plans at and above the minimum, and weeks below 50, between 50 and 59.5, and 60 or more hours; a pending baseline, a rejected one with a message, and a reversed weekly update; resources with placeholders and filled-in details; notes with goals met and not met; referrals.
 
-| Tab | Layout | Purpose |
-| --- | --- | --- |
-| Students | student\_id, display\_name, nickname, active | Roster |
-| Weeks | week\_number, start\_date, end\_date (16 rows) | Calendar |
-| Criteria | key, label, tab\_name, default\_weight | Which criteria exist and which tab holds each one |
-| One tab per criterion, such as Homework | Row 1: student\_id, name, then one column per week. Row 2: points possible each week. Rows below: points earned per student | Scores; a blank cell means no entry, not zero |
+## 18. Non-functional requirements
 
-Adapter rules:
+- **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. Present mode shows only band counts. The only free text a student enters is other-class names.
+- **Small classes:** distributions use coarse ranges with no minimum count. In small classes a range may contain one student, so the instructor is told this in settings.
+- **Retention:** commitments, messages, notes, referrals and the change log are deleted a set number of days after the term ends, or sooner on request. Students can export their own data. The term archive keeps only pseudonymous scores and bands.
+- **Real use:** access codes are for demo data only. Before real students enter real data, switch to university sign-in, replace the sheet-based advisor assignments with the university's student information system, and have the institution's data-protection contact review the design. This spec is not legal advice.
+- **Accessibility:** WCAG 2.2 AA; 4.5:1 text contrast; full keyboard use; real table semantics; no information by colour alone; charts always have a table.
+- **Performance:** as in §1.
+- **Compatibility:** current Chrome, Edge, Safari and Firefox; phones, tablets, laptops; 1920×1080 and 1280×720 projection.
 
-- **One read per refresh:** the adapter fetches every tab in a single batch request. Google counts a batch as one request against a quota of 300 reads per minute per project and 60 per user, so a 60-second cache means at most one read a minute ([Google Sheets usage limits](https://developers.google.com/workspace/sheets/api/limits)). Use is free within quota, and Google says charges for exceeding it are planned for later in 2026, so the cache also guards against surprise costs.
-- **Access through a service account:** a non-human Google account with a JSON key that can open no spreadsheet until the sheet is shared with its email address ([gspread authentication guide](https://docs.gspread.org/en/latest/oauth2.html)). Share the sheet with it as a viewer, and otherwise only with the instructor. An API key is not an option because it works only for publicly readable sheets, which is wrong for student data.
-- **Data check:** the adapter validates every read and lists problems for the instructor, such as an unknown student ID, a non-numeric cell or points earned above points possible, instead of failing the whole table.
-- **Refresh button:** the instructor can pull the latest sheet immediately, limited to one refresh every 10 seconds.
+## 19. Removed from League Table
 
-**Toy mode**
+Public ranking and rank numbers; podium; score bars; rank movement; gap to next rank; reveal countdown; week replay; streaks, badges and banners; head-to-head comparison; top-N and most-improved boards; criterion picker for ranking; name display modes and privacy toggle (no names are projected); tie rules; the commitment adjustment (type weights, rate, cap, factor, capped-at-100 rules); the adjustment explainer; the "heavy outside commitments" risk signal (replaced by Manageable workload).
 
-- A seeded generator produces a reproducible class of 24 students, 16 weeks and 5 criteria, so demos, screenshots and tests always match.
-- The score seed deliberately includes edge cases: ties, missing entries, a perfect week, a zero week and a student who joins mid-semester.
-- The commitments seed covers a student with no entry, a pending baseline, an approved baseline, a factor that reaches the cap, a weekly update, a reversed update and a rejected baseline.
-- Demo accounts (one instructor, several students) have known access codes, so sign-in and role rules can be tested without real people.
-- When toy mode is active, the UI shows a "Demo data" badge so nobody mistakes it for real results, and the in-memory store resets on restart so a demo always starts clean.
+## 20. Migration and phasing
 
-**Switching sources**
-
-- One setting, for example `DATA_MODE=real | toy`, selects both adapters at once; each can also be set on its own, such as `DATA_SOURCE=sheets | toy` and `APP_STORE=sqlite | memory`.
-- Every adapter must pass the same contract test suite for its interface, which is what makes swapping safe.
-- Real student data is never copied into the toy dataset, and toy mode never touches the real database file.
-- Adding another adapter later, such as Postgres for the app store, means writing one class and registering it, with no change to the UI or scoring.
-
-**Sign-in (version 1, deliberately simple)**
-
-This is a toy project, so sign-in is kept minimal and sits behind an `IdentityProvider` interface so it can be replaced without touching scoring.
-
-- Each student has a personal access code, entered on a sign-in screen. The service stores only a hash of the code and sets a session cookie.
-- The instructor signs in with one passcode set in the service's environment.
-- There are no emails, passwords, third-party accounts or roster syncs.
-- Codes are secrets: they are handed out privately and can be regenerated or revoked.
-
-This is fine for demo data. Before real students enter real commitments, replace it with university sign-in (Google, Microsoft or the university's single sign-on) and complete the privacy review described under non-functional requirements.
-
-## Non-functional requirements
-
-Because the app holds personal circumstances (work, child care and elder care) and shows results on a shared screen, privacy and fairness matter as much as looks.
-
-- **Sensitivity:** collect only hours per type, with no free text, reasons or employer. Entering commitments is optional, and a plain-language notice at first entry says who sees what and how the data is used.
-- **Who sees what:** the student sees their own hours and breakdown, the instructor sees every student's hours and the change log, and classmates see only the final adjusted score and rank. Present mode never shows a personal panel.
-- **Inference risk:** an unusual rank could still hint at a student's circumstances. Hiding the factor and capping it limits this, but cannot remove it, so the instructor should know the risk before projecting a ranking.
-- **Retention and deletion:** proposed: commitment data and the change log are deleted a set number of days after the semester ends, or sooner on a student's request, and students can export their own data.
-- **Toy sign-in limit:** access codes suit demo data only. Before real commitments are entered, replace them with real sign-in and have the university's data-protection contact review the design. This spec is not legal advice.
-- **Fairness and misuse:** hours are self-reported, so the cap, instructor approval, the change log and reversal are the safeguards, and the instructor has the final say in disputes.
-- **Sign-in and roles:** two roles, instructor and student, enforced by the FastAPI service rather than the browser. Students can open only their own breakdown, and the edit window is enforced by the service.
-- **Competitive by design, with switches:** the class is highly competitive, so the full ranking, gap-to-next-rank and streaks are on by default. Top-N display, nickname mode and a "most improved" board remain available, because public rankings can discourage students near the bottom.
-- **Accessibility:** target WCAG 2.2 AA, with 4.5:1 minimum text contrast, full keyboard operation, real table semantics for screen readers, and no information carried by colour alone.
-- **Performance:** first render in under 1 second and interactions in under 500 ms for 35 students over 16 weeks; a commitment change saved in under 1 second; animations at 60 frames per second on typical laptops and phones.
-- **Compatibility:** current Chrome, Edge, Safari and Firefox; layouts for 1920×1080 and 1280×720 projection, plus phones and tablets.
-- **Reliability:** if the sheet fails, show the last good snapshot and say when it was taken; commitments keep working because they are stored by the service. Once real data is stored, the database file is backed up daily.
-- **Tech assumptions:** a FastAPI (Python) backend with SQLite as the real app store in version 1; the front-end framework is left open, and the front end generates a typed client from the service's OpenAPI schema.
-
-## Phasing and acceptance criteria
-
-Building on toy data first lets design, scoring and the commitments flow be finished and tested before any real sheet, real database or real sign-in is involved.
+The work is a refactor of the existing repository, not a new project.
 
 | Phase | Scope | Done when |
 | --- | --- | --- |
-| 1. Prototype | FastAPI service built from scratch with toy adapters, ranking endpoint, static ranked table, week and criterion switching, access-code sign-in with demo accounts | An instructor and a student can sign in and browse all 16 seeded weeks and 5 criteria, and the API docs page lists every endpoint |
-| 2. Scoring and breakdown | Weights, ties, rank movement, podium, animations, Present mode, per-student score breakdown | Rankings and breakdowns match hand-calculated results for the seeded edge cases, and each breakdown adds up to the score shown |
-| 3. Commitments | My commitments screen, baseline and weekly updates, edit window, factor and adjusted ranking, breakdown with factor, explainer | Adjusted scores match hand-calculated examples including the cap, and students can edit only the current and previous week |
-| 4. Instructor controls | Approvals queue, effective week, reversal, change log, adjustment settings | A baseline stays at ×1.00 until approved, and a reversal restores the earlier value and is logged |
-| 5. Real data | Google Sheets adapter, data check, caching, SQLite app store | Editing the sheet updates the table within about a minute with no UI changes, and the table survives Google being unreachable |
-| 6. Before real students | University sign-in (Google, Microsoft or single sign-on), privacy review, retention and deletion, backups | Real students can enter real commitments safely |
+| 0. Prepare | Tag `v1-league-table`; rename the repo to `forecast-report`; update Render services, badges and README; replace `_docs/spec.md` with this spec | Old version recoverable by tag; CI green under the new name |
+| 1. Remove | Delete ranking, podium, animations, adjustment and their tests and endpoints | `make check` passes with no ranking or adjustment code left |
+| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution, Present mode | Bands and gaps match hand calculations for the seed |
+| 3. Forecast | `Forecaster` interface and simple projection | Forecast ranges match hand calculations for the seed |
+| 4. Commitments | Activities, other classes, study plan with minimums, approval messages, time distributions | A plan below the minimum is refused by form and API; distributions never expose one student's exact hours |
+| 5. Support | Factors, levels, focus area, goals, report, digest, group summary, My focus switch | Bands, levels and focus areas match hand calculations for the seed |
+| 6. Resources | Catalogue, triggers, directory, suggestions, referrals | Every active factor and commitment trigger has at least one resource suggestion in the seed |
+| 7. Advisors | Advisor role, `AdvisorDirectory` with sheet and toy adapters, caseload, scoped access, notes and referrals by advisors, "your advisors" for students | An advisor sees only assigned students; removing an assignment removes access at the next refresh; advisor referrals reach the student |
+| 8. Guide and evaluation | §11, §12 | Guide passes the reading-level check; evaluation counts match the seed |
+| 9. Before real students | University sign-in, an `AdvisorDirectory` adapter for the university's student information system, privacy review, retention, backups | Real students can enter real data safely, and advisor access comes only from the university's records |
 
-Acceptance checklist for version 1:
+Each phase is broken into GitHub issues groomed with `_docs/task_template.md` and run through `_docs/process.md`. Phases 2–3 and 4 can run in parallel after phase 1; 5 depends on 2 and 4; 6 depends on 5; 7 depends on 5 and 6.
 
-- [ ] Week or criterion changes in one interaction and updates in under 500 ms
-- [ ] Top three are visually distinct and readable from the back of the room
-- [ ] Rank movement is correct against the previous week, including ties
-- [ ] A student can set a baseline and update this week in under a minute
-- [ ] A student can edit only the current and previous week, and the API refuses any other week
-- [ ] A baseline has no effect until approved, and the effective week is respected
-- [ ] No adjusted score exceeds 100, and otherwise it equals the raw score multiplied by the factor, with a breakdown that adds up
-- [ ] The factor never exceeds the cap, whatever hours are entered
-- [ ] No response to a student contains another student's raw score, factor or hours
-- [ ] Every commitment change appears in the change log, and a reversal restores the earlier value
-- [ ] Present mode never shows hours or approvals
-- [ ] A mistake in the sheet appears in the data check and does not break the table
-- [ ] Switching `DATA_MODE` needs no code changes and passes the contract suites
-- [ ] Demo data is always labelled as such
-- [ ] Names can be switched to initials or nicknames in one click
-- [ ] Passes the WCAG 2.2 AA checks in the accessibility requirement
+## 21. Acceptance checklist
 
-## Open questions
+- [ ] No response to a student contains another student's score, band, forecast, hours, activities, classes, notes or support data.
+- [ ] Present mode shows only anonymous band counts.
+- [ ] Bands, gaps, movement and the breakdown match hand calculations, and the breakdown adds up to the score.
+- [ ] Students see bands as ranges only, never letters.
+- [ ] The forecast is always a band range with its caption, and is unavailable before 3 scored weeks.
+- [ ] The commitment adjustment is gone: a student's score never depends on their hours.
+- [ ] A study plan below 2 × credits (or the class's ratio) is refused by both the form and the API, with guidance showing the student's own numbers.
+- [ ] Weekly total hours include every category listed under Manageable workload in §9.1 (class time and study for all classes, work, care and activities), and the 50 h / 60 h bands apply.
+- [ ] Nothing counts towards support or distributions until a baseline is approved, and the effective week is respected.
+- [ ] Instructor messages reach the student even when My focus is off.
+- [ ] Time distributions count "not reported" separately and never show a single student's exact hours.
+- [ ] Every factor in could help or needs support, and every commitment trigger, produces at least one resource suggestion when resources are filled in.
+- [ ] Placeholder resources are never shown to students.
+- [ ] My focus is off by default and shows "not shared yet" until switched on.
+- [ ] No screen contains a banned word from §15.
+- [ ] Every colour has a text equivalent, and greyscale screenshots stay readable.
+- [ ] `openapi.yaml` matches the running app; `make check` and `make test-all` pass.
+- [ ] Every change to commitments, approvals, messages, reversals, notes and referrals appears in the change log.
+- [ ] An advisor sees only the students assigned to them in the roster; any other student returns 403.
+- [ ] Removing an assignment in the advisor directory removes the advisor's access at the next refresh, and swapping the directory adapter needs no code changes outside the adapter.
+- [ ] An advisor sees everything the instructor sees for an assigned student, can add notes and referrals, and cannot approve, reject, reverse, change settings or edit resources.
+- [ ] Notes show their author and role, are visible to the instructor and assigned advisors, and never reach a student.
+- [ ] Students can see who their advisors are, and a referral from an advisor is labelled "Suggested by your advisor".
+- [ ] Students are told at first use that instructors and advisors can see their reports.
+- [ ] Present mode never shows advisor views.
+- [ ] WCAG 2.2 AA checks pass.
 
-Eight questions remain, and the first five shape the scoring and workload most.
+## 22. Defaults to confirm
 
-1. **Who creates and maintains the sheet?** Is the proposed template (Students, Weeks, Criteria and one tab per criterion) acceptable to whoever will type the scores?
-2. **How big is the class?** The targets assume about 35 students. A large lecture would change the table layout and the instructor's approval workload.
-3. **Are hours per week the right input?** Proposed: yes, in half-hour steps. The alternative is bands such as none, light and heavy, which is quicker to enter but coarser.
-4. **Should an hour of care count the same as an hour of work?** Proposed: yes by default (a = 1.0 for each type), with the instructor able to tune each one.
-5. **Are the placeholder numbers reasonable?** Proposed starting point: one percentage point per weighted hour, capped at ×1.25. Who sets the final values?
-6. **Two rules to confirm:** adjusted scores are clipped at 100, so students near the top with heavy commitments can tie there (broken by raw score), and the alternative of closing a share of the gap to 100 avoids that but is harder to explain; and an approved baseline counts from the week chosen at approval, by default the current week.
-7. **Where will the service be hosted, and does the university need to approve collecting this data?** Real commitments should wait for that and for real sign-in.
-8. **Calendar and language:** when does a week start, how do the 16 weeks fall around holidays and exam periods, and which languages does the interface need?
+These were set as defaults during review and can be changed without reworking the design:
 
-## Sources
+1. Factor cut points (§9.1) and level rules (§9.2).
+2. Forecast parameters: 6-week fit, ±5 points-a-week slope clamp, minimum 3-point margin.
+3. Time-distribution ranges (§6.2).
+4. Limits: 10 activities, 10 other classes, 0–40 h per activity, 120 h per week.
+5. Starter resource catalogue and trigger mapping (§10.2).
+6. Retention period after term end (§18).
+7. Notes are shared between the instructor and advisors, with the author shown (§7.1). The alternative is notes visible only to their author.
+8. Opening a student's report as an advisor is written to the change log and the instructor can see it. This is not yet in the requirements above.
+9. Advisors cannot send baseline messages or edit the resource catalogue (§7.1).
 
-Details checked on 20 Sep 2026.
+## 23. Sources
 
-- [Google Sheets usage limits](https://developers.google.com/workspace/sheets/api/limits), Google for Developers
-- [Authentication](https://docs.gspread.org/en/latest/oauth2.html), gspread documentation
+- Ocumpaugh, J., Baker, R. S., San Pedro, M. O. C. Z., Hawn, M. A., Heffernan, C., Heffernan, N., & Slater, S. A. (2017). *Guidance Counselor Reports of the ASSISTments College Prediction Model (ACPM).* LAK '17, 479–488. https://doi.org/10.1145/3027385.3027435
+- 34 CFR 600.2, definition of "credit hour", eCFR: https://www.ecfr.gov/current/title-34/subtitle-B/chapter-VI/part-600/subpart-A/section-600.2
+- Google Sheets API usage limits: https://developers.google.com/workspace/sheets/api/limits
+- Cal Poly Scholars, an example of a programme that supports students through a network of campus offices and mentors: https://scholars.calpoly.edu/
