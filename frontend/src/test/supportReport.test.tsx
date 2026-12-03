@@ -33,6 +33,8 @@ const REPORT = {
 function api(over: { notes?: unknown[]; report?: () => Response; post?: (body: Record<string, string>) => Response; patch?: () => Response } = {}) {
   return mockApi(undefined, async (url, init) => {
     if (url.pathname === "/classes/c1/students/s04/support") return over.report?.() ?? json({ ...REPORT, notes: over.notes ?? [] });
+    if (url.pathname === "/classes/c1/resources" || url.pathname === "/classes/c1/students/s04/referrals") return json([]);
+    if (url.pathname === "/classes/c1/settings") return json({ show_focus: false });
     if (url.pathname === "/classes/c1/students/s04/notes" && init?.method === "POST")
       return over.post?.(JSON.parse(String(init.body))) ?? json(note("n3", JSON.parse(String(init.body))), 201);
     if (url.pathname.startsWith("/classes/c1/students/s04/notes/") && init?.method === "PATCH")
@@ -58,7 +60,7 @@ describe("support report", () => {
     expect(within(table).getByText("Work handed in: needs support · 7 of 24 students")).toBeVisible();
     expect(within(table).getByText("Week 11: no entry")).toBeVisible();
     expect(screen.getByText(/Weekly hours: not reported/)).toBeVisible();
-    expect(screen.getByText("No referrals yet.")).toBeVisible();
+    expect(await screen.findByText("No referrals yet")).toBeVisible();
     expect(screen.getByText(/rules applied to this class's data, not a prediction about the student/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/app/instructor/digest?week=11");
     assertNoBannedWords(document.body.textContent ?? "");

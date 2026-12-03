@@ -3,7 +3,7 @@ docstring for the dict shapes these mirror."""
 
 from __future__ import annotations
 
-from sqlalchemy import JSON, Float, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -16,6 +16,8 @@ class LeagueSettingsRow(Base):
     weights: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # [{lower, upper}, ...] lowest band first; None means the default bands.
     bands: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Whether students see My focus (spec 13). Class-wide, off by default.
+    show_focus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class BaselineRow(Base):
@@ -104,3 +106,50 @@ class CommitmentSettingsRow(Base):
     class_time: Mapped[float | None] = mapped_column(Float, nullable=True)
     study_ratio: Mapped[float] = mapped_column(Float, default=2.0)
     activity_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
+
+
+class ResourceRow(Base):
+    """One resource in a class's own copy of the catalogue (spec 10.1)."""
+
+    __tablename__ = "resources"
+
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String, unique=True, index=True)
+    class_id: Mapped[str] = mapped_column(String, index=True)
+    key: Mapped[str] = mapped_column(String)  # the trigger mapping names this, never the id
+    category: Mapped[str] = mapped_column(String)
+    name: Mapped[str] = mapped_column(String)
+    description: Mapped[str] = mapped_column(Text)
+    location: Mapped[str] = mapped_column(String, default="")
+    link: Mapped[str] = mapped_column(String, default="")
+    hours: Mapped[str] = mapped_column(String, default="")
+    contact: Mapped[str] = mapped_column(String, default="")
+    cost: Mapped[str] = mapped_column(String, default="")
+    audience: Mapped[str] = mapped_column(String, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_placeholder: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ReferralRow(Base):
+    __tablename__ = "referrals"
+
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String, unique=True, index=True)
+    class_id: Mapped[str] = mapped_column(String, index=True)
+    student_id: Mapped[str] = mapped_column(String, index=True)
+    instructor_id: Mapped[str] = mapped_column(String)
+    resource_id: Mapped[str] = mapped_column(String)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String)
+
+
+class FocusAckRow(Base):
+    """A goal-met acknowledgement a student has already seen (shown once)."""
+
+    __tablename__ = "focus_acks"
+
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    class_id: Mapped[str] = mapped_column(String, index=True)
+    student_id: Mapped[str] = mapped_column(String, index=True)
+    factor_key: Mapped[str] = mapped_column(String)
+    week: Mapped[int] = mapped_column(Integer)

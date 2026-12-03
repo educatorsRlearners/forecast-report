@@ -7,6 +7,8 @@ import type { ReportNote, SupportReport as Report } from "../api/support";
 import { useAuth } from "../auth/AuthContext";
 import { LevelChip, WorkloadChip } from "../components/LevelChip";
 import { PageHeading } from "../components/PageHeading";
+import { FocusToggle } from "../components/FocusToggle";
+import { ReferralPanel } from "../components/ReferralPanel";
 import { Link, useRouter } from "../router";
 import { ROUTES } from "../routes";
 import { DataTable, Dialog } from "../ui";
@@ -309,8 +311,7 @@ export function SupportReport({ studentId }: { studentId: string }) {
             {data.focusArea && <p>Goal: {data.focusArea.goal}</p>}
             {data.moveUp && <p>What would move it up a level: {data.moveUp}</p>}
             <p>Forecast range: {data.forecast.label ?? data.forecast.message ?? "Not enough data yet"}</p>
-            {/* Slice C fills this: the show_focus toggle goes in this slot. */}
-            <div data-slot="show-focus" />
+            <FocusToggle classId={classId} />
           </section>
 
           <section aria-labelledby="factors-heading" className="stack">
@@ -355,11 +356,7 @@ export function SupportReport({ studentId }: { studentId: string }) {
             )}
           </section>
 
-          <section aria-labelledby="referrals-heading" className="stack">
-            {/* Slice C fills this: the referrals list goes here (the payload's `referrals` array). */}
-            <h2 id="referrals-heading">Referrals</h2>
-            <p>No referrals yet.</p>
-          </section>
+          <ReferralPanel classId={classId} studentId={studentId} />
 
           <p className="text-note">{CAPTION}</p>
 

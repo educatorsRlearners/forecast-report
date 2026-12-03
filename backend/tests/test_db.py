@@ -136,7 +136,7 @@ def test_v1_league_settings_columns_are_dropped_and_settings_still_save(tmp_path
     engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c9"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands"}
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
     assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "bands": None}  # existing data kept
     assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}, "bands": None}
     assert store.get_league_settings("c-new") == {"weights": None, "bands": None}  # a new row inserts without the old columns
@@ -152,7 +152,7 @@ def test_fresh_database_has_no_retired_league_settings_columns():
     from app.store import SqlAlchemyStore
 
     store = SqlAlchemyStore(class_ids=["c1"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands"}
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
 
 
 def test_stored_risk_settings_are_ignored_on_open(tmp_path):
