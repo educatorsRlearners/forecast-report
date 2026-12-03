@@ -25,7 +25,9 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | `POST /classes/{id}/students/{sid}/notes` | instructor | Log private outreach (body trimmed, empty rejected) |
 | `GET`/`PUT /classes/{id}/risk-settings` | instructor | Per-class risk thresholds and active signals |
 | `GET /me/standing?classId=&studentId=` | the student themselves | Own level, active signals, and help — nothing else |
-| `PUT /classes/{id}/settings` | instructor | Criterion weights (normalised to 100); other fields are ignored |
+| `PUT /classes/{id}/settings` | instructor | Criterion weights (normalised to 100) and band boundaries (`bands`, 3 to 7 `{lower, upper}` ranges covering 0 to 100; 422 names the rule broken); other fields are ignored |
+| `GET /classes/{id}/students/{studentId}/progress?week=` | instructor; a student for their own id | Term-to-date band, gap, movement and breakdown, derived on request |
+| `GET /classes/{id}/distribution/bands?week=` | instructor, student of the class | Anonymous band counts plus `noScore`; a student also gets `yourBand` |
 | `GET /classes/{id}/status`, `POST /classes/{id}/refresh` | signed in | Data freshness and cache refresh (rate-limited, stale fallback) |
 
 ## Auth
