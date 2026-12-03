@@ -321,13 +321,13 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // After "Keep" (or a failed reverse) the confirmation goes away; focus returns to that row's Reverse button.
-  const [refocus, setRefocus] = useState<string | null>(null);
+  const refocus = useRef<string | null>(null);
   useEffect(() => {
-    if (refocus && confirming === null) {
-      document.getElementById(`reverse-${refocus}`)?.focus();
-      setRefocus(null);
+    if (refocus.current && confirming === null) {
+      document.getElementById(`reverse-${refocus.current}`)?.focus();
+      refocus.current = null;
     }
-  }, [refocus, confirming]);
+  }, [confirming]);
   const reverse = useMutation({
     mutationFn: ({ id }: { id: string; label: string }) => reverseWeeklyUpdate(classId, id),
     onSuccess: (_result, { label }) => {
@@ -339,7 +339,7 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
     },
     onError: (e, { id }) => {
       setConfirming(null);
-      setRefocus(id);
+      refocus.current = id;
       setError(e instanceof ApiError ? e.message : "The change could not be reversed. Try again.");
     },
   });
@@ -389,7 +389,7 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
                       {confirming === id ? (
                         <ConfirmReverse label={label} pending={reverse.isPending} onConfirm={() => reverse.mutate({ id, label })} onCancel={() => {
                           setConfirming(null);
-                          setRefocus(id);
+                          refocus.current = id;
                         }}
                         />
                       ) : (

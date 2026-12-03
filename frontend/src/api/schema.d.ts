@@ -618,15 +618,6 @@ export interface paths {
                         "application/json": components["schemas"]["Baseline"];
                     };
                 };
-                /** @description effectiveFromWeek is not a valid week number */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 /** @description No such pending baseline */
@@ -647,7 +638,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description The message is longer than 500 characters */
+                /** @description The message is longer than 500 characters, or effectiveFromWeek is not a valid week number (like all validation errors, 422) */
                 422: {
                     headers: {
                         [name: string]: unknown;
