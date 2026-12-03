@@ -6,7 +6,9 @@ import type { Role } from "./api/client";
 import { useAuth } from "./auth/AuthContext";
 import { Approvals } from "./pages/Approvals";
 import { ClassSettings } from "./pages/ClassSettings";
+import { ClassView } from "./pages/ClassView";
 import { Commitments } from "./pages/Commitments";
+import { Digest } from "./pages/Digest";
 import { Home } from "./pages/Home";
 import { MyWeek } from "./pages/MyWeek";
 import { InstructorHome } from "./pages/InstructorHome";
@@ -52,8 +54,9 @@ function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
   return <Home role={role} />;
 }
 
-/** Present mode is for the instructor; anyone else is sent to their own home. */
-function PresentRoute() {
+/** Present mode and the support screens are for the instructor; anyone else is sent to their own home
+ * before the page mounts, so no instructor data is requested. */
+function InstructorOnlyRoute({ page }: { page: () => ReactNode }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
   const { path } = useRouter();
   if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
@@ -61,8 +64,14 @@ function PresentRoute() {
   if (meLoading || !me) return <Loading />;
   if (me.role !== "instructor") return <Redirect to={homeFor(me.role)} />;
   if (forbiddenAt === path) return <Forbidden />;
-  return <Present />;
+  return <>{page()}</>;
 }
+
+const INSTRUCTOR_ONLY: Record<string, () => ReactNode> = {
+  [ROUTES.present]: () => <Present />,
+  [ROUTES.instructorClass]: () => <ClassView />,
+  [ROUTES.instructorDigest]: () => <Digest />,
+};
 
 function SignInRoute() {
   const { token, me } = useAuth();
@@ -82,7 +91,8 @@ function Routes() {
   const clean = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (clean === "/" || clean === "/app") return <RootRoute />;
   if (clean === ROUTES.signIn) return <SignInRoute />;
-  if (clean === ROUTES.present) return <PresentRoute />;
+  const instructorOnly = INSTRUCTOR_ONLY[clean];
+  if (instructorOnly) return <InstructorOnlyRoute page={instructorOnly} />;
   const role = ROLE_ROUTES[clean];
   if (role) return <RoleRoute role={role} />;
   const screen = PAGE_ROUTES[clean];

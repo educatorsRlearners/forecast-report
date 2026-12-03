@@ -70,6 +70,35 @@ describe("DataTable", () => {
     expect(region).toContainElement(screen.getByRole("table"));
   });
 
+  it("makes a sortable header a button and marks the sorted column with aria-sort", async () => {
+    const sortable: Column<Row>[] = [
+      { id: "name", header: "Name", isRowHeader: true, sortable: true, cell: (r) => r.name },
+      { id: "status", header: "Status", cell: (r) => r.status },
+    ];
+    const onSort = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <DataTable caption="Students" columns={sortable} rows={rows} getRowId={(r) => r.id} emptyText="x"
+        sort={{ columnId: "name", direction: "descending" }} onSort={onSort} />,
+    );
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[0]).toHaveAttribute("aria-sort", "descending");
+    expect(headers[1]).not.toHaveAttribute("aria-sort");
+    await user.tab(); // the scroll region
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Name" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onSort).toHaveBeenCalledWith("name");
+    expect(screen.queryByRole("button", { name: "Status" })).toBeNull();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("marks an unsorted sortable column as none", () => {
+    const sortable: Column<Row>[] = [{ id: "name", header: "Name", sortable: true, cell: (r) => r.name }];
+    render(<DataTable caption="Students" columns={sortable} rows={rows} getRowId={(r) => r.id} emptyText="x" />);
+    expect(screen.getByRole("columnheader")).toHaveAttribute("aria-sort", "none");
+  });
+
   it("is a type error to omit the caption or emptyText", () => {
     // @ts-expect-error the caption is required
     const a = <DataTable columns={columns} rows={[]} getRowId={(r: Row) => r.id} emptyText="x" />;
