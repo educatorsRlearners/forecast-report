@@ -175,7 +175,7 @@ def test_no_pii_or_secrets_in_telemetry(caplog):
             h.setStream(cap.stdout)
     try:
         name = next(s.display_name for s in app.state.ctx.db.list_students("c1") if s.id == "s01")
-        sentinel_hours = {"work": 63.5, "childcare": 41.5, "eldercare": 7.5}
+        sentinel_hours = {"work": 63.5, "childcare": 41.5, "eldercare": 2.5}
         client = TestClient(app)
         client.headers.update({"Authorization": "Bearer s01"})
         params = {"classId": "c1", "studentId": "s01"}
