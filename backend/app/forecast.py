@@ -16,6 +16,8 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.scoring import band_index
+
 TERM_WEEKS = 16
 MIN_SCORED_WEEKS = 3
 FIT_WINDOW = 6
@@ -45,14 +47,6 @@ class Forecaster(Protocol):
     def forecast(self, weekly_scores: dict[int, float], week: int, bands: list[dict]) -> Forecast:
         """`weekly_scores` maps week number to the unrounded score for scored weeks up to `week`."""
         ...
-
-
-def _band_at(bands: list[dict], score: float) -> int:
-    index = 0
-    for i, b in enumerate(bands):
-        if score >= b["lower"]:
-            index = i
-    return index
 
 
 def _clip(value: float) -> float:
@@ -85,5 +79,5 @@ class SimpleProjection:
         sd = math.sqrt(sum((s - mean) ** 2 for s in scores) / len(scores))
         margin = max(MIN_MARGIN, sd * remaining / TERM_WEEKS)
         lower, upper = _clip(projected - margin), _clip(projected + margin)
-        return Forecast(low_band=_band_at(bands, lower), high_band=_band_at(bands, upper),
+        return Forecast(low_band=band_index(bands, lower), high_band=band_index(bands, upper),
                         projected=projected, slope=slope, margin=margin, lower=lower, upper=upper)
