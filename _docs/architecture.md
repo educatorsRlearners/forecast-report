@@ -44,7 +44,16 @@ flowchart LR
 
 - **React, TypeScript (`strict`), Vite.** The build writes `frontend/dist/`. Vitest and Testing Library run in jsdom.
 - **TanStack Query** for server data. Every query and mutation goes through `src/api/client.ts`. Sign-out clears the query cache so one user's data never shows for the next.
-- **React Aria Components** for accessible controls (the access-code field and the Sign out button today; dialogs, tabs, and menus in #135). Chosen over Radix because it ships no styles, so the controls take the Classical classes (`.btn`, `.field`, `.input`) directly; it follows WAI-ARIA authoring practices for keyboard and screen-reader behavior; and it covers the form fields, tables, and date inputs that later phases need in one package.
+- **React Aria Components** for accessible controls (the access-code field and the Sign out button today; the shared primitives below). Chosen over Radix because it ships no styles, so the controls take the Classical classes (`.btn`, `.field`, `.input`) directly; it follows WAI-ARIA authoring practices for keyboard and screen-reader behavior; and it covers the form fields, tables, and date inputs that later phases need in one package.
+- **UI primitives** live in `frontend/src/ui/` and are the only code that imports React Aria for these four. Each requires an accessible name, so a missing one does not compile.
+
+  | Primitive | Required props | Optional props |
+  | --- | --- | --- |
+  | `Dialog` | `title`, `isOpen`, `onOpenChange` | `isDismissable` (default true), `role` (`dialog` or `alertdialog`), `children`, `actions` |
+  | `Tabs` | `label`, `tabs` (`id`, `title`, `content`, optional `disabled`) | `defaultSelectedKey` |
+  | `Menu` | `label`, `trigger`, `items` (`id`, `label`, `onAction`, optional `disabled`) | `iconOnly` |
+  | `DataTable` | `caption`, `columns`, `rows`, `getRowId`, `emptyText` | `isRowHeader` on a column |
+
 - **lucide-react** for icons, as the design system asks. Icon-only buttons need an accessible name.
 - **Classical (`frontend/_ds`)** is plain CSS tokens and classes, imported once. App CSS uses only its tokens; `make check` rejects hex colours, literal font names, and px lengths beyond 1px and 2px hairlines. Where the design system's accent (tuned to 3:1) is too light for body-size text, `src/app.css` uses a deeper ramp step to reach 4.5:1.
 - **Routing** is a small History API router (`src/router.tsx`). No router library is used, because the shell has a handful of routes.
