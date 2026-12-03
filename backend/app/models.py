@@ -76,12 +76,75 @@ class Hours(BaseModel):
     eldercare: float = 0
 
 
+class Band(BaseModel):
+    lower: int
+    upper: int
+
+
 class LeagueSettings(BaseModel):
     weights: dict[str, float] | None = None
+    bands: list[Band]
 
 
 class LeagueSettingsPatch(BaseModel):
     weights: dict[str, float] | None = None
+    bands: list[Band] | None = None
+
+
+class BandLabel(BaseModel):
+    label: str
+    lower: int
+    upper: int
+
+
+class Gap(BaseModel):
+    points: float
+    nextBand: str
+
+
+class ProgressPart(BaseModel):
+    key: str
+    label: str
+    earned: float | None = None
+    possible: float | None = None
+    weight: float
+    effectiveWeight: float
+    points: float
+    missing: bool
+
+
+class ProgressBreakdown(BaseModel):
+    score: float | None = None
+    band: BandLabel | None = None
+    parts: list[ProgressPart]
+
+
+class ProgressBreakdowns(BaseModel):
+    week: ProgressBreakdown
+    termToDate: ProgressBreakdown
+
+
+class StudentProgress(BaseModel):
+    classId: str
+    studentId: str
+    week: int
+    score: float | None = None
+    band: BandLabel | None = None
+    gap: Gap | None = None
+    movement: str | None = None
+    breakdown: ProgressBreakdowns
+
+
+class BandCount(BandLabel):
+    count: int
+
+
+class BandDistribution(BaseModel):
+    classId: str
+    week: int
+    bands: list[BandCount]
+    noScore: int
+    yourBand: str | None = None
 
 
 class SourceInfo(BaseModel):

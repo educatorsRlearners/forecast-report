@@ -12,7 +12,16 @@ from app.datasource import DataSource, Snapshot, SourceUnavailable
 from app.errors import ClassNotFound, RefreshTooSoon
 from app.models import Issue, Week
 from app.risk import evaluate_signals
-from app.scoring import normalise_weights, resolve_hours, score_student
+from app.scoring import (
+    DEFAULT_BANDS,
+    band_index,
+    band_label,
+    build_progress,
+    normalise_weights,
+    resolve_hours,
+    score_student,
+    term_to_date_score,
+)
 
 CACHE_TTL_SECONDS = 60
 REFRESH_COOLDOWN_SECONDS = 10
@@ -113,6 +122,69 @@ def risk_weekly(snapshot: Snapshot, student, up_to_week: int) -> list[dict]:
                 weights=w100)
         out.append({"week_number": w.week_number, "raw": result["score"] if result else None,
                     "hasEntries": len(entries) > 0, "byKey": by_key})
+    return out
+
+
+def class_bands(snapshot: Snapshot) -> list[dict]:
+    return snapshot.settings.get("bands") or DEFAULT_BANDS
+
+
+def class_weights(snapshot: Snapshot) -> dict:
+    defaults = {c.key: c.default_weight for c in snapshot.criteria}
+    return normalise_weights(snapshot.settings.get("weights") or defaults)
+
+
+def weekly_results(snapshot: Snapshot, student, up_to_week: int) -> dict[int, dict]:
+    """score_student's output for each week up to `up_to_week` in which the student has entries.
+    Weeks before the student joined, or with no entries, are left out (never scored as 0)."""
+    weights = class_weights(snapshot)
+    criteria = [{"key": c.key, "label": c.label} for c in snapshot.criteria]
+    joined = getattr(student, "joined_week", 1) or 1
+    by_week: dict[str, list] = {}
+    for e in snapshot.entries:
+        if e.student_id == student.id:
+            by_week.setdefault(e.week_id, []).append(
+                {"criterion_key": e.criterion_key, "earned": e.earned, "possible": e.possible})
+    out: dict[int, dict] = {}
+    for w in snapshot.weeks:
+        if joined <= w.week_number <= up_to_week and w.id in by_week:
+            out[w.week_number] = score_student(entries=by_week[w.id], criteria=criteria, weights=weights)
+    return out
+
+
+def student_progress(snapshot: Snapshot, student, week: int) -> dict:
+    weekly = weekly_results(snapshot, student, week)
+    criteria = [{"key": c.key, "label": c.label} for c in snapshot.criteria]
+    body = build_progress(weekly=weekly, week=week, criteria=criteria, weights=class_weights(snapshot),
+                          bands=class_bands(snapshot))
+    return {"classId": snapshot.class_id, "studentId": student.id, **body}
+
+
+def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | None = None) -> dict:
+    """Anonymous counts per band as of `week`. Nothing here identifies a student."""
+    bands = class_bands(snapshot)
+    counts = [0] * len(bands)
+    no_score = 0
+    own: int | None = None
+    for s in snapshot.students:
+        if not s.active:
+            continue
+        i = band_index(bands, term_to_date_score(weekly_results(snapshot, s, week), week))
+        if i is None:
+            no_score += 1
+        else:
+            counts[i] += 1
+        if s.id == caller_student_id:
+            own = i
+    out = {
+        "classId": snapshot.class_id,
+        "week": week,
+        "bands": [{"label": band_label(b), "lower": b["lower"], "upper": b["upper"], "count": counts[i]}
+                  for i, b in reversed(list(enumerate(bands)))],
+        "noScore": no_score,
+    }
+    if caller_student_id is not None:
+        out["yourBand"] = None if own is None else band_label(bands[own])
     return out
 
 

@@ -17,6 +17,7 @@ tags:
   - name: commitments
   - name: risk
   - name: settings
+  - name: scores
   - name: cache
 paths:
   /login/options:
@@ -616,11 +617,16 @@ paths:
   /classes/{classId}/settings:
     put:
       tags: [settings]
-      summary: Save criterion weights
+      summary: Save criterion weights and band boundaries
       description: |
-        Frontend: `saveSettings(classId, patch)`. `{ weights }`; weights
+        Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
         normalised to total 100 server-side and become the new default.
-        Other fields are ignored. Per-class. Auth: instructor.
+        `bands` lists the score bands lowest first, as whole-number
+        `{ lower, upper }` ranges (default 0-59, 60-69, 70-79, 80-89, 90-100).
+        It must have 3 to 7 bands, strictly increasing, with no gap or overlap,
+        covering 0 to 100; otherwise 422 with a message naming the rule and
+        nothing is saved. Other fields are ignored. Per-class. Auth: instructor
+        (a student gets 403).
       parameters:
         - $ref: '#/components/parameters/ClassId'
       requestBody:
@@ -631,7 +637,7 @@ paths:
               $ref: '#/components/schemas/LeagueSettingsPatch'
       responses:
         '200':
-          description: Saved league settings (incl. normalised weights)
+          description: Saved league settings (incl. normalised weights and bands)
           content:
             application/json:
               schema:
@@ -640,6 +646,81 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403': 
           $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Band boundaries break a rule; the message names it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/students/{studentId}/progress:
+    get:
+      tags: [scores]
+      summary: Term-to-date band, gap, movement and breakdown
+      description: |
+        Derived on request, never stored. The term-to-date score is the mean
+        of the weekly scores for weeks 1..N that have one (unscored weeks are
+        skipped). `band` is null when no week up to N has a score. `gap` is
+        null in the top band. `movement` is null in week 1 or when either
+        week has no band. Auth: the instructor; a student for their own id
+        only (another id -> 403). Unknown class or student -> 404; `week`
+        outside 1-16 -> 422. Defaults to the latest complete week.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/StudentId'
+        - $ref: '#/components/parameters/Week'
+      responses:
+        '200':
+          description: Progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentProgress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Week outside 1-16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /classes/{classId}/distribution/bands:
+    get:
+      tags: [scores]
+      summary: Anonymous class band distribution
+      description: |
+        Counts of enrolled students per band as of the week, highest band
+        first, plus `noScore`. Counts plus `noScore` equal the enrolled
+        students. For a student caller the response also carries `yourBand`
+        (null when the caller has no score yet). No field identifies another
+        student. Auth: the instructor; a student of the class.
+      parameters:
+        - $ref: '#/components/parameters/ClassId'
+        - $ref: '#/components/parameters/Week'
+      responses:
+        '200':
+          description: Band counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BandDistribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Week outside 1-16
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /classes/{classId}/refresh:
     post:
@@ -728,6 +809,12 @@ components:
       in: path
       required: true
       schema: { type: string, example: s01 }
+    Week:
+      name: week
+      in: query
+      required: false
+      description: Week number, 1-16. Defaults to the latest complete week.
+      schema: { type: integer, minimum: 1, maximum: 16 }
     InstructorIdQuery:
       name: instructor_id
       in: query
@@ -844,16 +931,98 @@ components:
         childcare: { type: number }
         eldercare: { type: number }
 
+    Band:
+      type: object
+      required: [lower, upper]
+      properties:
+        lower: { type: integer, example: 80 }
+        upper: { type: integer, example: 89 }
+
     LeagueSettings:
       type: object
-      required: [weights]
+      required: [weights, bands]
       properties:
         weights: { type: object, additionalProperties: { type: number }, nullable: true }
+        bands: { type: array, items: { $ref: '#/components/schemas/Band' } }
 
     LeagueSettingsPatch:
       type: object
       properties:
         weights: { type: object, additionalProperties: { type: number } }
+        bands: { type: array, items: { $ref: '#/components/schemas/Band' } }
+
+    BandLabel:
+      type: object
+      required: [label, lower, upper]
+      properties:
+        label: { type: string, example: 80-89 }
+        lower: { type: integer }
+        upper: { type: integer }
+
+    Gap:
+      type: object
+      required: [points, nextBand]
+      properties:
+        points: { type: number, example: 5.2 }
+        nextBand: { type: string, example: 90-100 }
+
+    ProgressPart:
+      type: object
+      required: [key, label, earned, possible, weight, effectiveWeight, points, missing]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        earned: { type: number, nullable: true }
+        possible: { type: number, nullable: true }
+        weight: { type: number }
+        effectiveWeight: { type: number, description: Weight after rescaling over the criteria that have an entry }
+        points: { type: number, description: Points this criterion adds to the score }
+        missing: { type: boolean, description: No entry (never scored as zero) }
+
+    ProgressBreakdown:
+      type: object
+      required: [score, band, parts]
+      properties:
+        score: { type: number, nullable: true }
+        band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
+        parts: { type: array, items: { $ref: '#/components/schemas/ProgressPart' } }
+
+    StudentProgress:
+      type: object
+      required: [classId, studentId, week, score, band, gap, movement, breakdown]
+      properties:
+        classId: { type: string }
+        studentId: { type: string }
+        week: { type: integer }
+        score: { type: number, nullable: true, description: Term-to-date score to one decimal }
+        band: { allOf: [{ $ref: '#/components/schemas/BandLabel' }], nullable: true }
+        gap: { allOf: [{ $ref: '#/components/schemas/Gap' }], nullable: true }
+        movement: { type: string, nullable: true, example: up one band }
+        breakdown:
+          type: object
+          required: [week, termToDate]
+          properties:
+            week: { $ref: '#/components/schemas/ProgressBreakdown' }
+            termToDate: { $ref: '#/components/schemas/ProgressBreakdown' }
+
+    BandCount:
+      type: object
+      required: [label, lower, upper, count]
+      properties:
+        label: { type: string }
+        lower: { type: integer }
+        upper: { type: integer }
+        count: { type: integer }
+
+    BandDistribution:
+      type: object
+      required: [classId, week, bands, noScore]
+      properties:
+        classId: { type: string }
+        week: { type: integer, description: The "as of week N" }
+        bands: { type: array, items: { $ref: '#/components/schemas/BandCount' } }
+        noScore: { type: integer }
+        yourBand: { type: string, nullable: true, description: Only for a student caller }
 
     SourceInfo:
       type: object

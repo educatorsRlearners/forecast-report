@@ -1,6 +1,6 @@
 """Read-write AppStore matching frontend createToyAppStore contract.
 
-League settings: {weights|None}
+League settings: {weights|None, bands|None}
 Baselines: {id, student_id, work_hours, childcare_hours, eldercare_hours,
   status, effective_from_week, submitted_at, decided_by, decided_at}
 Weekly updates: {id, student_id, week_id, week_number, work_hours,
@@ -145,6 +145,12 @@ class SqlAlchemyStore:
         if "superseded_by" not in columns:
             with self._engine.begin() as conn:
                 conn.execute(text("ALTER TABLE weekly_updates ADD COLUMN superseded_by VARCHAR"))
+        # Band boundaries arrived in phase 2; older databases have no column. NULL means the defaults.
+        league = {c["name"] for c in inspect(self._engine).get_columns("league_settings")}
+        if "bands" not in league:
+            json_type = "JSONB" if self._engine.dialect.name == "postgresql" else "JSON"
+            with self._engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE league_settings ADD COLUMN bands {json_type}"))
 
     def _drop_retired_columns(self) -> None:
         """Databases made by v1 still hold the retired league_settings columns (type weights,
@@ -198,6 +204,7 @@ class SqlAlchemyStore:
     def _league_dict(row: LeagueSettingsRow) -> dict:
         return {
             "weights": dict(row.weights) if row.weights is not None else None,
+            "bands": [dict(b) for b in row.bands] if row.bands is not None else None,
         }
 
     # league settings
@@ -212,6 +219,8 @@ class SqlAlchemyStore:
             row = self._get_or_create_league_row(session, class_id)
             if "weights" in patch and patch["weights"] is not None:
                 row.weights = dict(patch["weights"])
+            if "bands" in patch and patch["bands"] is not None:
+                row.bands = [{"lower": b["lower"], "upper": b["upper"]} for b in patch["bands"]]
             session.commit()
             session.refresh(row)
             return self._league_dict(row)
