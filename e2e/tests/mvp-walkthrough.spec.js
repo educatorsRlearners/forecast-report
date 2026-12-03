@@ -146,7 +146,8 @@ test("My focus is off until the instructor switches it on, then the student sees
     await loginAsInstructor(instructor);
     await instructor.goto(supportUrl);
     const toggle = instructor.getByRole("checkbox", { name: "Show My focus to students" });
-    await toggle.check();
+    await toggle.click(); // the box changes once the server has saved
+    await expect(toggle).toBeChecked();
     await expect(instructor.getByText("My focus is on.")).toBeVisible();
 
     await page.goto("/app/student/focus");

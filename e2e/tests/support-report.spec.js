@@ -14,7 +14,7 @@ test("the instructor reads Dara's report, adds a note with a goal, marks it met,
   await page.goto("/app/instructor/class?class=c1&week=11");
   await page.getByRole("link", { name: "Support report for Dara Whitfield" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Support report: Dara Whitfield" })).toBeVisible();
-  await expect(page.getByText("Support recommended")).toBeVisible();
+  await expect(page.getByText("Support recommended").first()).toBeVisible(); // also in the history table
   await expect(page.getByText("Focus area: Work handed in")).toBeVisible();
   await expect(page.getByText("Attendance back to 70% would move this to Check-in could help")).toBeVisible();
   await expect(page.getByText("Attendance: needs support · 7 of 24 students")).toBeVisible();
