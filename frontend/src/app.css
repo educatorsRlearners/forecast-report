@@ -77,6 +77,8 @@ a { color: var(--color-accent-700); }
 .tab[data-disabled] { color: var(--color-neutral-700); cursor: not-allowed; text-decoration: line-through; }
 /* The design system's accent ring is tuned to 3:1 on the page ground only; on the tinted surfaces below, a deeper step keeps 3:1. */
 .tab:focus-visible, .tab-panel:focus-visible, .menu-item:focus-visible, .table-scroll:focus-visible, .dialog :focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: 2px; }
+/* The dialog container takes focus itself (a descendant selector never matches it). A positive offset would put the ring on the 50% backdrop (about 1:1), so it sits inside the dialog, one space step in from the edge, with the surface on both sides of it. */
+.dialog:focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: calc(var(--space-1) * -1); }
 .tab-panel { padding: var(--space-3) 0; }
 .menu-trigger { min-height: var(--space-6); min-width: var(--space-6); }
 .menu-popover { background: var(--color-bg); border: 1px solid var(--color-neutral-700); border-radius: var(--radius-md); padding: var(--space-1); box-shadow: var(--shadow-md); }
