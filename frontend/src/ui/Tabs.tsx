@@ -16,9 +16,8 @@ export interface TabsProps {
 }
 
 export function Tabs({ label, tabs, defaultSelectedKey }: TabsProps) {
-  const firstEnabled = tabs.find((t) => !t.disabled)?.id;
   return (
-    <AriaTabs className="tabs" defaultSelectedKey={defaultSelectedKey ?? firstEnabled}>
+    <AriaTabs className="tabs" defaultSelectedKey={defaultSelectedKey}>
       <TabList className="tab-list" aria-label={label}>
         {tabs.map((t) => (
           <Tab key={t.id} id={t.id} isDisabled={t.disabled} className="tab">
