@@ -382,10 +382,10 @@ def test_no_response_names_or_describes_another_student(app):
     assert checked > 4_000
 
 
-def test_the_progress_body_has_no_forecast_and_no_raw_entries(ada):
+def test_the_progress_body_has_the_forecast_and_no_raw_entries(ada):
     body = ada.get("/classes/c1/students/s01/progress", params={"week": 4}).json()
-    assert "forecast" not in json.dumps(body).lower()
-    assert set(body) == {"classId", "studentId", "week", "score", "band", "gap", "movement", "breakdown"}
+    assert set(body) == {"classId", "studentId", "week", "score", "band", "gap", "movement", "forecast",
+                         "breakdown"}
 
 
 def test_a_band_of_one_student_shows_a_count_of_one_and_no_more(instructor, app):
