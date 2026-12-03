@@ -531,3 +531,12 @@ def test_old_databases_gain_the_new_columns(tmp_path):
     [row] = store.list_baselines("c1")
     assert row["work_hours"] == 5 and row["activities"] == [] and row["study_this_hours"] == 0
     assert row["message"] is None
+
+
+def test_a_weekly_update_counts_the_study_plan_carried_from_the_baseline(app, instructor):
+    s10 = client(app, "s10")
+    approve(instructor, s10, "s10", baseline(study_this=20, work=0))  # 3 class + 20 study = 23
+    url = "/me/commitments/weeks/16"
+    assert s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17}).status_code == 200  # 120
+    over = s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17.5})
+    assert over.status_code == 422 and "120.5" in over.json()["message"]

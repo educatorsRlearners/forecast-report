@@ -10,6 +10,7 @@ Forecast Report is being refactored from League Table (tag `v1-league-table`). T
 - [x] Risk digest, risk records with evidence and history, instructor notes, student standing
 - [x] Roles and privacy scoping enforced on the server
 - [x] Student self-service for commitments (baseline submission, weekly updates) with instructor approval, effective-week choice, and reversal
+- [x] Phase 4 commitments (#129): activities, other classes, study minimums, approval messages, weekly total hours with workload band, time distributions, change log, class settings, and the screens for them
 - [x] Postgres `AppStore` in production: the deployed dev and prod services run on Neon Postgres (see [Deployment](deployment.md))
 - [x] Alert on failing commitment submissions, shown firing (see [`ops/alerts/`](../ops/alerts/README.md))
 - [ ] Google Sheets adapter and a data check against a real sheet

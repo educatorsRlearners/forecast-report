@@ -13,13 +13,15 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | `GET /classes` | instructor | Classes the instructor teaches |
 | `GET /classes/{id}/bootstrap` | signed in (students: own class) | Weeks, criteria, weights, settings, accounts, source, and issues in one call |
 | `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours and source by week, and which weeks are editable |
-| `PUT /me/commitments/baseline?classId=&studentId=` | the student themselves | Submit/change the semester baseline (0-80h per type, half-hour steps, ≤120 total); pending until an instructor decides |
-| `PUT /me/commitments/weeks/{weekNumber}?classId=&studentId=` | the student themselves | Replace one week's hours; only the current or previous calendar week is editable |
-| `GET /classes/{id}/commitments/pending` | instructor | Queue of pending baselines awaiting a decision |
-| `POST /classes/{id}/commitments/baselines/{baselineId}/decide` | instructor | Approve (picking the effective week) or reject a pending baseline |
+| `PUT /me/commitments/baseline?classId=&studentId=` | the student themselves | Submit the full baseline: work, care, up to 10 activities (a type from the class list), up to 10 other classes, and the study plan. 422 names the broken limit (range, unknown type, study below ratio x credits, week over 120 h); 409 when the class's credits and class time are not set ("not ready yet"). Pending until an instructor decides; a new submission replaces one still waiting |
+| `PUT /me/commitments/weeks/{weekNumber}?classId=&studentId=` | the student themselves | Replace one week's work, care, activity or other-class hours; no study plan (422). Current or previous week only (422), 409 with no approved baseline for the week. Takes effect at once |
+| `GET /classes/{id}/commitments/settings`, `PATCH` | instructor or a student in the class (PATCH: instructor) | Class credits, class time, study ratio (1-4, half steps) and activity types (add, rename, hide; none removed). `ready` is false until credits and class time are set |
+| `GET /classes/{id}/commitments/pending` | instructor | Queue of pending baselines with hours by section, activities, other classes, study plan, weekly total and workload band (under 50 h on track, 50-59.5 h could help, 60 h or more needs support) |
+| `POST /classes/{id}/commitments/baselines/{baselineId}/decide` | instructor | Approve (picking the effective week) or reject a pending baseline, with an optional message of up to 500 characters; 409 if already decided. A replaced baseline still covers earlier weeks |
 | `GET /classes/{id}/commitments/weekly-updates` | instructor | Every weekly update for the class, most recent first |
-| `POST /classes/{id}/commitments/weekly-updates/{updateId}/reverse` | instructor | Reverse a weekly update |
-| `GET /classes/{id}/commitments/change-log?studentId=` | instructor | Every commitment change (submit, approve, reject, weekly set, reversal) with actor, time, and old/new hours (`work_hours`, `childcare_hours`, `eldercare_hours`), newest first; reversing a weekly update restores the value it replaced |
+| `POST /classes/{id}/commitments/weekly-updates/{updateId}/reverse` | instructor | Reverse a weekly update; the week falls back to the baseline |
+| `GET /classes/{id}/commitments/change-log?studentId=` | instructor | Every submission, decision (with message), weekly set and reversal with actor, role, time, and old/new values, newest first |
+| `GET /classes/{id}/distribution/time?week=` | instructor, or a student in the class | Counts per range for study (this class, other classes), class time in other classes, work, care and activities, plus a separate "not reported" count. Counts only; a student's own range is marked |
 | `GET /instructor/digest?week=` | instructor | New/still/cleared flags across every class, for a chosen week (default: each class's latest complete week) compared against the week before it |
 | `GET /classes/{id}/students/{sid}/risk` | instructor (with notes), or the student themselves (notes hidden) | Level, five signals with evidence, metrics, thresholds, history |
 | `POST /classes/{id}/students/{sid}/notes` | instructor | Log private outreach (body trimmed, empty rejected) |
