@@ -25,9 +25,9 @@ test.describe("My progress", () => {
   test("passes axe, closed and open", async ({ page }) => {
     await loginAsStudent(page);
     await expect(page.locator(".big-band")).toBeVisible();
-    await expectAccessible(page, { label: "my progress" });
+    await expectAccessible(page, { label: "my progress", route: "/app/student" });
     await page.getByText("How your band is worked out").click();
-    await expectAccessible(page, { label: "my progress, breakdown open" });
+    await expectAccessible(page, { label: "my progress, breakdown open", route: "/app/student" });
   });
 
   test("nothing overflows at 375 px with the breakdown open", async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe("My progress", () => {
       view: document.documentElement.clientWidth,
     }));
     expect(widths.doc).toBeLessThanOrEqual(widths.view);
-    await expectAccessible(page, { label: "my progress at 375 px, breakdown open" });
+    await expectAccessible(page, { label: "my progress at 375 px, breakdown open", route: "/app/student" });
   });
 
   test("a week with a missing entry says 'Not recorded'", async ({ page }) => {
@@ -76,7 +76,7 @@ test.describe("Present mode", () => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight"); // stops at week 16
     await expect(page.getByRole("heading", { level: 1, name: "Class bands as of week 16" })).toBeVisible();
-    await expectAccessible(page, { label: "present mode" });
+    await expectAccessible(page, { label: "present mode", route: "/app/instructor/present?class=c1" });
     await page.keyboard.press("p");
     await expect(page.getByRole("heading", { level: 1, name: "Instructor home" })).toBeVisible();
   });
