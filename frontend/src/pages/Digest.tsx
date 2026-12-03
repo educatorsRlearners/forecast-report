@@ -7,7 +7,7 @@ import { WeekSelect } from "../components/WeekSelect";
 import { defaultWeek, getBootstrap } from "../api/scores";
 import { getDigest } from "../api/support";
 import type { DigestGroup, DigestRow } from "../api/support";
-import { Link } from "../router";
+import { Link, useRouter } from "../router";
 import { ROUTES } from "../routes";
 import { DataTable } from "../ui";
 import type { Column } from "../ui";
@@ -52,7 +52,8 @@ export function Digest() {
     retry: false,
     staleTime: 60_000,
   });
-  const [chosen, setChosen] = useState<number | null>(null);
+  const asked = Number(new URLSearchParams(useRouter().search).get("week"));
+  const [chosen, setChosen] = useState<number | null>(asked >= 1 && asked <= 16 ? asked : null);
   const week = chosen ?? (bootstrap.data ? defaultWeek(bootstrap.data) : null);
   const digest = useQuery({
     queryKey: ["digest", week],

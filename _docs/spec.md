@@ -222,7 +222,7 @@ Plain-language guidance for every student (§12).
 
 | View | Contents |
 | --- | --- |
-| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level, workload or any single criterion. Filter by band, support level or focus area |
+| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level or workload (sorting by a single criterion is post-MVP). Filter by band, support level or focus area |
 | Student breakdown | The same breakdown the student sees, plus their full commitments, activities, other classes, study plan and the change log |
 | Digest | §9.6 |
 | Individual support report | §9.5 |
@@ -322,6 +322,8 @@ Beside the factors, the support report shows: weekly total hours by category; ea
 ### 9.4 Focus area and goal
 
 - **Focus area:** the active factor in the lowest band. Ties go to the factor furthest below its band's upper cut point (normalised by band width), then to the order in §9.1.
+- **MVP interim (issue #181):** only a needs-support factor can be a focus area; a could-help factor never is, so a student whose factors are all on track or could help shows "No focus area: all on track". The level still counts could-help factors (§9.2). The full rule above returns after the MVP.
+- **Tie rule (MVP):** the focus area is the needs-support factor with the greatest depth into its band, as an exact fraction. For work handed in, attendance and participation, depth is (cut point - value) / cut point. For on track to pass it is (pass mark - score) / pass mark; for steady progress, (falling weeks - 2) / 3; for records complete, (missing weeks - 1) / 2; for manageable workload, (hours - 60) / 60. Equal depths go to the order in §9.1, steady progress first and manageable workload last.
 - No focus area when every factor is on track: "No focus area: all on track".
 - **Goal:** each focus area generates a concrete goal with a task and a number, from the cut points:
   - Work handed in: "Hand in the next 2 homework tasks to reach 80%."
@@ -330,7 +332,9 @@ Beside the factors, the support report shows: weekly total hours by category; ea
   - On track to pass: "Average 62 or more over the next 2 weeks to pass the 60 mark."
   - Steady progress: "Aim to beat last week's score of 68 this week."
   - Records complete: "Check with your instructor that this week's work has been recorded."
-  - Manageable workload: "Talk to an adviser about bringing your week under 50 hours."
+  - Manageable workload: "Talk with your instructor about bringing your week under 50 hours." (advisors are cut from the MVP)
+- **Goal numbers (MVP):** N, the count of homework tasks or sessions, is the smallest count that reaches the cut point if every item is done, but never more than two weeks of items (homework: twice the criterion's weekly possible; sessions: twice the weekly possible). When the cap applies, the goal says "toward": "Hand in the next 10 homework tasks to move work handed in toward 80%." For on track to pass, A is the smallest whole number so that (sum of weekly scores + 2A) / (scored weeks + 2) reaches the pass mark; if A is above 100 the goal reads "Talk to your instructor about a plan to reach the pass mark." For steady progress, X is the selected week's weekly score to one decimal.
+- **Other MVP decisions (issue #181):** cut points are fixed at the §9.1 defaults, with the pass mark taken from the class bands; there are no settings or active switches yet. Records complete counts consecutive weeks ending at the selected week with no entries for the student; weeks before the student joined stop the count, and a week in which no student in the class has entries is skipped. A `not_reported` factor (no approved baseline, or no criterion for it in the class) counts in neither column of the level. Digest status: new is above On track now and On track the week before (or week 1, or joined after last week); still is above On track both weeks; back on track is above On track last week and On track now. A back-on-track row names last week's focus area and its current value ("Back on track: attendance now 78%.") or, with none, reads "Back on track this week." The digest header counts students with a focus area among the active students who have joined by the selected week. Class view sorting and filtering run in the browser over the full list. The digest is for instructors only (advisors get 403 until #132).
 - Goals never name a trait. They are shown to the student only when My focus is on (§6.3).
 
 ### 9.5 Individual support report (instructor)

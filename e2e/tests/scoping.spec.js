@@ -14,28 +14,26 @@ const CLASSMATE = "s02";
 
 const studentDetailPaths = (studentId) => [
   `/classes/c1/students/${studentId}/progress`,
-  `/me/standing?classId=c1&studentId=${studentId}`,
-  `/classes/c1/students/${studentId}/risk`,
   `/me/commitments?classId=c1&studentId=${studentId}`,
 ];
 
 // openapi.yaml: these are instructor-only, so a student gets 403 and no token gets 401.
 const INSTRUCTOR_ONLY = [
-  "/instructor/digest",
+  "/staff/digest",
+  "/classes/c1/students",
   "/classes/c1/commitments/pending",
   "/classes/c1/commitments/weekly-updates",
   "/classes/c1/commitments/change-log",
-  "/classes/c1/risk-settings",
 ];
 
 test.describe("API scoping", () => {
-  test("a student gets 200 for their own progress, standing, risk, and commitments", async ({ request }) => {
+  test("a student gets 200 for their own progress and commitments", async ({ request }) => {
     for (const path of studentDetailPaths(OWN)) {
       expect((await request.get(path, asToken(OWN))).status(), path).toBe(200);
     }
   });
 
-  test("a student gets 403 for another student's progress, standing, risk, and commitments", async ({ request }) => {
+  test("a student gets 403 for another student's progress and commitments", async ({ request }) => {
     for (const path of studentDetailPaths(CLASSMATE)) {
       expect((await request.get(path, asToken(OWN))).status(), path).toBe(403);
     }
@@ -56,10 +54,10 @@ test.describe("API scoping", () => {
   // The seeded instructor i1 teaches both classes, so no real class is off limits to i1.
   // openapi.yaml gives class routes a 404 for an unknown class, and the API answers 404.
   test("the instructor gets 404 for a class that does not exist, and 200 for their own", async ({ request }) => {
-    for (const path of ["/classes/c9/risk-settings", "/classes/c9/commitments/pending", "/classes/c9/students/s01/progress"]) {
+    for (const path of ["/classes/c9/students", "/classes/c9/commitments/pending", "/classes/c9/students/s01/progress"]) {
       expect((await request.get(path, asToken(CODES.instructor))).status(), path).toBe(404);
     }
-    expect((await request.get("/classes/c2/risk-settings", asToken(CODES.instructor))).status()).toBe(200);
+    expect((await request.get("/classes/c2/students", asToken(CODES.instructor))).status()).toBe(200);
   });
 });
 
