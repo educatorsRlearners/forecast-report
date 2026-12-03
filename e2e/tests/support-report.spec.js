@@ -14,7 +14,7 @@ test("the instructor reads Dara's report, adds a note with a goal, marks it met,
   await page.goto("/app/instructor/class?class=c1&week=11");
   await page.getByRole("link", { name: "Support report for Dara Whitfield" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Support report: Dara Whitfield" })).toBeVisible();
-  await expect(page.getByText("Support recommended")).toBeVisible();
+  await expect(page.locator("p", { hasText: "Support level:" })).toContainText("Support recommended");
   await expect(page.getByText("Focus area: Work handed in")).toBeVisible();
   await expect(page.getByText("Attendance back to 70% would move this to Check-in could help")).toBeVisible();
   await expect(page.getByText("Attendance: needs support · 7 of 24 students")).toBeVisible();
@@ -76,6 +76,7 @@ test("the report works from the keyboard and refuses a student", async ({ page, 
   await add.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
