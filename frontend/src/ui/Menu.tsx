@@ -13,7 +13,7 @@ export interface MenuProps {
   label: string;
   /** Visible content of the trigger button. */
   trigger: ReactNode;
-  /** True when `trigger` is an icon with no text: the button is then named by `label`. */
+  /** True when `trigger` is an icon with no text: the button is then named by `label`. Otherwise the trigger's own text is its accessible name, and `label` names only the menu. */
   iconOnly?: boolean;
   items: MenuEntry[];
 }

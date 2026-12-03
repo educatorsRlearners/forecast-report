@@ -49,9 +49,9 @@ flowchart LR
 
   | Primitive | Required props | Optional props |
   | --- | --- | --- |
-  | `Dialog` | `title`, `isOpen`, `onOpenChange` | `isDismissable` (default true), `role` (`dialog` or `alertdialog`), `children`, `actions` |
-  | `Tabs` | `label`, `tabs` (`id`, `title`, `content`, optional `disabled`) | `defaultSelectedKey` |
-  | `Menu` | `label`, `trigger`, `items` (`id`, `label`, `onAction`, optional `disabled`) | `iconOnly` |
+  | `Dialog` | `title`, `isOpen`, `onOpenChange` | `isDismissable` (default true), `role` (`dialog` or `alertdialog`), `children`, `actions` (focus starts on the dialog container, stays inside while open, and returns to the opener) |
+  | `Tabs` | `label`, `tabs` (`id`, `title`, `content`, optional `disabled`) | `defaultSelectedKey`, or `selectedKey` with `onSelectionChange` to control it (for example from the URL) |
+  | `Menu` | `label`, `trigger`, `items` (`id`, `label`, `onAction`, optional `disabled`) | `iconOnly` (without it the trigger's text names the button and `label` names only the menu) |
   | `DataTable` | `caption`, `columns`, `rows`, `getRowId`, `emptyText` | `isRowHeader` on a column |
 
 - **lucide-react** for icons, as the design system asks. Icon-only buttons need an accessible name.

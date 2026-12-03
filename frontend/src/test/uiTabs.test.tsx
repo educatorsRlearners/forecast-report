@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { Tabs } from "../ui";
 import { axeViolations } from "./axe";
 
@@ -54,6 +55,27 @@ describe("Tabs", () => {
     expect(() => render(<Tabs label="None" tabs={[]} />)).not.toThrow();
     expect(() => render(<Tabs label="One" tabs={[tabs[0]]} />)).not.toThrow();
     expect(screen.getAllByRole("tab")).toHaveLength(1);
+  });
+
+  it("reports selection and can be controlled, for syncing a tab to the URL", async () => {
+    const user = userEvent.setup();
+    const seen = vi.fn();
+    function Controlled() {
+      const [key, setKey] = useState("a");
+      return <Tabs label="Sections" tabs={tabs} selectedKey={key} onSelectionChange={(k) => { seen(k); setKey(k); }} />;
+    }
+    render(<Controlled />);
+    await user.click(screen.getByRole("tab", { name: "Gamma" }));
+    expect(seen).toHaveBeenCalledWith("c");
+    expect(screen.getByRole("tab", { name: "Gamma" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Gamma" })).toBeInTheDocument();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("follows a selectedKey the parent changes (a URL change)", () => {
+    const { rerender } = render(<Tabs label="Sections" tabs={tabs} selectedKey="a" onSelectionChange={() => {}} />);
+    rerender(<Tabs label="Sections" tabs={tabs} selectedKey="d" onSelectionChange={() => {}} />);
+    expect(screen.getByRole("tab", { name: "Delta" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("is a type error to omit the label", () => {

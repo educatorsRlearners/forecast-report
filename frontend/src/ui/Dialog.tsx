@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 
 export interface DialogProps {
+  // Focus: starts on the dialog container (the first Tab reaches its first control), stays inside while
+  // open, even after a click on the backdrop (checked in Chrome), and returns to the opener on close.
   /** Accessible name, shown as the heading. Required. */
   title: string;
   isOpen: boolean;
