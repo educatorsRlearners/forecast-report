@@ -1,7 +1,7 @@
 .PHONY: help install run build-frontend test test-frontend lint-frontend test-integration e2e check-ports lint check test-all
 
 help: ## List the available commands
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
 
 install: ## Install backend dependencies
 	cd backend && uv sync
