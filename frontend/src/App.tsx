@@ -46,9 +46,9 @@ const PAGE_ROUTES: Record<string, { role: Role; page: () => ReactNode }> = {
 /** Client-side guard only: the server stays the enforcer. */
 function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
-  const { path } = useRouter();
+  const { path, search } = useRouter();
 
-  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
+  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path + search)}`} />;
   if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
   if (meLoading || !me) return <Loading />;
   if (me.role !== role || forbiddenAt === path) return <Forbidden />;
@@ -62,8 +62,8 @@ function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
  * before the page mounts, so no instructor data is requested. */
 function InstructorOnlyRoute({ page, ownForbidden = false }: { page: () => ReactNode; ownForbidden?: boolean }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
-  const { path } = useRouter();
-  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path)}`} />;
+  const { path, search } = useRouter();
+  if (token === null) return <Redirect to={`${ROUTES.signIn}?next=${encodeURIComponent(path + search)}`} />;
   if (meError && meError.kind !== "unauthorized") return <LoadFailed onRetry={retryMe} />;
   if (meLoading || !me) return <Loading />;
   if (me.role !== "instructor") return <Redirect to={homeFor(me.role)} />;
