@@ -18,6 +18,7 @@ import { MyProgress } from "./pages/MyProgress";
 import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
 import { SignIn } from "./pages/SignIn";
 import { SupportReport } from "./pages/SupportReport";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { Link, useRouter } from "./router";
 import { ROUTES, homeFor } from "./routes";
 
@@ -131,9 +132,10 @@ function Shell({ children }: { children: ReactNode }) {
       </a>
       <header className="nav">
         <span className="nav-brand">Forecast Report</span>
-        {me && (
+        {me ? (
           <nav aria-label="Main" className="nav-links">
             <Link to={homeFor(me.role)}>Home</Link>
+            <ThemeToggle />
             <Button
               className="btn btn-secondary"
               onPress={() => {
@@ -145,6 +147,10 @@ function Shell({ children }: { children: ReactNode }) {
               Sign out
             </Button>
           </nav>
+        ) : (
+          <div className="nav-links">
+            <ThemeToggle />
+          </div>
         )}
       </header>
       <main id="main" ref={main} tabIndex={-1} className={wide ? "page page-wide" : "page"}>

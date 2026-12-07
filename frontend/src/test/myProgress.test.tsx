@@ -236,6 +236,7 @@ describe("My progress", () => {
     await user.tab(); // skip link
     await user.tab();
     expect(screen.getByRole("link", { name: "Home" })).toHaveFocus();
+    await user.tab(); // Dark mode
     await user.tab(); // Sign out
     await user.tab();
     expect(screen.getByLabelText("Week")).toHaveFocus();

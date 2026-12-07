@@ -77,6 +77,7 @@ test.describe("keyboard only", () => {
     // Student: Tab to the access code, type, Enter.
     await page.goto("/app/sign-in");
     await page.keyboard.press("Tab"); // skip link
+    await page.keyboard.press("Tab"); // theme button
     await page.keyboard.press("Tab"); // access code
     await expect(page.getByRole("textbox", { name: "Access code" })).toBeFocused();
     await page.keyboard.type(CODES.student);

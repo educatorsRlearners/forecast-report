@@ -1,0 +1,43 @@
+/* Dark theme for the Classical tokens. Applied with <html data-theme="dark">, which the theme toggle sets.
+   The palette follows the original League Table; the neutral and accent scales are inverted so the
+   components that read them (chips, hover rows, dialogs) keep their contrast. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #171615;
+  --color-surface: #211f1e;
+  --color-text: #f2eee8;
+  --color-divider: color-mix(in srgb, #f2eee8 20%, transparent);
+  --color-accent: #e1ad66;
+  --color-accent-2: #dbaf70;
+
+  --color-neutral-100: #211f1e;
+  --color-neutral-200: #2b2927;
+  --color-neutral-300: #3a3836;
+  --color-neutral-400: #55524f;
+  --color-neutral-500: #75716e;
+  --color-neutral-600: #928e8a;
+  --color-neutral-700: #bab6b6;
+  --color-neutral-800: #d8d4ce;
+  --color-neutral-900: #ece8e2;
+
+  --color-accent-100: #2b2521;
+  --color-accent-200: #3a2f26;
+  --color-accent-300: #5a3b0a;
+  --color-accent-400: #a06f24;
+  --color-accent-500: #c28d41;
+  --color-accent-600: #efbe7e;
+  --color-accent-700: #f5cd96;
+  --color-accent-800: #f8d8aa;
+  --color-accent-900: #fae0bb;
+
+  --color-accent-2-100: #2b2521;
+  --color-accent-2-200: #3a2f26;
+  --color-accent-2-700: #f5cd96;
+  --color-accent-2-800: #f8d8aa;
+  --color-accent-2-900: #fae0bb;
+
+  --shadow-sm: 0 1px 2px color-mix(in srgb, #000 40%, transparent);
+  --shadow-md: 0 3px 10px color-mix(in srgb, #000 45%, transparent);
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #000 55%, transparent);
+}

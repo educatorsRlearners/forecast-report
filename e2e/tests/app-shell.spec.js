@@ -87,6 +87,7 @@ test.describe("keyboard use", () => {
   test("the sign-in form is completable with Tab and Enter only", async ({ page }) => {
     await page.goto("/app/sign-in");
     await page.keyboard.press("Tab"); // skip link
+    await page.keyboard.press("Tab"); // theme button
     await page.keyboard.press("Tab"); // access code
     await expect(page.getByRole("textbox", { name: "Access code" })).toBeFocused();
     await page.keyboard.type(CODES.student);
@@ -108,8 +109,9 @@ test.describe("keyboard use", () => {
 
   test("keyboard focus shows the design system ring, not the browser default", async ({ page }) => {
     await page.goto("/app/sign-in");
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab"); // skip link
+    await page.keyboard.press("Tab"); // theme button
+    await page.keyboard.press("Tab"); // access code
     const ring = await page.getByRole("textbox", { name: "Access code" }).evaluate((el) => {
       const s = getComputedStyle(el);
       return { style: s.outlineStyle, width: s.outlineWidth };
