@@ -17,6 +17,8 @@ import type { ChangeLogEntry, PendingBaseline } from "../api/commitments";
 import { PageHeading } from "../components/PageHeading";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusChip } from "../components/StatusChip";
+import { StudentLink } from "../components/StudentLink";
+import { ROUTES } from "../routes";
 import { WEEKS } from "../api/scores";
 import { MAX_MESSAGE } from "../commitments/form";
 import { activitiesText, otherClassesText, valueLines, weekText } from "../commitments/labels";
@@ -110,7 +112,7 @@ function PendingCard({
   return (
     <article className="card stack" aria-labelledby={headingId}>
       <h3 id={headingId} className="card-title">
-        {item.display_name}
+        <StudentLink studentId={item.student_id} name={item.display_name} classId={classId} back={ROUTES.instructorApprovals} />
       </h3>
       <p>
         <BandChip item={item} />
@@ -382,7 +384,9 @@ function WeeklyUpdates({ classId, types, onDone }: { classId: string; types: Act
                 const label = `${u.display_name}'s week ${u.update.week_number}`;
                 return (
                   <tr key={id}>
-                    <td>{u.display_name}</td>
+                    <td>
+                      <StudentLink studentId={u.student_id} name={u.display_name} classId={classId} back={ROUTES.instructorApprovals} />
+                    </td>
                     <td>{u.update.week_number}</td>
                     <td>{hoursText(u.update.work_hours)}</td>
                     <td>{hoursText(u.update.childcare_hours)}</td>

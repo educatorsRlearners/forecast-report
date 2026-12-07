@@ -70,11 +70,6 @@ a { color: var(--color-accent-700); }
 .breakdown tfoot th, .breakdown tfoot td { font-weight: 600; }
 
 .page-wide { max-width: none; }
-.band-counts-large { gap: var(--space-4); }
-.band-counts-large .band-row { grid-template-columns: 1fr 1fr; }
-.band-counts-large .band-label { font-size: 3.5rem; line-height: 1.1; }
-.band-counts-large .band-count { font-size: 3rem; line-height: 1.1; font-weight: 600; }
-.present-controls { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .nav[hidden] { display: none; }
 
 .table-scroll { overflow-x: auto; max-width: 100%; }
@@ -101,9 +96,6 @@ a { color: var(--color-accent-700); }
 .table-caption { text-align: left; font-weight: 600; padding-bottom: var(--space-2); }
 .dialog-backdrop { z-index: 100; }
 .nav { flex-wrap: wrap; }
-.present .page-heading { font-size: 3.5rem; line-height: 1.1; }
-.present-class { font-size: 2rem; margin: 0; }
-.band-counts-large .band-row { grid-template-columns: 20rem auto; justify-content: start; column-gap: var(--space-6); }
 
 /* Inputs fill their column; a row group no longer shrinks them to the browser default width. */
 .field > .input { width: 100%; box-sizing: border-box; }

@@ -6,7 +6,7 @@ Forecast Report is being refactored from League Table (tag `v1-league-table`). T
 
 - [x] FastAPI backend implementing the whole OpenAPI contract, on toy scores and a SQLAlchemy-backed store (SQLite by default, `DATABASE_URL`-configured)
 - [x] React, TypeScript, and Vite frontend shell served by FastAPI: access-code sign-in with demo codes, role routes under `/app/`, the Classical design system, a generated API client, and axe checks (#126). No real screens yet
-- [x] Phase 2 (#127): term-to-date bands, gap, movement and breakdown from the backend, validated per-class band boundaries, the My progress screen with the anonymous class distribution, and Present mode for the instructor
+- [x] Phase 2 (#127): term-to-date bands, gap, movement and breakdown from the backend, validated per-class band boundaries, the My progress screen with the anonymous class distribution, and (until it was removed) Present mode for the instructor
 - [x] Raw score per student and week, with criterion weights normalised to 100 (the table, podium, and commitment factor were removed in #125)
 - [x] Instructor notes (the risk digest, risk records, risk settings, and student standing were removed in the MVP Slice A, #181)
 - [x] MVP Slice B (#180): individual support report (`/app/instructor/students/:studentId/support`) and notes with an agreed goal that its author can mark met; referrals and the show-focus toggle are left as marked places for Slice C (#179)

@@ -232,7 +232,6 @@ Plain-language guidance for every student (§12).
 | Evaluation | §11 |
 | Settings | §13 |
 
-Every instructor and advisor view is hidden in Present mode.
 
 ### 7.1 Advisors
 
@@ -270,12 +269,9 @@ Every instructor and advisor view is hidden in Present mode.
 
 **Sign-in.** Advisors have a personal access code in demo mode and use university sign-in before real use, like other roles.
 
-## 8. Present mode
+## 8. Present mode (removed)
 
-- Projects only the **anonymous class band distribution** for the selected week, in large type, with "as of week N".
-- No names, scores, forecasts, hours, support levels or resources.
-- Readable from the back of the room: at 1920×1080, band labels at least 48 px and counts at least 40 px.
-- Keyboard: left and right arrows change week; P or Esc leaves Present mode.
+Present mode was removed after the MVP check: it added nothing the class view does not. The class view now shows the anonymous band distribution for the selected week above the table of students.
 
 ## 9. Support
 
@@ -528,7 +524,7 @@ Unchanged from League Table except as noted: `DataSource` (Google Sheet or toy s
 
 ## 18. Non-functional requirements
 
-- **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. Present mode shows only band counts. The only free text a student enters is other-class names.
+- **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. The only free text a student enters is other-class names.
 - **Small classes:** distributions use coarse ranges with no minimum count. In small classes a range may contain one student, so the instructor is told this in settings.
 - **Retention:** commitments, messages, notes, referrals and the change log are deleted a set number of days after the term ends, or sooner on request. Students can export their own data. The term archive keeps only pseudonymous scores and bands.
 - **Real use:** access codes are for demo data only. Before real students enter real data, switch to university sign-in, replace the sheet-based advisor assignments with the university's student information system, and have the institution's data-protection contact review the design. This spec is not legal advice.
@@ -548,7 +544,7 @@ The work is a refactor of the existing repository, not a new project.
 | --- | --- | --- |
 | 0. Prepare | Tag `v1-league-table`; rename the repo to `forecast-report`; update Render services, badges and README; replace `_docs/spec.md` with this spec | Old version recoverable by tag; CI green under the new name |
 | 1. Remove | Delete ranking, podium, animations, adjustment and their tests and endpoints | `make check` passes with no ranking or adjustment code left |
-| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution, Present mode | Bands and gaps match hand calculations for the seed |
+| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution | Bands and gaps match hand calculations for the seed |
 | 3. Forecast | `Forecaster` interface and simple projection | Forecast ranges match hand calculations for the seed |
 | 4. Commitments | Activities, other classes, study plan with minimums, approval messages, time distributions | A plan below the minimum is refused by form and API; distributions never expose one student's exact hours |
 | 5. Support | Factors, levels, focus area, goals, report, digest, group summary, My focus switch | Bands, levels and focus areas match hand calculations for the seed |
@@ -562,7 +558,7 @@ Each phase is broken into GitHub issues groomed with `_docs/task_template.md` an
 ## 21. Acceptance checklist
 
 - [ ] No response to a student contains another student's score, band, forecast, hours, activities, classes, notes or support data.
-- [ ] Present mode shows only anonymous band counts.
+- [ ] The class view shows the band distribution as anonymous counts per band.
 - [ ] Bands, gaps, movement and the breakdown match hand calculations, and the breakdown adds up to the score.
 - [ ] Students see bands as ranges only, never letters.
 - [ ] The forecast is always a band range with its caption, and is unavailable before 3 scored weeks.
@@ -585,7 +581,6 @@ Each phase is broken into GitHub issues groomed with `_docs/task_template.md` an
 - [ ] Notes show their author and role, are visible to the instructor and assigned advisors, and never reach a student.
 - [ ] Students can see who their advisors are, and a referral from an advisor is labelled "Suggested by your advisor".
 - [ ] Students are told at first use that instructors and advisors can see their reports.
-- [ ] Present mode never shows advisor views.
 - [ ] WCAG 2.2 AA checks pass.
 
 ## 22. Defaults to confirm

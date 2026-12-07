@@ -139,7 +139,7 @@ describe("support report", () => {
       return undefined;
     });
     renderApp("/app/instructor/class?class=c1&week=11", { token: "i1" });
-    await user.click(await screen.findByRole("link", { name: "Support report for Dara Whitfield" }));
+    await user.click(await screen.findByRole("link", { name: "Dara Whitfield" }));
     await screen.findByRole("heading", { level: 1, name: "Support report: Dara Whitfield" });
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/app/instructor/class?class=c1&week=11");
   });

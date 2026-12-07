@@ -1,4 +1,4 @@
-// Phase 2: My progress (student) and Present mode (instructor) against the seeded app.
+// Phase 2: My progress (student) against the seeded app.
 
 const { test, expect } = require("@playwright/test");
 const { loginAsInstructor, loginAsStudent } = require("./support/auth");
@@ -52,43 +52,5 @@ test.describe("My progress", () => {
     await page.getByLabel("Week", { exact: true }).selectOption("5"); // no project entry in week 5
     await page.getByText("How your band is worked out").click();
     await expect(page.getByRole("table", { name: "Week 5" }).getByText("Not recorded")).toBeVisible();
-  });
-});
-
-test.describe("Present mode", () => {
-  test("shows large band counts only, and the keys work", async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await loginAsInstructor(page);
-    await page.getByRole("link", { name: "Present band counts" }).first().click();
-    await expect(page).toHaveURL(/\/app\/instructor\/present\?class=c1/);
-    await expect(page.getByRole("heading", { level: 1, name: "Class bands as of week 16" })).toBeVisible();
-
-    await expect(page.locator(".band-label").first()).toBeVisible();
-    const sizes = await page.evaluate(() => ({
-      label: parseFloat(getComputedStyle(document.querySelector(".band-label")).fontSize),
-      count: parseFloat(getComputedStyle(document.querySelector(".band-count")).fontSize),
-    }));
-    expect(sizes.label).toBeGreaterThanOrEqual(48);
-    expect(sizes.count).toBeGreaterThanOrEqual(40);
-
-    await expect(page.getByText("PHYS 204 · Mechanics")).toBeVisible();
-    const text = await page.locator("body").innerText();
-    expect(text).not.toMatch(/Amara|forecast|hours|support|resource|advisor|Demo instructor/i);
-
-    await page.keyboard.press("ArrowLeft");
-    await expect(page.getByRole("heading", { level: 1, name: "Class bands as of week 15" })).toBeVisible();
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight"); // stops at week 16
-    await expect(page.getByRole("heading", { level: 1, name: "Class bands as of week 16" })).toBeVisible();
-    await expectAccessible(page, { label: "present mode", route: "/app/instructor/present?class=c1" });
-    await page.keyboard.press("p");
-    await expect(page.getByRole("heading", { level: 1, name: "Instructor home" })).toBeVisible();
-  });
-
-  test("a student opening Present mode lands on their own home", async ({ page }) => {
-    await loginAsStudent(page);
-    await page.goto("/app/instructor/present?class=c1");
-    await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
-    await expect(page).toHaveURL(/\/app\/student$/);
   });
 });

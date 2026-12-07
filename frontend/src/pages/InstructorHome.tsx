@@ -20,7 +20,7 @@ export function InstructorHome() {
         <ul className="plain-list">
           {classes.data?.map((c) => (
             <li key={c.id}>
-              {c.name}: <Link to={`${ROUTES.present}?class=${encodeURIComponent(c.id)}`}>Present band counts</Link>
+              <Link to={`${ROUTES.instructorClass}?class=${encodeURIComponent(c.id)}`}>{c.name}</Link>
             </li>
           ))}
         </ul>

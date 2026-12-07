@@ -15,7 +15,6 @@ import { Home } from "./pages/Home";
 import { MyWeek } from "./pages/MyWeek";
 import { InstructorHome } from "./pages/InstructorHome";
 import { MyProgress } from "./pages/MyProgress";
-import { Present } from "./pages/Present";
 import { Forbidden, Loading, LoadFailed, NotFound } from "./pages/Messages";
 import { SignIn } from "./pages/SignIn";
 import { SupportReport } from "./pages/SupportReport";
@@ -59,7 +58,7 @@ function RoleRoute({ role, page }: { role: Role; page?: () => ReactNode }) {
   return <Home role={role} />;
 }
 
-/** Present mode and the support screens are for the instructor; anyone else is sent to their own home
+/** The class view, digest and support screens are for the instructor; anyone else is sent to their own home
  * before the page mounts, so no instructor data is requested. */
 function InstructorOnlyRoute({ page, ownForbidden = false }: { page: () => ReactNode; ownForbidden?: boolean }) {
   const { token, me, meLoading, meError, retryMe, forbiddenAt } = useAuth();
@@ -75,7 +74,6 @@ function InstructorOnlyRoute({ page, ownForbidden = false }: { page: () => React
 const SUPPORT_PATH = new RegExp(`^${ROUTES.instructorSupport.replace(":studentId", "([^/]+)")}$`);
 
 const INSTRUCTOR_ONLY: Record<string, () => ReactNode> = {
-  [ROUTES.present]: () => <Present />,
   [ROUTES.instructorClass]: () => <ClassView />,
   [ROUTES.instructorDigest]: () => <Digest />,
 };
@@ -114,8 +112,7 @@ function Routes() {
 
 function Shell({ children }: { children: ReactNode }) {
   const { me, signOut } = useAuth();
-  const { navigate, path } = useRouter();
-  const presenting = path === ROUTES.present;
+  const { navigate } = useRouter();
   const main = useRef<HTMLElement>(null);
 
   const skip = (event: MouseEvent) => {
@@ -128,27 +125,25 @@ function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="skip-link" onClick={skip}>
         Skip to main content
       </a>
-      {!presenting && (
-        <header className="nav">
-          <span className="nav-brand">Forecast Report</span>
-          {me && (
-            <nav aria-label="Main" className="nav-links">
-              <Link to={homeFor(me.role)}>Home</Link>
-              <Button
-                className="btn btn-secondary"
-                onPress={() => {
-                  signOut();
-                  navigate(ROUTES.signIn, { replace: true });
-                }}
-              >
-                <LogOut size={16} aria-hidden={true} />
-                Sign out
-              </Button>
-            </nav>
-          )}
-        </header>
-      )}
-      <main id="main" ref={main} tabIndex={-1} className={presenting ? "page page-wide" : "page"}>
+      <header className="nav">
+        <span className="nav-brand">Forecast Report</span>
+        {me && (
+          <nav aria-label="Main" className="nav-links">
+            <Link to={homeFor(me.role)}>Home</Link>
+            <Button
+              className="btn btn-secondary"
+              onPress={() => {
+                signOut();
+                navigate(ROUTES.signIn, { replace: true });
+              }}
+            >
+              <LogOut size={16} aria-hidden={true} />
+              Sign out
+            </Button>
+          </nav>
+        )}
+      </header>
+      <main id="main" ref={main} tabIndex={-1} className="page">
         {children}
       </main>
     </>

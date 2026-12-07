@@ -38,12 +38,6 @@ async function expectNoOtherStudents(page, where) {
   for (const name of OTHER_STUDENTS) expect(text, `${where} shows ${name}`).not.toContain(name);
 }
 
-async function openPresent(page) {
-  await page.getByRole("link", { name: "Present band counts" }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: /Class bands as of week/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Leave Present mode" })).toBeVisible();
-}
-
 /** Press Tab until the target has focus, failing after a bounded number of stops. */
 async function focusByTab(page, target, limit = 40) {
   for (let i = 0; i < limit; i++) {
@@ -72,22 +66,14 @@ test.describe("no ranking", () => {
 
   test("instructor home", async ({ page }) => {
     await loginAsInstructor(page);
-    await expect(page.getByRole("link", { name: "Present band counts" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Class view" }).first()).toBeVisible();
     await expectNoBannedWords(page, "instructor home");
     await expectAccessible(page, { label: "instructor home" });
-  });
-
-  test("Present mode shows band counts only, with no banned word and no student name", async ({ page }) => {
-    await loginAsInstructor(page);
-    await openPresent(page);
-    await expectNoBannedWords(page, "Present mode");
-    await expectNoOtherStudents(page, "Present mode");
-    await expectAccessible(page, { label: "Present mode" });
   });
 });
 
 test.describe("keyboard only", () => {
-  test("sign-in, My progress, and Present mode work with the keyboard alone", async ({ page }) => {
+  test("sign-in, My progress, and the class view work with the keyboard alone", async ({ page }) => {
     // Student: Tab to the access code, type, Enter.
     await page.goto("/app/sign-in");
     await page.keyboard.press("Tab"); // skip link
@@ -100,16 +86,13 @@ test.describe("keyboard only", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
 
-    // Instructor: sign in, Tab to the Present link, Enter, then P leaves Present mode.
+    // Instructor: sign in, Tab to the Class view link, Enter.
     await focusByTab(page, page.getByRole("textbox", { name: "Access code" }));
     await page.keyboard.type(CODES.instructor);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "Instructor home" })).toBeFocused();
-    await focusByTab(page, page.getByRole("link", { name: "Present band counts" }).first());
+    await focusByTab(page, page.getByRole("link", { name: "Class view" }).first());
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading", { level: 1, name: /Class bands as of week/ })).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("p");
-    await expect(page.getByRole("heading", { level: 1, name: "Instructor home" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Class view" })).toBeFocused();
   });
 });

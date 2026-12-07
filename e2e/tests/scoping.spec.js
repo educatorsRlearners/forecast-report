@@ -68,19 +68,19 @@ test.describe("screen scoping", () => {
     await page.goto("/app/instructor");
     await expect(page.getByRole("heading", { level: 1, name: "You do not have access to this page" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 1, name: "Instructor home" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Present band counts" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Class view" })).toHaveCount(0);
     await expectAccessible(page, { label: "403 screen" });
     await page.getByRole("link", { name: "Go to your home page" }).click();
     await expect(page).toHaveURL(/\/app\/student$/);
     await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
   });
 
-  test("a student opening Present mode is redirected to the student home", async ({ page }) => {
+  test("a student opening the class view is redirected to the student home", async ({ page }) => {
     await loginAsStudent(page);
-    await page.goto("/app/instructor/present");
+    await page.goto("/app/instructor/class?class=c1");
     await expect(page).toHaveURL(/\/app\/student$/);
     await expect(page.getByRole("heading", { level: 1, name: "My progress" })).toBeVisible();
-    await expect(page.getByText(/Class bands as of week/)).toHaveCount(0);
-    await expectAccessible(page, { label: "student home after the Present mode redirect" });
+    await expect(page.getByText("Score distribution")).toHaveCount(0);
+    await expectAccessible(page, { label: "student home after the class view redirect" });
   });
 });

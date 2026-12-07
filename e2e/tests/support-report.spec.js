@@ -12,7 +12,7 @@ const GOAL = "Hand in the next 3 homework tasks";
 test("the instructor reads Dara's report, adds a note with a goal, marks it met, and a student sees no note", async ({ page }) => {
   await loginAsInstructor(page);
   await page.goto("/app/instructor/class?class=c1&week=11");
-  await page.getByRole("link", { name: "Support report for Dara Whitfield" }).click();
+  await page.getByRole("link", { name: "Dara Whitfield" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Support report: Dara Whitfield" })).toBeVisible();
   await expect(page.locator("p", { hasText: "Support level:" })).toContainText("Support recommended");
   await expect(page.getByText("Focus area: Work handed in")).toBeVisible();

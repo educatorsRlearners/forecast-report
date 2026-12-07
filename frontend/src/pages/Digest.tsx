@@ -7,8 +7,9 @@ import { WeekSelect } from "../components/WeekSelect";
 import { defaultWeek, getBootstrap } from "../api/scores";
 import { getDigest } from "../api/support";
 import type { DigestGroup, DigestRow } from "../api/support";
+import { StudentLink } from "../components/StudentLink";
 import { Link, useRouter } from "../router";
-import { ROUTES, supportPath } from "../routes";
+import { ROUTES } from "../routes";
 import { DataTable } from "../ui";
 import type { Column } from "../ui";
 import { useAuth } from "../auth/AuthContext";
@@ -16,7 +17,14 @@ import { Loading } from "./Messages";
 
 function columnsFor(group: DigestGroup): Column<DigestRow>[] {
   return [
-    { id: "name", header: "Student", isRowHeader: true, cell: (r) => r.displayName },
+    {
+      id: "name",
+      header: "Student",
+      isRowHeader: true,
+      cell: (r) => (
+        <StudentLink studentId={r.studentId} name={r.displayName} classId={group.classId} week={group.week} back={`${ROUTES.instructorDigest}?week=${group.week}`} />
+      ),
+    },
     { id: "level", header: "Support level", cell: (r) => <LevelChip level={r.level ?? null} /> },
     { id: "focus", header: "Focus area", cell: (r) => r.focusArea?.label ?? "No focus area" },
     {
@@ -31,18 +39,6 @@ function columnsFor(group: DigestGroup): Column<DigestRow>[] {
     },
     { id: "notes", header: "Notes", cell: (r) => r.notes },
     { id: "referrals", header: "Referrals", cell: (r) => r.referrals },
-    {
-      id: "report",
-      header: "Support report",
-      cell: (r) => (
-        <Link
-          aria-label={`Support report for ${r.displayName}`}
-          to={supportPath(r.studentId, { classId: group.classId, week: group.week, back: `${ROUTES.instructorDigest}?week=${group.week}` })}
-        >
-          Support report
-        </Link>
-      ),
-    },
     {
       id: "open",
       header: "Class view",

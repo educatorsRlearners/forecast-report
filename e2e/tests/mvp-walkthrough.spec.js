@@ -67,7 +67,7 @@ test("the instructor opens the class view, the digest and the support report, ad
   await expect(page.getByRole("row", { name: new RegExp(NAME) })).toBeVisible();
 
   await page.goto("/app/instructor/class?class=c1&week=11");
-  await page.getByRole("link", { name: `Support report for ${NAME}` }).click();
+  await page.getByRole("link", { name: NAME, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: `Support report: ${NAME}` })).toBeVisible();
   supportUrl = page.url();
   await expect(page.getByText("My focus is off.")).toBeVisible();
