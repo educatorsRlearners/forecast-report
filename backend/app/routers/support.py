@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app import support
 from app.auth import Caller, instructor_id_of, require_instructor
 from app.commitments import (
+    apply_floors,
     minimums,
     reported,
     resolve_week,
@@ -150,7 +151,8 @@ def _context(ctx, class_id: str, student, week: int) -> dict:
     student_id = student.id
     comm = ctx.store.get_commitments(class_id, student_id)
     settings = ctx.store.get_commitment_settings(class_id)
-    resolved = resolve_week(comm["baselines"], comm["weeklyUpdates"], week)
+    baselines, updates = apply_floors(comm["baselines"], comm["weeklyUpdates"], settings, student)
+    resolved = resolve_week(baselines, updates, week)
     messages = [{"body": b["message"], "at": b.get("decided_at")} for b in comm["baselines"] if b.get("message")]
     if not reported(resolved["source"]):
         return {"reported": False, "schedule": schedule_view(student), "totalHours": None, "categories": [], "activities": [], "otherClasses": [],

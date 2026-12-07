@@ -207,3 +207,32 @@ def schedule_other_classes(student) -> list[dict] | None:
         return None
     return [{"name": c.name, "credits": c.credits, "class_time": c.credits}
             for c in student.schedule if c.class_id is None]
+
+
+def _floored_classes(classes: list[dict], student) -> list[dict]:
+    """Other classes under the Carnegie rule: the registrar's schedule when there is one, and at least one
+    class hour a week for each credit."""
+    registrar = schedule_other_classes(student)
+    rows = registrar if registrar is not None else [dict(c) for c in classes]
+    return [{**c, "class_time": max(c["class_time"], c["credits"])} for c in rows]
+
+
+def apply_floors(baselines: list[dict], updates: list[dict], settings: dict, student) -> tuple[list[dict], list[dict]]:
+    """Copies of a student's stored rows raised to the Carnegie minimums (spec §5.3).
+
+    Rows saved before the floors existed, or seeded without them, can hold zero class time or study. Every
+    reader sees at least: one class hour a week per credit for other classes, and the class's study ratio
+    times the credits, for this class and for the other classes.
+    """
+    credits = settings.get("credits")
+    ratio = settings["study_ratio"]
+    fixed_baselines = []
+    for b in baselines:
+        classes = _floored_classes(b.get("other_classes") or [], student)
+        row = {**b, "other_classes": classes,
+               "study_other_hours": max(b.get("study_other_hours") or 0, ratio * sum(c["credits"] for c in classes))}
+        if credits is not None:
+            row["study_this_hours"] = max(b.get("study_this_hours") or 0, ratio * credits)
+        fixed_baselines.append(row)
+    fixed_updates = [{**u, "other_classes": _floored_classes(u.get("other_classes") or [], student)} for u in updates]
+    return fixed_baselines, fixed_updates

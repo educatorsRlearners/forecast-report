@@ -9,7 +9,13 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 
 from app import support
-from app.commitments import reported, resolve_week, weekly_total, workload_band
+from app.commitments import (
+    apply_floors,
+    reported,
+    resolve_week,
+    weekly_total,
+    workload_band,
+)
 from app.datasource import DataSource, Snapshot, SourceUnavailable
 from app.errors import ClassNotFound, RefreshTooSoon
 from app.forecast import TERM_WEEKS, Forecaster, SimpleProjection
@@ -310,6 +316,16 @@ class LeagueService:
             self._last_refresh[class_id] = now
             return self.snapshot(class_id, force=True)
 
+    def _with_floors(self, class_id: str, students, baselines: list[dict], updates: list[dict]):
+        """Raise every student's stored hours to the Carnegie minimums (spec §5.3)."""
+        settings = self.store.get_commitment_settings(class_id)
+        by_student = {s.id: s for s in students}
+        fixed_b = {r["id"]: r for sid in by_student for r in apply_floors(
+            [x for x in baselines if x["student_id"] == sid], [], settings, by_student[sid])[0]}
+        fixed_u = {r["id"]: r for sid in by_student for r in apply_floors(
+            [], [x for x in updates if x["student_id"] == sid], settings, by_student[sid])[1]}
+        return ([fixed_b.get(r["id"], r) for r in baselines], [fixed_u.get(r["id"], r) for r in updates])
+
     def _read(self, class_id: str) -> Snapshot:
         classes = self.source.list_classes()
         klass = next((c for c in classes if c.id == class_id), None)
@@ -321,6 +337,7 @@ class LeagueService:
         entries = self.source.get_entries(class_id)
         baselines = self.store.list_baselines(class_id)
         updates = self.store.list_weekly_updates(class_id)
+        baselines, updates = self._with_floors(class_id, students, baselines, updates)
         settings = self.store.get_league_settings(class_id)
         issues = data_check(students, entries)
         return Snapshot(at=self._clock(), class_id=class_id, students=students, criteria=criteria,

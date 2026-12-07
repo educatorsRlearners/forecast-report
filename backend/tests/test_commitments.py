@@ -591,3 +591,16 @@ def test_a_student_reads_their_own_schedule_with_their_commitments(app):
     assert 12 <= sched["credits"] <= 20
     assert sched["credits"] == sum(c["credits"] for c in sched["courses"])
     assert any(c["name"] == "PHYS 204 · Mechanics" for c in sched["courses"])
+
+
+def test_apply_floors_raises_stored_zeros_to_the_carnegie_minimums():
+    from app.commitments import apply_floors
+
+    settings = {"credits": 3, "study_ratio": 2.0}
+    stored = {"id": "b1", "student_id": "s1", "study_this_hours": 0, "study_other_hours": 0,
+              "other_classes": [{"name": "Calc", "credits": 4, "class_time": 0}]}
+    (row,), _ = apply_floors([stored], [], settings, None)
+    assert row["study_this_hours"] == 6
+    assert row["study_other_hours"] == 8
+    assert row["other_classes"][0]["class_time"] == 4
+    assert stored["study_this_hours"] == 0  # the stored row is left alone

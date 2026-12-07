@@ -8,6 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from app.auth import Caller, get_caller, instructor_id_of, require_instructor
 from app.commitments import (
+    apply_floors,
     baseline_hours,
     distribution,
     reported,
@@ -71,9 +72,22 @@ def _used_types(comm: dict) -> set[str]:
     return {a["type"] for row in rows for a in row["activities"]}
 
 
+def _floored(comm: dict, settings: dict, student) -> dict:
+    """The student's stored rows raised to the Carnegie minimums, as every reader sees them."""
+    rows = {k: comm[k] for k in ("baselines", "weeklyUpdates")}
+    baselines, updates = apply_floors(rows["baselines"], rows["weeklyUpdates"], settings, student)
+    by_id = {b["id"]: b for b in baselines}
+    one = lambda b: by_id.get(b["id"], b) if b else b  # noqa: E731
+    return {**comm, "baselines": baselines, "weeklyUpdates": updates,
+            "baseline": one(comm["baseline"]), "activeBaseline": one(comm["activeBaseline"])}
+
+
 def _commitments_payload(ctx, snap, student_id: str) -> dict:
     comm = ctx.store.get_commitments(snap.class_id, student_id)
-    class_time = ctx.store.get_commitment_settings(snap.class_id)["class_time"]
+    settings = ctx.store.get_commitment_settings(snap.class_id)
+    class_time = settings["class_time"]
+    student = next((s for s in snap.students if s.id == student_id), None)
+    comm = _floored(comm, settings, student)
     by_week = []
     for w in snap.weeks:
         resolved = resolve_week(comm["baselines"], comm["weeklyUpdates"], w.week_number)
@@ -81,7 +95,6 @@ def _commitments_payload(ctx, snap, student_id: str) -> dict:
         total = weekly_total(resolved["hours"], class_time) if counted else None
         by_week.append({"week_number": w.week_number, "hours": resolved["hours"], "source": resolved["source"],
                         "total": total, "band": workload_band(total) if total is not None else None})
-    student = next((s for s in snap.students if s.id == student_id), None)
     return {"studentId": student_id, "schedule": schedule_view(student) if student else None,
             "baseline": comm["baseline"], "activeBaseline": comm["activeBaseline"],
             "weeklyUpdates": comm["weeklyUpdates"], "byWeek": by_week,
