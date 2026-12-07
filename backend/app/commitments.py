@@ -186,3 +186,11 @@ def distribution(per_student: list[dict | None], mine: dict | None = None) -> di
         })
     return {"categories": categories, "not_reported": sum(1 for h in per_student if h is None),
             "you_reported": my_values is not None}
+
+
+def schedule_view(student) -> dict | None:
+    """A student's term schedule as the API shows it: the courses and their total credits."""
+    if not student.schedule:
+        return None
+    return {"credits": sum(c.credits for c in student.schedule),
+            "courses": [{"name": c.name, "credits": c.credits} for c in student.schedule]}

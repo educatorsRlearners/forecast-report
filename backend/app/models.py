@@ -258,8 +258,19 @@ class WeekCommitments(BaseModel):
     band: Literal["on_track", "could_help", "needs_support"] | None = None
 
 
+class ScheduleCourse(BaseModel):
+    name: str
+    credits: float
+
+
+class Schedule(BaseModel):
+    credits: float
+    courses: list[ScheduleCourse]
+
+
 class Commitments(BaseModel):
     studentId: str
+    schedule: Schedule | None = None
     baseline: Baseline | None = None
     activeBaseline: Baseline | None = None
     weeklyUpdates: list[WeeklyUpdate] = Field(default_factory=list)
@@ -627,16 +638,6 @@ class StudyPlan(BaseModel):
 class ReportMessage(BaseModel):
     body: str
     at: str | None = None
-
-
-class ScheduleCourse(BaseModel):
-    name: str
-    credits: float
-
-
-class Schedule(BaseModel):
-    credits: float
-    courses: list[ScheduleCourse]
 
 
 class ReportContext(BaseModel):

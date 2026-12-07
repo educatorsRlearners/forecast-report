@@ -1596,6 +1596,7 @@ components:
       required: [studentId, baseline, weeklyUpdates, byWeek, editableWeeks]
       properties:
         studentId: { type: string }
+        schedule: { allOf: [{ $ref: '#/components/schemas/Schedule' }], nullable: true, description: The student's term schedule, so the form can say how much study all their classes expect }
         baseline: { $ref: '#/components/schemas/Baseline', nullable: true }
         activeBaseline: { $ref: '#/components/schemas/Baseline', nullable: true }
         weeklyUpdates: { type: array, items: { $ref: '#/components/schemas/WeeklyUpdate' } }
@@ -2003,26 +2004,27 @@ components:
         body: { type: string }
         at: { type: string, nullable: true }
 
+    Schedule:
+      type: object
+      required: [credits, courses]
+      description: A student's term schedule from the registrar, this class included. Not self-reported.
+      properties:
+        credits: { type: number, description: Total credits across the courses }
+        courses:
+          type: array
+          items:
+            type: object
+            required: [name, credits]
+            properties:
+              name: { type: string }
+              credits: { type: number }
+
     ReportContext:
       type: object
       required: [reported, totalHours, categories, activities, otherClasses, studyPlan, messages]
       properties:
         reported: { type: boolean, description: False when the student has no approved baseline for the week }
-        schedule:
-          type: object
-          nullable: true
-          description: The student's term schedule from the registrar, this class included. Not self-reported, so it shows whether or not a baseline is approved.
-          required: [credits, courses]
-          properties:
-            credits: { type: number, description: Total credits across the courses }
-            courses:
-              type: array
-              items:
-                type: object
-                required: [name, credits]
-                properties:
-                  name: { type: string }
-                  credits: { type: number }
+        schedule: { allOf: [{ $ref: '#/components/schemas/Schedule' }], nullable: true }
         totalHours: { type: number, nullable: true }
         categories: { type: array, items: { $ref: '#/components/schemas/HoursRow' } }
         activities: { type: array, items: { $ref: '#/components/schemas/ReportActivity' } }

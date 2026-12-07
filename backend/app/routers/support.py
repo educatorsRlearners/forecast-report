@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import support
 from app.auth import Caller, instructor_id_of, require_instructor
-from app.commitments import minimums, reported, resolve_week, weekly_total
+from app.commitments import (
+    minimums,
+    reported,
+    resolve_week,
+    schedule_view,
+    weekly_total,
+)
 from app.deps import get_ctx, need_class, own_class
 from app.models import ClassView, StaffDigest, SupportReport
 from app.routers.notes import note_view
@@ -140,13 +146,6 @@ def _hours_categories(hours: dict, class_time: float | None, types: dict[str, st
     return [{"key": k, "label": label, "hours": h} for k, label, h in rows]
 
 
-def _schedule(student) -> dict | None:
-    if not student.schedule:
-        return None
-    return {"credits": sum(c.credits for c in student.schedule),
-            "courses": [{"name": c.name, "credits": c.credits} for c in student.schedule]}
-
-
 def _context(ctx, class_id: str, student, week: int) -> dict:
     student_id = student.id
     comm = ctx.store.get_commitments(class_id, student_id)
@@ -154,13 +153,13 @@ def _context(ctx, class_id: str, student, week: int) -> dict:
     resolved = resolve_week(comm["baselines"], comm["weeklyUpdates"], week)
     messages = [{"body": b["message"], "at": b.get("decided_at")} for b in comm["baselines"] if b.get("message")]
     if not reported(resolved["source"]):
-        return {"reported": False, "schedule": _schedule(student), "totalHours": None, "categories": [], "activities": [], "otherClasses": [],
+        return {"reported": False, "schedule": schedule_view(student), "totalHours": None, "categories": [], "activities": [], "otherClasses": [],
                 "studyPlan": None, "messages": messages}
     hours = resolved["hours"]
     types = {t["id"]: t["label"] for t in settings["activity_types"]}
     mins = minimums(hours, settings["study_ratio"], settings["credits"]) if settings["credits"] is not None else None
     return {
-        "reported": True, "schedule": _schedule(student), "totalHours": weekly_total(hours, settings["class_time"]),
+        "reported": True, "schedule": schedule_view(student), "totalHours": weekly_total(hours, settings["class_time"]),
         "categories": _hours_categories(hours, settings["class_time"], types),
         "activities": [{"type": a["type"], "label": types.get(a["type"], a["type"]), "hours": a["hours"]}
                        for a in hours["activities"]],

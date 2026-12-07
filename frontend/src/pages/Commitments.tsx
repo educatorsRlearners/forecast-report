@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { ApiError } from "../api/client";
 import { getCommitments, getSettings, saveBaseline } from "../api/commitments";
-import type { Baseline, CommitmentSettings } from "../api/commitments";
+import type { Baseline, CommitmentSettings, Commitments as MyCommitments } from "../api/commitments";
 import { useAuth } from "../auth/AuthContext";
 import { PageHeading } from "../components/PageHeading";
 import { StatusChip } from "../components/StatusChip";
@@ -69,7 +69,28 @@ export function Commitments() {
       </div>
     );
   }
-  return <CommitmentsForm classId={classId} studentId={studentId} config={settings.data} latest={commitments.data.baseline ?? null} />;
+  return <CommitmentsForm classId={classId} studentId={studentId} config={settings.data} latest={commitments.data.baseline ?? null} schedule={commitments.data.schedule ?? null} />;
+}
+
+type Schedule = MyCommitments["schedule"];
+
+/** Says up front that study time is expected for every class, with the student's own credits. */
+function StudyExpectation({ config, schedule }: { config: CommitmentSettings; schedule: Schedule }) {
+  const ratio = config.study_ratio;
+  return (
+    <div className="stack" data-testid="study-expectation">
+      <p>
+        <strong>You are expected to study for all of your classes, not only this one.</strong> Plan about {hoursText(ratio)} hours of study a
+        week outside class for each credit you take.
+      </p>
+      {schedule && (
+        <p>
+          This term you are registered for {hoursText(schedule.credits)} credits ({schedule.courses.map((c) => `${c.name}, ${hoursText(c.credits)}`).join("; ")}).
+          That is at least {hoursText(ratio * schedule.credits)} hours of study a week across all of them.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function CommitmentsForm({
@@ -77,11 +98,13 @@ function CommitmentsForm({
   studentId,
   config,
   latest,
+  schedule,
 }: {
   classId: string;
   studentId: string;
   config: CommitmentSettings;
   latest: Baseline | null;
+  schedule: Schedule;
 }) {
   const queryClient = useQueryClient();
   // The form starts from the latest submission and is the student's own copy from then on.
@@ -115,6 +138,7 @@ function CommitmentsForm({
   const errors: FormErrors = useMemo(() => validate(state, config, true), [state, config]);
 
   const mins = minimums(state, config);
+  const scheduleOtherCredits = schedule ? Math.max(0, schedule.credits - (config.credits ?? 0)) : 0;
   const total = plannedTotal(state, config.class_time ?? 0);
   const usedTypes = (latest?.activities ?? []).map((a) => a.type);
   const showErrors = shown;
@@ -149,6 +173,7 @@ function CommitmentsForm({
 
         <fieldset className="form-section">
           <legend>Study plan</legend>
+          <StudyExpectation config={config} schedule={schedule} />
           <NumberField
             label="Study for this class, hours a week"
             max={120}
@@ -166,7 +191,9 @@ function CommitmentsForm({
             hint={
               mins.otherCredits > 0
                 ? `Your other classes add up to ${hoursText(mins.otherCredits)} credits, so plan at least ${hoursText(mins.otherClasses)} hours of study outside class for them. These are minimums; many students need more.`
-                : state.otherClasses.length === 0
+                : scheduleOtherCredits > 0
+                  ? `Your schedule shows ${hoursText(scheduleOtherCredits)} credits in other classes, so plan at least ${hoursText(config.study_ratio * scheduleOtherCredits)} hours of study outside class for them. Add those classes above so the minimum counts them. These are minimums; many students need more.`
+                  : state.otherClasses.length === 0
                   ? "You have not added other classes, so there is no minimum here."
                   : "The other classes you added have no credits yet, so there is no minimum here."
             }

@@ -2258,6 +2258,8 @@ export interface components {
         WorkloadBand: "on_track" | "could_help" | "needs_support";
         Commitments: {
             studentId: string;
+            /** @description The student's term schedule */
+            schedule?: components["schemas"]["Schedule"] | null;
             baseline: components["schemas"]["Baseline"];
             activeBaseline?: components["schemas"]["Baseline"];
             weeklyUpdates: components["schemas"]["WeeklyUpdate"][];
@@ -2594,18 +2596,19 @@ export interface components {
             body: string;
             at: string | null;
         };
+        /** @description A student's term schedule from the registrar, this class included. Not self-reported. */
+        Schedule: {
+            /** @description Total credits across the courses */
+            credits: number;
+            courses: {
+                name: string;
+                credits: number;
+            }[];
+        };
         ReportContext: {
             /** @description False when the student has no approved baseline for the week */
             reported: boolean;
-            /** @description The student's term schedule from the registrar, this class included. Not self-reported, so it shows whether or not a baseline is approved. */
-            schedule?: {
-                /** @description Total credits across the courses */
-                credits: number;
-                courses: {
-                    name: string;
-                    credits: number;
-                }[];
-            } | null;
+            schedule?: components["schemas"]["Schedule"] | null;
             totalHours: number | null;
             categories: components["schemas"]["HoursRow"][];
             activities: components["schemas"]["ReportActivity"][];

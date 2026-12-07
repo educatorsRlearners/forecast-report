@@ -131,6 +131,23 @@ describe("My commitments screen", () => {
     expect(screen.queryByRole("button", { name: /Send for approval/ })).not.toBeInTheDocument();
   });
 
+  it("tells the student they are expected to study for all their classes, with their own credits", async () => {
+    const schedule = { credits: 15, courses: [{ name: "PHYS 204 · Mechanics", credits: 3 }, { name: "MATH 201 · Calculus II", credits: 4 }, { name: "CHEM 101 · General Chemistry", credits: 4 }, { name: "ENGL 110 · Academic Writing", credits: 4 }] };
+    mockServer({
+      "GET /classes/c1/commitments/settings": () => READY,
+      "GET /me/commitments": () => commitments({ schedule }),
+    });
+    renderApp("/app/student/commitments", { token: "s01" });
+    const note = await screen.findByTestId("study-expectation");
+    expect(note).toHaveTextContent("You are expected to study for all of your classes, not only this one.");
+    expect(note).toHaveTextContent("Plan about 2 hours of study a week outside class for each credit you take.");
+    expect(note).toHaveTextContent("registered for 15 credits (PHYS 204 · Mechanics, 3; MATH 201 · Calculus II, 4;");
+    expect(note).toHaveTextContent("at least 30 hours of study a week across all of them");
+    // No other classes entered yet: the hint uses the 12 other credits on the schedule, not "no minimum".
+    expect(screen.getByText(/Your schedule shows 12 credits in other classes, so plan at least 24 hours/)).toBeInTheDocument();
+    expect(screen.queryByText(/no minimum here/)).not.toBeInTheDocument();
+  });
+
   it("shows guidance with the student's numbers, updates it live, and blocks a plan that falls short", async () => {
     const user = userEvent.setup();
     const server = mockServer({

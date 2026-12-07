@@ -160,6 +160,7 @@ The US federal credit-hour definition (34 CFR 600.2) expects at least one hour o
   - This class: ratio × this class's credits (for example, 3 credits → at least 6 hours a week).
   - Other classes: ratio × the total credits of the other classes the student entered.
 - **Hard floor:** the form won't accept a study plan below either minimum. The service rejects one too (HTTP 422). Changing other classes' credits recalculates the minimum; a plan that now falls short must be raised before the baseline can be submitted.
+- **Study is expected for every class.** The study plan opens with a plain notice: "You are expected to study for all of your classes, not only this one", the ratio, and the student's own schedule (credits from the registrar, 12 to 20 in the demo seed) with the weekly study that total implies. While a student has added no other classes, the other-classes hint uses the schedule's other credits, not "no minimum". The floor itself still counts only the other classes the student enters.
 - **Guidance at entry:** next to each study field, a plain-language explanation shows the student's own numbers. For example: "Your 3-credit class expects at least 6 hours of study a week outside class. Your other classes add up to 12 credits, so plan at least 24 hours for them. These are minimums; many students need more." It links to the guide in §12.
 - US semester credits only.
 

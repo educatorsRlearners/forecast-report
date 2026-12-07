@@ -12,6 +12,7 @@ from app.commitments import (
     distribution,
     reported,
     resolve_week,
+    schedule_view,
     validate_baseline,
     validate_weekly,
     weekly_total,
@@ -79,7 +80,9 @@ def _commitments_payload(ctx, snap, student_id: str) -> dict:
         total = weekly_total(resolved["hours"], class_time) if counted else None
         by_week.append({"week_number": w.week_number, "hours": resolved["hours"], "source": resolved["source"],
                         "total": total, "band": workload_band(total) if total is not None else None})
-    return {"studentId": student_id, "baseline": comm["baseline"], "activeBaseline": comm["activeBaseline"],
+    student = next((s for s in snap.students if s.id == student_id), None)
+    return {"studentId": student_id, "schedule": schedule_view(student) if student else None,
+            "baseline": comm["baseline"], "activeBaseline": comm["activeBaseline"],
             "weeklyUpdates": comm["weeklyUpdates"], "byWeek": by_week,
             "editableWeeks": editable_week_numbers(snap.weeks, ctx.clock())}
 

@@ -577,3 +577,13 @@ def test_change_log_matches_the_frontend_fixture(app, instructor):
     if os.environ.get("UPDATE_FIXTURES"):
         fixture.write_text(json.dumps(log, indent=2) + "\n")
     assert json.loads(fixture.read_text()) == log
+
+
+def test_a_student_reads_their_own_schedule_with_their_commitments(app):
+    from tests.conftest import _client
+
+    s = _client(app, "s01")
+    sched = s.get("/me/commitments", params=p("s01")).json()["schedule"]
+    assert 12 <= sched["credits"] <= 20
+    assert sched["credits"] == sum(c["credits"] for c in sched["courses"])
+    assert any(c["name"] == "PHYS 204 · Mechanics" for c in sched["courses"])
