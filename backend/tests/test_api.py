@@ -3,6 +3,8 @@
 
 from fastapi.testclient import TestClient
 
+from tests.conftest import study_other
+
 
 def approx(a, b, eps=1e-6):
     return abs(a - b) <= eps
@@ -70,7 +72,7 @@ def test_baseline_submission_is_neutral_until_approved(app, instructor):
     assert set(before["editableWeeks"]) == {15, 16}
 
     r = liam.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s10"},
-                json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6})
+                json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6, "study_other": study_other("s10")})
     assert r.status_code == 200
     comm = r.json()
     assert comm["baseline"]["status"] == "pending"
@@ -103,7 +105,7 @@ def test_baseline_rejection_and_ownership(app, instructor):
     mira.headers.update({"Authorization": "Bearer s13"})
 
     mira.put("/me/commitments/baseline", params={"classId": "c1", "studentId": "s13"},
-             json={"work": 5, "childcare": 0, "eldercare": 0, "study_this": 6})
+             json={"work": 5, "childcare": 0, "eldercare": 0, "study_this": 6, "study_other": study_other("s13")})
     baseline_id = instructor.get("/classes/c1/commitments/pending").json()
     baseline_id = next(p["baseline"]["id"] for p in baseline_id if p["student_id"] == "s13")
 

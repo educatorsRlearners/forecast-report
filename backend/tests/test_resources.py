@@ -35,7 +35,8 @@ def suggested_ids(body):
 
 def test_amara_s01_has_several_triggers(ada):
     # Work handed in 93.8% (could help), steady progress fell 2 weeks (could help); childcare 6 h and work 12 h.
-    assert suggested_ids(mine(ada)) == ids(*CARE, *WORKING, *STUDY_HABITS, "counselling")
+    # Manageable workload is could help too: 57 h with the 9 registrar credits of other classes (adds advising).
+    assert suggested_ids(mine(ada)) == ids(*CARE, *WORKING, *STUDY_HABITS, "counselling", "academic_advising")
 
 
 def test_s03_factor_triggers_only(app):
@@ -53,8 +54,9 @@ def test_s09_has_no_suggestions(app):
 
 def test_s07_commitments_and_one_factor(app):
     # Greta: work handed in 88.8% (could help). Eldercare 2 h and work 10 h in the baseline; no childcare.
+    # Manageable workload needs support at exactly 60 h (13 registrar credits of other classes): adds advising.
     body = mine(_client(app, "s07"))
-    assert suggested_ids(body) == ids("caregiver_support", "counselling", *WORKING, *STUDY_HABITS)
+    assert suggested_ids(body) == ids("caregiver_support", "counselling", *WORKING, *STUDY_HABITS, "academic_advising")
 
 
 def test_headings_are_neutral_and_fixed(ada):

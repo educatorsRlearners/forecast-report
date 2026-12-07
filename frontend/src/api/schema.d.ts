@@ -2603,6 +2603,8 @@ export interface components {
             courses: {
                 name: string;
                 credits: number;
+                /** @description True for the course that is this class in the app */
+                thisClass: boolean;
             }[];
         };
         ReportContext: {

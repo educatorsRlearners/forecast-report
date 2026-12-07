@@ -175,7 +175,8 @@ def test_no_pii_or_secrets_in_telemetry(caplog):
             h.setStream(cap.stdout)
     try:
         name = next(s.display_name for s in app.state.ctx.db.list_students("c1") if s.id == "s01")
-        sentinel_hours = {"work": 63.5, "childcare": 41.5, "eldercare": 2.5}
+        # s01's week is 36 hours before these (class 3, study 6, registrar other classes 9 + 18): 36 + 83.5 = 119.5
+        sentinel_hours = {"work": 63.5, "childcare": 17.5, "eldercare": 2.5}
         client = TestClient(app)
         client.headers.update({"Authorization": "Bearer s01"})
         params = {"classId": "c1", "studentId": "s01"}
@@ -198,7 +199,7 @@ def test_no_pii_or_secrets_in_telemetry(caplog):
             blobs.append(json.dumps({"b": str(r.log_record.body), "a": dict(r.log_record.attributes or {})}, default=str))
         text = "\n".join(blobs)
         assert "http.route" in text
-        for secret in (name, "s01", "63.5", "41.5", "99.9", "studentId", "classId", "Bearer"):
+        for secret in (name, "s01", "63.5", "17.5", "99.9", "studentId", "classId", "Bearer"):
             assert secret not in text, f"{secret!r} leaked into telemetry"
         # The trace-level db spans parameterise their statements.
         assert any("db.statement" in (s.attributes or {}) or "db.query.text" in (s.attributes or {}) for s in spans)

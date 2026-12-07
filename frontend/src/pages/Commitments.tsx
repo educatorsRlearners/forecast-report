@@ -9,7 +9,7 @@ import { useAuth } from "../auth/AuthContext";
 import { PageHeading } from "../components/PageHeading";
 import { StatusChip } from "../components/StatusChip";
 import { HoursFields, NumberField } from "../commitments/HoursFields";
-import { baselineAsSource, formFrom, minimums, plannedTotal, toBaselineInput, validate } from "../commitments/form";
+import { baselineAsSource, formFrom, minimums, otherClassesFromSchedule, plannedTotal, toBaselineInput, validate } from "../commitments/form";
 import type { FormErrors, FormState } from "../commitments/form";
 import { hoursText } from "../commitments/types";
 import { Link } from "../router";
@@ -108,7 +108,12 @@ function CommitmentsForm({
 }) {
   const queryClient = useQueryClient();
   // The form starts from the latest submission and is the student's own copy from then on.
-  const [state, setState] = useState<FormState>(() => formFrom(latest ? baselineAsSource(latest) : null));
+  // A scheduled student's other classes are the registrar's, so they start from the schedule, not from an old entry.
+  const registrarClasses = otherClassesFromSchedule(schedule);
+  const [state, setState] = useState<FormState>(() => {
+    const start = formFrom(latest ? baselineAsSource(latest) : null);
+    return registrarClasses ? { ...start, otherClasses: registrarClasses } : start;
+  });
   const [shown, setShown] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -138,7 +143,6 @@ function CommitmentsForm({
   const errors: FormErrors = useMemo(() => validate(state, config, true), [state, config]);
 
   const mins = minimums(state, config);
-  const scheduleOtherCredits = schedule ? Math.max(0, schedule.credits - (config.credits ?? 0)) : 0;
   const total = plannedTotal(state, config.class_time ?? 0);
   const usedTypes = (latest?.activities ?? []).map((a) => a.type);
   const showErrors = shown;
@@ -169,6 +173,7 @@ function CommitmentsForm({
           errors={showErrors ? errors : {}}
           activityTypes={config.activity_types}
           usedTypes={usedTypes}
+          registrarClasses={registrarClasses}
         />
 
         <fieldset className="form-section">
@@ -191,9 +196,7 @@ function CommitmentsForm({
             hint={
               mins.otherCredits > 0
                 ? `Your other classes add up to ${hoursText(mins.otherCredits)} credits, so plan at least ${hoursText(mins.otherClasses)} hours of study outside class for them. These are minimums; many students need more.`
-                : scheduleOtherCredits > 0
-                  ? `Your schedule shows ${hoursText(scheduleOtherCredits)} credits in other classes, so plan at least ${hoursText(config.study_ratio * scheduleOtherCredits)} hours of study outside class for them. Add those classes above so the minimum counts them. These are minimums; many students need more.`
-                  : state.otherClasses.length === 0
+                : state.otherClasses.length === 0
                   ? "You have not added other classes, so there is no minimum here."
                   : "The other classes you added have no credits yet, so there is no minimum here."
             }

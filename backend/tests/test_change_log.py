@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import registrar_other_classes, study_other
+
 LOG = "/classes/c1/commitments/change-log"
 
 
@@ -13,18 +15,18 @@ def hours(work=0, childcare=0, eldercare=0):
     return {"work": work, "childcare": childcare, "eldercare": eldercare}
 
 
-def log_hours(work=0, childcare=0, eldercare=0, baseline=False):
+def log_hours(work=0, childcare=0, eldercare=0, baseline=False, sid="s10"):
     values = {"work_hours": work, "childcare_hours": childcare, "eldercare_hours": eldercare,
-              "activities": [], "other_classes": []}
+              "activities": [], "other_classes": registrar_other_classes(sid)}
     if baseline:  # the study plan belongs to the baseline, never to a weekly update
-        values.update(study_this_hours=6, study_other_hours=0)
+        values.update(study_this_hours=6, study_other_hours=study_other(sid))
     return values
 
 
-def week_hours(work=0, childcare=0, eldercare=0):
-    """The hours a week resolves to: the weekly entry plus the baseline's study plan."""
-    return {**hours(work, childcare, eldercare), "activities": [], "other_classes": [],
-            "study_this": 6, "study_other": 0}
+def week_hours(work=0, childcare=0, eldercare=0, sid="s10"):
+    """The hours a week resolves to: the weekly entry plus the baseline's study plan and other classes."""
+    return {**hours(work, childcare, eldercare), "activities": [], "other_classes": registrar_other_classes(sid),
+            "study_this": 6, "study_other": study_other(sid)}
 
 
 def client(app, token):
@@ -44,7 +46,7 @@ def log(instructor, **q):
 
 
 def put_baseline(student, sid, **h):
-    r = student.put("/me/commitments/baseline", params=params(sid), json={**hours(**h), "study_this": 6})
+    r = student.put("/me/commitments/baseline", params=params(sid), json={**hours(**h), "study_this": 6, "study_other": study_other(sid)})
     assert r.status_code == 200
     return r.json()["baseline"]["id"]
 
@@ -269,7 +271,7 @@ def test_log_write_failure_rolls_back_the_change(app, instructor, monkeypatch):
     inst = TestClient(app, raise_server_exceptions=False)
     inst.headers.update({"Authorization": "Bearer i1"})
 
-    assert safe.put("/me/commitments/baseline", params=params("s10"), json={**hours(work=7), "study_this": 6}).status_code == 500
+    assert safe.put("/me/commitments/baseline", params=params("s10"), json={**hours(work=7), "study_this": 6, "study_other": study_other("s10")}).status_code == 500
     assert safe.put("/me/commitments/weeks/16", params=params("s10"), json=hours(work=40)).status_code == 500
     assert inst.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse").status_code == 500
 

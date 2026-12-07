@@ -34,10 +34,11 @@ test("the instructor sorts and filters the class view, then opens the digest", a
   await page.goto("/app/instructor/digest");
   await expect(page.getByRole("heading", { level: 1, name: "Digest" })).toBeVisible();
   await page.getByLabel("Week").selectOption("11");
-  await expect(page.getByText("13 of 24 students have a focus area this week.")).toBeVisible();
+  await expect(page.getByText("14 of 24 students have a focus area this week.")).toBeVisible();
+  // Greta's 13 registrar credits make her week exactly 60 hours: workload needs support, so she is still above On track.
   const greta = page.getByRole("row", { name: /Greta Lindqvist/ });
-  await expect(greta.getByText("Back on track", { exact: true })).toBeVisible();
-  await expect(greta.getByText("Back on track this week.")).toBeVisible();
+  await expect(greta.getByText("Manageable workload")).toBeVisible();
+  await expect(greta.getByText("Still", { exact: true })).toBeVisible();
   await expectAccessible(page, { label: "digest, week 11" });
 });
 

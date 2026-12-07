@@ -11,7 +11,28 @@
       "childcare_hours": 6.0,
       "eldercare_hours": 0.0,
       "activities": [],
-      "other_classes": []
+      "other_classes": [
+        {
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
+        }
+      ]
     },
     "new_values": {
       "work_hours": 10.0,
@@ -25,9 +46,24 @@
       ],
       "other_classes": [
         {
-          "name": "BIO 101",
-          "credits": 3.0,
-          "class_time": 3.0
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
         }
       ]
     },
@@ -52,9 +88,24 @@
       ],
       "other_classes": [
         {
-          "name": "BIO 101",
-          "credits": 3.0,
-          "class_time": 3.0
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
         }
       ]
     },
@@ -63,7 +114,28 @@
       "childcare_hours": 6.0,
       "eldercare_hours": 0,
       "activities": [],
-      "other_classes": []
+      "other_classes": [
+        {
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
+        }
+      ]
     },
     "at": "2027-01-15T08:00:00+00:00"
   },
@@ -87,13 +159,28 @@
       ],
       "other_classes": [
         {
-          "name": "BIO 101",
-          "credits": 3.0,
-          "class_time": 3.0
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
         }
       ],
       "study_this_hours": 6.0,
-      "study_other_hours": 6.0,
+      "study_other_hours": 30.0,
       "effective_from_week": 1,
       "message": "Welcome."
     },
@@ -119,13 +206,28 @@
       ],
       "other_classes": [
         {
-          "name": "BIO 101",
-          "credits": 3.0,
-          "class_time": 3.0
+          "name": "STAT 220 \u00b7 Statistics",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "FREN 101 \u00b7 Beginning French",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "BIOL 120 \u00b7 Cell Biology",
+          "credits": 4,
+          "class_time": 4
+        },
+        {
+          "name": "HIST 150 \u00b7 World History",
+          "credits": 3,
+          "class_time": 3
         }
       ],
       "study_this_hours": 6.0,
-      "study_other_hours": 6.0
+      "study_other_hours": 30.0
     },
     "at": "2027-01-15T08:00:00+00:00"
   }

@@ -94,9 +94,8 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         # Student submits a baseline.
         r = client.put(
             "/me/commitments/baseline", params={"classId": "c1", "studentId": "s01"},
-            json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6, "study_other": 8,
-                  "activities": [{"type": "club_sport", "hours": 4}],
-                  "other_classes": [{"name": "BIO 101", "credits": 4, "class_time": 4}]},
+            json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6, "study_other": 18,
+                  "activities": [{"type": "club_sport", "hours": 4}]},  # s01's registrar schedule: 9 other credits
             headers=_auth("s01"),
         )
         assert r.status_code == 200, r.text
@@ -106,8 +105,8 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         row = _row("baselines", id=baseline_id)
         assert row is not None and row["status"] == "pending" and row["work_hours"] == 10
         assert row["activities"] == [{"type": "club_sport", "hours": 4}]
-        assert row["other_classes"] == [{"name": "BIO 101", "credits": 4, "class_time": 4}]
-        assert row["study_this_hours"] == 6 and row["study_other_hours"] == 8
+        assert [c["credits"] for c in row["other_classes"]] == [3, 3, 3]  # from the registrar, not the student
+        assert row["study_this_hours"] == 6 and row["study_other_hours"] == 18
 
         # Instructor approves it.
         r = client.post(

@@ -3,6 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import study_other
 from tests.test_change_log import client, hours, params, put_week
 
 VAR = "FAULT_COMMITMENT_ERRORS"
@@ -35,7 +36,7 @@ def test_switch_is_read_per_request_and_affects_no_other_route(app, monkeypatch)
     s01 = client(app, "s01")
     monkeypatch.setenv(VAR, "1")
     assert s01.get("/me/commitments", params=params("s01")).status_code == 200
-    assert s01.put("/me/commitments/baseline", params=params("s01"), json={**hours(work=5), "study_this": 6}).status_code == 200
+    assert s01.put("/me/commitments/baseline", params=params("s01"), json={**hours(work=5), "study_this": 6, "study_other": study_other("s01")}).status_code == 200
     monkeypatch.delenv(VAR)
     assert put_week(s01, "s01", work=10).status_code == 200
 

@@ -12,6 +12,7 @@ from app.commitments import (
     distribution,
     reported,
     resolve_week,
+    schedule_other_classes,
     schedule_view,
     validate_baseline,
     validate_weekly,
@@ -144,12 +145,16 @@ def save_baseline(classId: str = Query(alias="classId"), studentId: str = Query(
                   body: CommitmentHoursInput = Body(...),
                   caller: Caller = Depends(get_caller), ctx=Depends(get_ctx)):
     _require_the_student(caller, studentId, "Only the student may submit their own baseline.")
-    need_class(ctx, classId)
+    snap = need_class(ctx, classId)
     settings = ctx.store.get_commitment_settings(classId)
     if not _is_ready(settings):
         raise HTTPException(status_code=409, detail="Not ready yet: your instructor has not set this class's "
                             "credits and class time.")
     hours = body.model_dump()
+    # The registrar's schedule is the truth for other classes and their credits, so the study floor follows it.
+    registrar = schedule_other_classes(next((x for x in snap.students if x.id == studentId), None))
+    if registrar is not None:
+        hours["other_classes"] = registrar
     problems = validate_baseline(hours, settings, _used_types(ctx.store.get_commitments(classId, studentId)))
     if problems:
         raise HTTPException(status_code=422, detail=" ".join(problems))
@@ -180,6 +185,9 @@ def save_weekly_update(weekNumber: int, classId: str = Query(alias="classId"), s
         raise HTTPException(status_code=409, detail="There is no approved baseline for this week yet. "
                             "Weekly updates change an approved baseline.")
     hours = body.model_dump()
+    registrar = schedule_other_classes(next((x for x in snap.students if x.id == studentId), None))
+    if registrar is not None:  # other classes come from the registrar here too, so a week never drops them
+        hours["other_classes"] = registrar
     carried = resolve_week(comm["baselines"], [], weekNumber)["hours"]  # the study plan carries over
     problems = validate_weekly({**hours, "study_this": carried["study_this"], "study_other": carried["study_other"]},
                                ctx.store.get_commitment_settings(classId), _used_types(comm))

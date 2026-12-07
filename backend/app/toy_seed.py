@@ -235,41 +235,35 @@ def build_weeks() -> list[Week]:
     return weeks
 
 
-# Demo term schedules. Each student's total, this class included, is between 12 and 20 credits.
+# Demo term schedules, as if from the registrar. Credits follow the subject: math, foreign language and lab
+# science courses are 4 credits; liberal arts courses are 3. With this class (3 credits), every student's total
+# is between 12 and 20 credits.
 CREDIT_TOTALS = [12, 13, 14, 15, 15, 16, 16, 17, 18, 18, 19, 20]
-OTHER_COURSES = [
-    "MATH 201 · Calculus II", "ENGL 110 · Academic Writing", "CHEM 101 · General Chemistry", "HIST 150 · World History",
-    "STAT 220 · Statistics", "ECON 101 · Microeconomics", "PSYC 100 · Introduction to Psychology", "ART 105 · Drawing",
-    "COMP 130 · Programming", "BIOL 120 · Cell Biology", "PHIL 140 · Ethics", "SOCI 100 · Introduction to Sociology",
+FOUR_CREDIT_COURSES = [
+    "MATH 201 · Calculus II", "SPAN 101 · Beginning Spanish", "CHEM 101 · General Chemistry", "STAT 220 · Statistics",
+    "FREN 101 · Beginning French", "BIOL 120 · Cell Biology",
+]
+THREE_CREDIT_COURSES = [
+    "ENGL 110 · Academic Writing", "HIST 150 · World History", "PSYC 100 · Introduction to Psychology",
+    "ECON 101 · Microeconomics", "PHIL 140 · Ethics", "SOCI 100 · Introduction to Sociology",
+    "ART 105 · Drawing", "COMM 110 · Public Speaking",
 ]
 THIS_CLASS_CREDITS = 3
-HEAVY_COURSE = Course("BIO 101 · General Biology", 4)  # the seeded student who already reports another class
+HEAVY_COURSE = "BIO 101 · General Biology"  # the seeded student who already reports another class
+# Other credits (total minus this class) as a count of 3-credit and 4-credit courses.
+COURSE_MIX = {9: (3, 0), 10: (2, 1), 11: (1, 2), 12: (0, 3), 13: (3, 1), 14: (2, 2), 15: (1, 3), 16: (0, 4), 17: (3, 2)}
 
 
-def _credit_split(remaining: int) -> list[int]:
-    """Whole credits for the other courses: fours while there is room, then a final course of 1 to 4."""
-    parts = []
-    while remaining > 0:
-        if remaining > 6:
-            take = 4
-        elif remaining > 4:
-            take = remaining - 3
-        else:
-            take = remaining
-        parts.append(take)
-        remaining -= take
-    return parts
-
-
-def build_schedule(class_name: str, index: int) -> tuple[Course, ...]:
+def build_schedule(class_id: str, class_name: str, index: int) -> tuple[Course, ...]:
     total = CREDIT_TOTALS[index % len(CREDIT_TOTALS)]
-    remaining = total - THIS_CLASS_CREDITS
-    courses = [Course(class_name, THIS_CLASS_CREDITS)]
-    if index == 1:  # matches the BIO 101 other class in this student's baseline
-        courses.append(HEAVY_COURSE)
-        remaining -= int(HEAVY_COURSE.credits)
-    for n, credits in enumerate(_credit_split(remaining)):
-        courses.append(Course(OTHER_COURSES[(index * 7 + n * 5) % len(OTHER_COURSES)], credits))
+    threes, fours = COURSE_MIX[total - THIS_CLASS_CREDITS]
+    four_pool = FOUR_CREDIT_COURSES[index % len(FOUR_CREDIT_COURSES):] + FOUR_CREDIT_COURSES[: index % len(FOUR_CREDIT_COURSES)]
+    three_pool = THREE_CREDIT_COURSES[index % len(THREE_CREDIT_COURSES):] + THREE_CREDIT_COURSES[: index % len(THREE_CREDIT_COURSES)]
+    if index == 1:  # matches the BIO 101 other class this student has always reported
+        four_pool = [HEAVY_COURSE, *four_pool]
+    courses = [Course(class_name, THIS_CLASS_CREDITS, class_id)]
+    courses += [Course(name, 4) for name in four_pool[:fours]]
+    courses += [Course(name, 3) for name in three_pool[:threes]]
     return tuple(courses)
 
 
@@ -289,7 +283,7 @@ def build_students(class_id: str) -> list[Student]:
                 avatar_url=None,
                 active=True,
                 joined_week=4 if i == 23 else 1,
-                schedule=build_schedule(class_name, i),
+                schedule=build_schedule(class_id, class_name, i),
             )
         )
     return out
@@ -472,12 +466,19 @@ def seed_commitments(class_id: str) -> tuple[list[dict], list[dict]]:
             "reversed_at": "2025-10-21T08:30:00Z",
         },
     ]
-    for b in baselines:
-        # Everyone plans the 6 study hours that 3 credits at the default ratio require.
-        b.update(activities=[], other_classes=[], study_this_hours=6, study_other_hours=0, message=None)
-    heavy = baselines[1]  # the second student carries another class, an activity and a long week
-    heavy.update(other_classes=[{"name": "BIO 101", "credits": 4, "class_time": 4}], study_other_hours=8,
-                 activities=[{"type": "club_sport", "hours": 6}])
+    class_name = next(c["name"] for c in CLASSES if c["id"] == class_id)
+    for i, b in enumerate(baselines):
+        # Other classes come from the student's schedule, one class hour a week per credit. Everyone plans the
+        # study the default ratio (2 hours a credit) requires: 6 hours for this class, 2 for each other credit.
+        others = [c for c in build_schedule(class_id, class_name, i) if c.class_id is None]
+        b.update(activities=[], other_classes=[{"name": c.name, "credits": c.credits, "class_time": c.credits} for c in others],
+                 study_this_hours=6, study_other_hours=2 * sum(c.credits for c in others), message=None)
+    for u in updates:
+        # A weekly update replaces the other classes too, so it carries the registrar's list: the week keeps them.
+        i = next(k for k in range(len(baselines)) if baselines[k]["student_id"] == u["student_id"])
+        u.update(other_classes=baselines[i]["other_classes"], activities=[])
+    heavy = baselines[1]  # the second student also carries an activity and a long week
+    heavy.update(activities=[{"type": "club_sport", "hours": 6}])
     baselines[0].update(activities=[{"type": "volunteering", "hours": 3}])
     baselines[4]["message"] = "Thanks. This starts in week 6, when your shift changes."
     return baselines, updates

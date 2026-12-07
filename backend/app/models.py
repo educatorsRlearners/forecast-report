@@ -261,6 +261,7 @@ class WeekCommitments(BaseModel):
 class ScheduleCourse(BaseModel):
     name: str
     credits: float
+    thisClass: bool = False
 
 
 class Schedule(BaseModel):

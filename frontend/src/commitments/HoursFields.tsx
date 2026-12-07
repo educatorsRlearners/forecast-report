@@ -2,7 +2,7 @@ import { useId } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import type { ActivityType } from "./types";
 import { MAX_ACTIVITIES, MAX_NAME, MAX_OTHER_CLASSES } from "./form";
-import type { FormErrors, FormState } from "./form";
+import type { FormErrors, FormState, OtherClassRow } from "./form";
 
 export function NumberField({
   label,
@@ -104,6 +104,7 @@ export function HoursFields({
   errors,
   activityTypes,
   usedTypes,
+  registrarClasses = null,
 }: {
   state: FormState;
   onChange: (next: FormState) => void;
@@ -111,6 +112,8 @@ export function HoursFields({
   activityTypes: ActivityType[];
   /** Types already on the student's entries stay selectable even when hidden. */
   usedTypes: string[];
+  /** The student's other classes from the registrar. When given they are listed, not edited. */
+  registrarClasses?: OtherClassRow[] | null;
 }) {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => onChange({ ...state, [key]: value });
   const selectable = activityTypes.filter((t) => !t.hidden || usedTypes.includes(t.id));
@@ -166,6 +169,26 @@ export function HoursFields({
         {state.activities.length >= MAX_ACTIVITIES && <p className="text-note">You have added the most activities you can ({MAX_ACTIVITIES}).</p>}
       </fieldset>
 
+      {registrarClasses ? (
+        <fieldset className="form-section" data-testid="registrar-classes">
+          <legend>Other classes</legend>
+          <p className="text-note">
+            These come from your registrar schedule, so you do not enter them. Each counts one hour of class a week for each credit, and its study
+            time is part of your study plan below.
+          </p>
+          {registrarClasses.length === 0 ? (
+            <p>Your schedule lists no other classes.</p>
+          ) : (
+            <ul className="plain-list">
+              {registrarClasses.map((c) => (
+                <li key={c.name}>
+                  {c.name}: {c.credits} credits, {c.classTime} hours of class a week
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
+      ) : (
       <fieldset className="form-section">
         <legend>Other classes</legend>
         <p className="text-note">Enter a course code or short title only, such as BIO 101.</p>
@@ -207,6 +230,7 @@ export function HoursFields({
         </button>
         {state.otherClasses.length >= MAX_OTHER_CLASSES && <p className="text-note">You have added the most other classes you can ({MAX_OTHER_CLASSES}).</p>}
       </fieldset>
+      )}
     </>
   );
 }

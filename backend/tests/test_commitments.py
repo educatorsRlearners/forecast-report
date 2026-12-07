@@ -16,6 +16,7 @@ from app.commitments import (
     weekly_total,
     workload_band,
 )
+from tests.conftest import overhead, registrar_other_classes, study_other
 
 C1 = "/classes/c1"
 
@@ -36,6 +37,7 @@ def baseline(**over):
 
 
 def put(student, sid, body, cid="c1"):
+    body = {"study_other": study_other(sid, cid), **body}
     return student.put("/me/commitments/baseline", params=p(sid, cid), json=body)
 
 
@@ -143,11 +145,12 @@ def test_unknown_activity_type_is_422(ada):
 
 
 def test_a_week_over_120_hours_is_refused_with_the_total(ada):
-    r = put(ada, "s01", baseline(work=80, childcare=40))  # 3 + 6 + 80 + 40 = 129
+    base = 3 + 6 + overhead("s01")  # class time, study, and the registrar's other classes: 3 + 6 + 27 = 36
+    r = put(ada, "s01", baseline(work=80, childcare=40))  # 36 + 80 + 40 = 156
     assert r.status_code == 422
-    assert "129" in r.json()["message"] and "120" in r.json()["message"]
+    assert str(int(base + 120)) in r.json()["message"] and "120" in r.json()["message"]
     # exactly 120 is allowed
-    assert put(ada, "s01", baseline(work=80, childcare=31)).status_code == 200
+    assert put(ada, "s01", baseline(work=80, childcare=120 - 80 - base)).status_code == 200
 
 
 def test_student_endpoints_need_a_student(anon, instructor):
@@ -230,25 +233,27 @@ def test_study_below_the_class_minimum_names_it(ada):
     assert "at least 6 hours" in r.json()["message"] and "this class" in r.json()["message"]
 
 
-def test_other_class_minimum_is_ratio_times_their_credits(ada):
-    classes = [{"name": "BIO 101", "credits": 4, "class_time": 4}, {"name": "MAT 120", "credits": 8, "class_time": 3}]
-    r = put(ada, "s01", baseline(other_classes=classes, study_other=23.5))
-    assert r.status_code == 422 and "at least 24 hours" in r.json()["message"]
-    assert put(ada, "s01", baseline(other_classes=classes, study_other=24)).status_code == 200
+def test_the_other_class_floor_follows_the_registrar_schedule(ada):
+    floor = study_other("s01")  # s01's schedule has 9 other credits: 2 hours each
+    assert floor == 18
+    r = put(ada, "s01", baseline(study_other=floor - 0.5))
+    assert r.status_code == 422 and "at least 18 hours" in r.json()["message"] and "9 credits" in r.json()["message"]
+    assert put(ada, "s01", baseline(study_other=floor)).status_code == 200
 
 
-def test_the_minimum_follows_other_class_credits_and_is_zero_without_classes(ada):
-    classes = [{"name": "BIO 101", "credits": 4, "class_time": 4}]
-    assert put(ada, "s01", baseline(other_classes=classes, study_other=8)).status_code == 200
-    bigger = [{"name": "BIO 101", "credits": 5, "class_time": 4}]
-    assert put(ada, "s01", baseline(other_classes=bigger, study_other=8)).status_code == 422  # now needs 10
-    assert put(ada, "s01", baseline(study_other=0)).status_code == 200
+def test_other_classes_a_student_enters_cannot_lower_the_floor_and_are_replaced_by_the_schedule(ada):
+    invented = [{"name": "Nothing else", "credits": 0, "class_time": 0}]
+    assert put(ada, "s01", baseline(other_classes=invented, study_other=0)).status_code == 422
+    r = put(ada, "s01", baseline(other_classes=invented))
+    assert r.status_code == 200
+    assert r.json()["baseline"]["other_classes"] == registrar_other_classes("s01")
 
 
 def test_the_ratio_changes_the_minimum(instructor, ada):
     instructor.patch(f"{C1}/commitments/settings", json={"study_ratio": 3})
     assert put(ada, "s01", baseline(study_this=6)).status_code == 422
-    assert put(ada, "s01", baseline(study_this=9)).status_code == 200
+    assert put(ada, "s01", baseline(study_this=9)).status_code == 422  # the other-class floor is now 3 hours a credit: 27
+    assert put(ada, "s01", baseline(study_this=9, study_other=27)).status_code == 200
 
 
 # Approval
@@ -256,7 +261,7 @@ def test_the_ratio_changes_the_minimum(instructor, ada):
 
 def test_a_pending_baseline_counts_nowhere(app, instructor):
     s10 = client(app, "s10")
-    assert put(s10, "s10", baseline(work=70)).status_code == 200
+    assert put(s10, "s10", baseline(work=60)).status_code == 200
     assert week(s10, "s10", 16)["source"] == "none" and week(s10, "s10", 16)["total"] is None
     dist = s10.get(f"{C1}/distribution/time", params={"week": 16}).json()
     assert dist["you_reported"] is False
@@ -266,20 +271,19 @@ def test_a_pending_baseline_counts_nowhere(app, instructor):
 
 def test_the_queue_shows_sections_total_and_band(app, instructor):
     s10 = client(app, "s10")
-    body = baseline(work=30, childcare=10, eldercare=5, study_other=8,
-                    activities=[{"type": "club_sport", "hours": 6}],
-                    other_classes=[{"name": "BIO 101", "credits": 4, "class_time": 4}])
+    body = baseline(work=30, childcare=10, eldercare=5, activities=[{"type": "club_sport", "hours": 6}])
     put(s10, "s10", body)
     entry = next(e for e in instructor.get(f"{C1}/commitments/pending").json() if e["student_id"] == "s10")
-    # class time 3 + study 6 + other class time 4 + study 8 + work 30 + care 10 + 5 + activity 6
-    assert entry["weekly_total"] == 72
+    # class time 3 + study 6 + other class time 15 + study 30 (15 registrar credits) + work 30 + care 10 + 5 + activity 6
+    assert entry["weekly_total"] == 105
     assert entry["workload_band"] == "needs_support" and entry["flagged"] is True
     b = entry["baseline"]
     assert b["activities"] == [{"type": "club_sport", "hours": 6}]
-    assert b["other_classes"] == [{"name": "BIO 101", "credits": 4, "class_time": 4}]
-    assert (b["study_this_hours"], b["study_other_hours"]) == (6, 8)
+    assert b["other_classes"] == registrar_other_classes("s10")
+    assert (b["study_this_hours"], b["study_other_hours"]) == (6, 30)
+    # s03's seeded baseline: 14 credits in all (11 other), so 11 class + 22 study hours on top of its old 23
     quiet = next(e for e in instructor.get(f"{C1}/commitments/pending").json() if e["student_id"] == "s03")
-    assert quiet["weekly_total"] == 23 and quiet["workload_band"] == "on_track" and quiet["flagged"] is False
+    assert quiet["weekly_total"] == 23 + 11 + 22 and quiet["workload_band"] == "could_help" and quiet["flagged"] is True
 
 
 def test_the_queue_is_instructor_only(ada, anon):
@@ -290,9 +294,9 @@ def test_the_queue_is_instructor_only(ada, anon):
 @pytest.mark.parametrize("total,band,flagged", [(49.5, "on_track", False), (50, "could_help", True),
                                                (59.5, "could_help", True), (60, "needs_support", True)])
 def test_band_cut_points_in_the_queue(app, instructor, total, band, flagged):
-    s10 = client(app, "s10")
-    put(s10, "s10", baseline(work=total - 9))  # 3 class + 6 study + work
-    entry = next(e for e in instructor.get(f"{C1}/commitments/pending").json() if e["student_id"] == "s10")
+    s01 = client(app, "s01")
+    put(s01, "s01", baseline(work=total - (9 + overhead("s01"))))  # 3 class + 6 study + the other classes + work
+    entry = next(e for e in instructor.get(f"{C1}/commitments/pending").json() if e["student_id"] == "s01")
     assert entry["weekly_total"] == total
     assert entry["workload_band"] == band and entry["flagged"] is flagged
 
@@ -331,11 +335,10 @@ def test_resubmitting_replaces_the_waiting_baseline(app, instructor):
 
 def test_the_total_in_a_week_matches_a_hand_calculation(app, instructor):
     s10 = client(app, "s10")
-    approve(instructor, s10, "s10", baseline(work=12, childcare=6, study_other=4,
-                                              activities=[{"type": "volunteering", "hours": 3}],
-                                              other_classes=[{"name": "ENG 110", "credits": 2, "class_time": 2}]))
+    approve(instructor, s10, "s10", baseline(work=12, childcare=6, activities=[{"type": "volunteering", "hours": 3}]))
     wk = week(s10, "s10", 16)
-    assert wk["total"] == 3 + 6 + 2 + 4 + 12 + 6 + 3 and wk["band"] == "on_track"
+    # class 3 + study 6 + other class time 15 + other study 30 (s10's 15 registrar credits) + work 12 + care 6 + 3
+    assert wk["total"] == 3 + 6 + 15 + 30 + 12 + 6 + 3 and wk["band"] == "needs_support"
 
 
 def test_a_new_baseline_replaces_the_old_from_the_chosen_week(app, instructor):
@@ -372,8 +375,10 @@ def test_weekly_update_takes_effect_at_once_for_that_week_only(app, instructor):
     assert r.status_code == 200
     w16, w15 = week(s10, "s10", 16), week(s10, "s10", 15)
     assert w16["source"] == "weekly" and w16["hours"]["work"] == 25
-    assert w16["total"] == 3 + 6 + 3 + 25 + 5  # the study plan carries over from the baseline
-    assert w15["source"] == "baseline" and w15["total"] == 3 + 6 + 10
+    # the study plan carries over from the baseline, and the other classes stay the registrar's, not the 3 sent
+    assert w16["total"] == 3 + 6 + 15 + 30 + 25 + 5
+    assert w16["hours"]["other_classes"] == registrar_other_classes("s10")
+    assert w15["source"] == "baseline" and w15["total"] == 3 + 6 + 15 + 30 + 10
 
 
 def test_weekly_updates_refuse_the_study_plan_other_weeks_and_a_missing_baseline(app, instructor):
@@ -535,10 +540,10 @@ def test_old_databases_gain_the_new_columns(tmp_path):
 
 def test_a_weekly_update_counts_the_study_plan_carried_from_the_baseline(app, instructor):
     s10 = client(app, "s10")
-    approve(instructor, s10, "s10", baseline(study_this=20, work=0))  # 3 class + 20 study = 23
+    approve(instructor, s10, "s10", baseline(study_this=20, work=0))  # 3 class + 20 study + 15 + 30 = 68
     url = "/me/commitments/weeks/16"
-    assert s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17}).status_code == 200  # 120
-    over = s10.put(url, params=p("s10"), json={"work": 80, "childcare": 17.5})
+    assert s10.put(url, params=p("s10"), json={"work": 40, "childcare": 12}).status_code == 200  # 120
+    over = s10.put(url, params=p("s10"), json={"work": 40, "childcare": 12.5})
     assert over.status_code == 422 and "120.5" in over.json()["message"]
 
 
@@ -568,8 +573,7 @@ def test_change_log_matches_the_frontend_fixture(app, instructor):
 
     fixture = Path(__file__).resolve().parents[2] / "frontend/src/test/fixtures/change-log.json"
     s10 = client(app, "s10")
-    approve(instructor, s10, "s10", baseline(other_classes=[{"name": "BIO 101", "credits": 3, "class_time": 3}],
-                                             study_other=6, activities=[{"type": "club_sport", "hours": 2}]), message="Welcome.")
+    approve(instructor, s10, "s10", baseline(activities=[{"type": "club_sport", "hours": 2}]), message="Welcome.")
     s10.put("/me/commitments/weeks/16", params=p("s10"), json={"work": 5, "childcare": 6})
     upd = s10.get("/me/commitments", params=p("s10")).json()["weeklyUpdates"][0]
     instructor.post(f"{C1}/commitments/weekly-updates/{upd['id']}/reverse")

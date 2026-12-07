@@ -7,7 +7,8 @@ import { getCommitments, getSettings, getTimeDistribution, saveWeeklyUpdate } fr
 import type { CommitmentSettings, Commitments, TimeDistribution } from "../api/commitments";
 import { PageHeading } from "../components/PageHeading";
 import { HoursFields } from "../commitments/HoursFields";
-import { formFrom, toWeeklyInput, validate } from "../commitments/form";
+import { formFrom, otherClassesFromSchedule, toWeeklyInput, validate } from "../commitments/form";
+import type { OtherClassRow } from "../commitments/form";
 import type { FormErrors, FormState } from "../commitments/form";
 import { hoursText } from "../commitments/types";
 import { Link } from "../router";
@@ -72,6 +73,7 @@ function WeekForm({
   week,
   row,
   config,
+  registrarClasses,
   onSaved,
 }: {
   classId: string;
@@ -79,11 +81,15 @@ function WeekForm({
   week: number;
   row: WeekRow | undefined;
   config: CommitmentSettings;
+  registrarClasses: OtherClassRow[] | null;
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
   const source = weekSource(row);
-  const [state, setState] = useState<FormState>(() => formFrom(source));
+  const [state, setState] = useState<FormState>(() => {
+    const start = formFrom(source);
+    return registrarClasses ? { ...start, otherClasses: registrarClasses } : start;
+  });
   const [shown, setShown] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -119,6 +125,7 @@ function WeekForm({
         errors={shown ? errors : {}}
         activityTypes={config.activity_types}
         usedTypes={source.activities.map((a) => a.type)}
+        registrarClasses={registrarClasses}
       />
       {shown && errors.total && (
         <p role="alert" className="field-error">
@@ -193,6 +200,7 @@ export function MyWeek() {
             week={chosen}
             row={row}
             config={settings.data}
+            registrarClasses={otherClassesFromSchedule(commitments.data.schedule)}
             onSaved={() => setSavedWeek(chosen)}
           />
           {savedWeek === chosen && <p role="status">Saved for week {chosen}.</p>}

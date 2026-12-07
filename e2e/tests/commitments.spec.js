@@ -12,6 +12,10 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await page.goto("/app/student/commitments");
   await expect(page.getByRole("heading", { level: 1, name: "My commitments" })).toBeVisible();
   await expect(page.getByText(/expects at least 6 hours of study a week/)).toBeVisible();
+  // Jonas's registrar schedule is 18 credits: 15 in other classes, so at least 30 hours of study for them.
+  await expect(page.getByText("You are expected to study for all of your classes, not only this one.")).toBeVisible();
+  await expect(page.getByText(/registered for 18 credits/)).toBeVisible();
+  await expect(page.getByTestId("registrar-classes")).toContainText("STAT 220 · Statistics: 4 credits, 4 hours of class a week");
   await expectAccessible(page, { label: "my commitments, empty form", route: "/app/student/commitments" });
 
   await page.getByLabel("Study for this class, hours a week").fill("4");
@@ -21,6 +25,10 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await expectAccessible(page, { label: "my commitments with an inline error" });
 
   await page.getByLabel("Study for this class, hours a week").fill("6");
+  await page.getByLabel("Study for other classes, hours a week").fill("29");
+  await page.getByRole("button", { name: "Send for approval" }).click();
+  await expect(page.getByText("Plan at least 30 hours of study for your other classes.")).toBeVisible();
+  await page.getByLabel("Study for other classes, hours a week").fill("30");
   await page.getByLabel("Work, hours a week").fill("12");
   await page.getByRole("button", { name: "Add an activity" }).click();
   await page.getByLabel("Activity 1 type").selectOption({ label: "Club sport" });
@@ -56,7 +64,7 @@ test("the change log uses readable labels for the real API payload, and fits at 
   await expect(log.getByText("Child care: 0\u00a0h").first()).toBeVisible();
   await expect(log.getByText("Elder care: 0\u00a0h").first()).toBeVisible();
   await expect(log.getByText("Study, this class: 6\u00a0h").first()).toBeVisible();
-  await expect(log.getByText("Study, other classes: 0\u00a0h").first()).toBeVisible();
+  await expect(log.getByText("Study, other classes: 30\u00a0h").first()).toBeVisible();
   await expect(log.getByText("Counts from week 1").first()).toBeVisible();
   const text = await log.innerText();
   expect(text).not.toMatch(/_|hours|childcare|eldercare|study this|study other|w\d/i);

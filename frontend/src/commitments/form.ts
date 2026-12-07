@@ -69,6 +69,14 @@ export function formFrom(
   };
 }
 
+/** The registrar's other classes as form rows. A class meets one hour a week for each credit. */
+export function otherClassesFromSchedule(schedule: { credits: number; courses: { name: string; credits: number; thisClass: boolean }[] } | null | undefined): OtherClassRow[] | null {
+  if (!schedule) return null;
+  return schedule.courses
+    .filter((c) => !c.thisClass)
+    .map((c) => ({ name: c.name, credits: text(c.credits), classTime: text(c.credits) }));
+}
+
 export const baselineAsSource = (b: Baseline) => ({
   work: b.work_hours ?? 0,
   childcare: b.childcare_hours ?? 0,

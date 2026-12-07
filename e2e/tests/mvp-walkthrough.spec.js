@@ -39,6 +39,7 @@ test("the student sends a baseline and the instructor approves it with a message
   await loginAsStudent(page, STUDENT);
   await page.goto("/app/student/commitments");
   await page.getByLabel("Study for this class, hours a week").fill("6");
+  await page.getByLabel("Study for other classes, hours a week").fill("28"); // Tessa's schedule: 14 other credits
   await page.getByLabel("Work, hours a week").fill("5");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByText("Pending approval")).toBeVisible();

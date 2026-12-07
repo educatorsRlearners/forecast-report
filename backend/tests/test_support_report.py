@@ -56,14 +56,14 @@ def test_factor_values_and_baseline_line(instructor):
     assert [factor(jonas, k)["value"] for k in ("work_submitted", "attendance", "participation")] == [69.1, 51.5, 44.8]
     ben = report(instructor, "s02")
     assert (factor(ben, "work_submitted")["value"], factor(ben, "attendance")["value"]) == (76.4, 100.0)
-    assert factor(ben, "manageable_workload")["value"] == 72.0
+    assert factor(ben, "manageable_workload")["value"] == 90.0  # 72 plus the 18 hours of other classes
     assert report(instructor, "s11")["moveUp"] is None
 
 
 def test_context_history_and_legend(instructor):
     ben = report(instructor, "s02")
     ctx = ben["context"]
-    assert ctx["reported"] and ctx["totalHours"] == 72.0
+    assert ctx["reported"] and ctx["totalHours"] == 90.0
     assert {"key": "work", "label": "Work", "hours": 30.0} in ctx["categories"]
     assert ctx["activities"][0]["label"] == "Club sport" and ctx["otherClasses"][0]["credits"] == 4
     assert ctx["studyPlan"]["thisMinimum"] == 6.0

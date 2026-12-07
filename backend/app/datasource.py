@@ -18,6 +18,7 @@ class Course:
 
     name: str
     credits: float
+    class_id: str | None = None  # set on the course that is this class in the app
 
 
 @dataclass(frozen=True, slots=True)

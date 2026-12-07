@@ -193,4 +193,17 @@ def schedule_view(student) -> dict | None:
     if not student.schedule:
         return None
     return {"credits": sum(c.credits for c in student.schedule),
-            "courses": [{"name": c.name, "credits": c.credits} for c in student.schedule]}
+            "courses": [{"name": c.name, "credits": c.credits, "thisClass": c.class_id is not None}
+                        for c in student.schedule]}
+
+
+def schedule_other_classes(student) -> list[dict] | None:
+    """The courses on the student's schedule other than this class, as baseline "other classes" rows.
+
+    The registrar knows these classes and their credits, so a scheduled student does not enter them. A class
+    meets one hour a week for each credit. None when the student has no schedule.
+    """
+    if not student or not student.schedule:
+        return None
+    return [{"name": c.name, "credits": c.credits, "class_time": c.credits}
+            for c in student.schedule if c.class_id is None]

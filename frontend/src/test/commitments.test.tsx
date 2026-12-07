@@ -131,8 +131,16 @@ describe("My commitments screen", () => {
     expect(screen.queryByRole("button", { name: /Send for approval/ })).not.toBeInTheDocument();
   });
 
-  it("tells the student they are expected to study for all their classes, with their own credits", async () => {
-    const schedule = { credits: 15, courses: [{ name: "PHYS 204 · Mechanics", credits: 3 }, { name: "MATH 201 · Calculus II", credits: 4 }, { name: "CHEM 101 · General Chemistry", credits: 4 }, { name: "ENGL 110 · Academic Writing", credits: 4 }] };
+  it("tells the student they are expected to study for all their classes, and lists the registrar's classes", async () => {
+    const schedule = {
+      credits: 15,
+      courses: [
+        { name: "PHYS 204 · Mechanics", credits: 3, thisClass: true },
+        { name: "MATH 201 · Calculus II", credits: 4, thisClass: false },
+        { name: "CHEM 101 · General Chemistry", credits: 4, thisClass: false },
+        { name: "ENGL 110 · Academic Writing", credits: 4, thisClass: false },
+      ],
+    };
     mockServer({
       "GET /classes/c1/commitments/settings": () => READY,
       "GET /me/commitments": () => commitments({ schedule }),
@@ -143,9 +151,13 @@ describe("My commitments screen", () => {
     expect(note).toHaveTextContent("Plan about 2 hours of study a week outside class for each credit you take.");
     expect(note).toHaveTextContent("registered for 15 credits (PHYS 204 · Mechanics, 3; MATH 201 · Calculus II, 4;");
     expect(note).toHaveTextContent("at least 30 hours of study a week across all of them");
-    // No other classes entered yet: the hint uses the 12 other credits on the schedule, not "no minimum".
-    expect(screen.getByText(/Your schedule shows 12 credits in other classes, so plan at least 24 hours/)).toBeInTheDocument();
-    expect(screen.queryByText(/no minimum here/)).not.toBeInTheDocument();
+    // The other classes are the registrar's: listed, not entered, and the floor follows their 12 credits.
+    const classes = screen.getByTestId("registrar-classes");
+    expect(classes).toHaveTextContent("These come from your registrar schedule, so you do not enter them.");
+    expect(classes).toHaveTextContent("MATH 201 · Calculus II: 4 credits, 4 hours of class a week");
+    expect(classes).not.toHaveTextContent("PHYS 204");
+    expect(screen.queryByRole("button", { name: "Add another class" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Your other classes add up to 12 credits, so plan at least 24 hours/)).toBeInTheDocument();
   });
 
   it("shows guidance with the student's numbers, updates it live, and blocks a plan that falls short", async () => {
@@ -554,11 +566,11 @@ describe("Approvals screen", () => {
     expect(within(table).getAllByText("Child care: 6 h").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Elder care: 0 h").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Study, this class: 6 h").length).toBeGreaterThan(0);
-    expect(within(table).getAllByText("Study, other classes: 6 h").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Study, other classes: 30 h").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Counts from week 1").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Message: “Welcome.”").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Activities: Club sport: 2 h").length).toBeGreaterThan(0);
-    expect(within(table).getAllByText(/Other classes: BIO 101: 3 credits, 3 h of class/).length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(/Other classes: STAT 220 · Statistics: 4 credits, 4 h of class/).length).toBeGreaterThan(0);
     // No label built from a raw key, and no doubled "hours".
     expect(table).not.toHaveTextContent(/_|childcare|eldercare|hours|study this|study other|w16/i);
   });

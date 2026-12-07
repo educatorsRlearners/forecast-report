@@ -2014,10 +2014,11 @@ components:
           type: array
           items:
             type: object
-            required: [name, credits]
+            required: [name, credits, thisClass]
             properties:
               name: { type: string }
               credits: { type: number }
+              thisClass: { type: boolean, description: True for the course that is this class in the app }
 
     ReportContext:
       type: object
