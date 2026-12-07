@@ -62,6 +62,11 @@ function Context({ context }: { context: Report["context"] }) {
   return (
     <section aria-labelledby="context-heading" className="stack">
       <h2 id="context-heading">Context</h2>
+      {context.schedule && (
+        <p>
+          Schedule: {context.schedule.credits} credits this term ({context.schedule.courses.map((c) => `${c.name}, ${c.credits}`).join("; ")}).
+        </p>
+      )}
       {context.reported ? (
         <>
           <DataTable

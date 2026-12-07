@@ -140,19 +140,27 @@ def _hours_categories(hours: dict, class_time: float | None, types: dict[str, st
     return [{"key": k, "label": label, "hours": h} for k, label, h in rows]
 
 
-def _context(ctx, class_id: str, student_id: str, week: int) -> dict:
+def _schedule(student) -> dict | None:
+    if not student.schedule:
+        return None
+    return {"credits": sum(c.credits for c in student.schedule),
+            "courses": [{"name": c.name, "credits": c.credits} for c in student.schedule]}
+
+
+def _context(ctx, class_id: str, student, week: int) -> dict:
+    student_id = student.id
     comm = ctx.store.get_commitments(class_id, student_id)
     settings = ctx.store.get_commitment_settings(class_id)
     resolved = resolve_week(comm["baselines"], comm["weeklyUpdates"], week)
     messages = [{"body": b["message"], "at": b.get("decided_at")} for b in comm["baselines"] if b.get("message")]
     if not reported(resolved["source"]):
-        return {"reported": False, "totalHours": None, "categories": [], "activities": [], "otherClasses": [],
+        return {"reported": False, "schedule": _schedule(student), "totalHours": None, "categories": [], "activities": [], "otherClasses": [],
                 "studyPlan": None, "messages": messages}
     hours = resolved["hours"]
     types = {t["id"]: t["label"] for t in settings["activity_types"]}
     mins = minimums(hours, settings["study_ratio"], settings["credits"]) if settings["credits"] is not None else None
     return {
-        "reported": True, "totalHours": weekly_total(hours, settings["class_time"]),
+        "reported": True, "schedule": _schedule(student), "totalHours": weekly_total(hours, settings["class_time"]),
         "categories": _hours_categories(hours, settings["class_time"], types),
         "activities": [{"type": a["type"], "label": types.get(a["type"], a["type"]), "hours": a["hours"]}
                        for a in hours["activities"]],
@@ -215,7 +223,7 @@ def get_support_report(classId: str, studentId: str,
         "moveUp": support.move_up(result.factors, pass_mark(class_bands(snap))) if level else None,
         "forecast": mine["forecast"], "factors": _factor_rows(result, per_week, everyone, week),
         "legend": [{"key": k, "label": label, "text": text} for k, label, text in support.legend()],
-        "context": _context(ctx, classId, studentId, week),
+        "context": _context(ctx, classId, student, week),
         "history": [{"week": w, "level": _level_view(r["support"].level),
                      "focusArea": r["support"].focus_area.label if r["support"].focus_area else None}
                     for w, r in sorted(per_week.items())],

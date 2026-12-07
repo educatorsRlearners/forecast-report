@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from app.datasource import Entry, Student
+from app.datasource import Course, Entry, Student
 from app.mock_db import MockDatabase
 from app.models import Class, Criterion, Week
 from app.resources import catalogue_for
@@ -235,9 +235,48 @@ def build_weeks() -> list[Week]:
     return weeks
 
 
+# Demo term schedules. Each student's total, this class included, is between 12 and 20 credits.
+CREDIT_TOTALS = [12, 13, 14, 15, 15, 16, 16, 17, 18, 18, 19, 20]
+OTHER_COURSES = [
+    "MATH 201 · Calculus II", "ENGL 110 · Academic Writing", "CHEM 101 · General Chemistry", "HIST 150 · World History",
+    "STAT 220 · Statistics", "ECON 101 · Microeconomics", "PSYC 100 · Introduction to Psychology", "ART 105 · Drawing",
+    "COMP 130 · Programming", "BIOL 120 · Cell Biology", "PHIL 140 · Ethics", "SOCI 100 · Introduction to Sociology",
+]
+THIS_CLASS_CREDITS = 3
+HEAVY_COURSE = Course("BIO 101 · General Biology", 4)  # the seeded student who already reports another class
+
+
+def _credit_split(remaining: int) -> list[int]:
+    """Whole credits for the other courses: fours while there is room, then a final course of 1 to 4."""
+    parts = []
+    while remaining > 0:
+        if remaining > 6:
+            take = 4
+        elif remaining > 4:
+            take = remaining - 3
+        else:
+            take = remaining
+        parts.append(take)
+        remaining -= take
+    return parts
+
+
+def build_schedule(class_name: str, index: int) -> tuple[Course, ...]:
+    total = CREDIT_TOTALS[index % len(CREDIT_TOTALS)]
+    remaining = total - THIS_CLASS_CREDITS
+    courses = [Course(class_name, THIS_CLASS_CREDITS)]
+    if index == 1:  # matches the BIO 101 other class in this student's baseline
+        courses.append(HEAVY_COURSE)
+        remaining -= int(HEAVY_COURSE.credits)
+    for n, credits in enumerate(_credit_split(remaining)):
+        courses.append(Course(OTHER_COURSES[(index * 7 + n * 5) % len(OTHER_COURSES)], credits))
+    return tuple(courses)
+
+
 def build_students(class_id: str) -> list[Student]:
     prefix = "s" if class_id == "c1" else "t"
     base = 4000 if class_id == "c1" else 5000
+    class_name = next(c["name"] for c in CLASSES if c["id"] == class_id)
     out = []
     for i, name in enumerate(NAMES[class_id]):
         out.append(
@@ -250,6 +289,7 @@ def build_students(class_id: str) -> list[Student]:
                 avatar_url=None,
                 active=True,
                 joined_week=4 if i == 23 else 1,
+                schedule=build_schedule(class_name, i),
             )
         )
     return out

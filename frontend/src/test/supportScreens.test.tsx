@@ -51,6 +51,8 @@ type Overrides = { classView?: () => Response; digest?: () => Response };
 function api(overrides: Overrides = {}) {
   return mockApi(undefined, (url) => {
     if (/^\/classes\/c1\/students$/.test(url.pathname)) return overrides.classView?.() ?? json(CLASS_VIEW);
+    if (url.pathname === "/classes/c1/distribution/bands")
+      return json({ bands: [{ label: "90-100", count: 1 }, { label: "80-89", count: 1 }, { label: "70-79", count: 1 }, { label: "0-59", count: 1 }], noScore: 0 });
     if (url.pathname === "/staff/digest") return overrides.digest?.() ?? json(DIGEST);
     return undefined;
   });
@@ -74,6 +76,22 @@ describe("class view", () => {
     expect(within(screen.getByRole("row", { name: /Jonas/ })).getByText("(- -)")).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Support levels" })).toBeVisible();
     expect(await axeViolations()).toEqual([]);
+  });
+
+  it("shows the band distribution for the week above the table", async () => {
+    api();
+    renderApp(CLASS_URL, { token: "i1" });
+    const section = (await screen.findByRole("heading", { level: 2, name: "Score distribution, week 11" })).closest("section") as HTMLElement;
+    expect(await within(section).findByText("1 student in 90-100")).toBeVisible();
+    expect(within(section).getByText("1 student in 0-59")).toBeVisible();
+  });
+
+  it("links each student's name to that student's support report", async () => {
+    api();
+    renderApp(CLASS_URL, { token: "i1" });
+    await screen.findByRole("table", { name: /every student/ });
+    const link = within(screen.getByRole("table")).getByRole("link", { name: "Dara Whitfield" });
+    expect(link.getAttribute("href")).toMatch(/^\/app\/instructor\/students\/s04\/support\?class=c1&week=11&back=/);
   });
 
   it("sorts from a header button and sets aria-sort", async () => {

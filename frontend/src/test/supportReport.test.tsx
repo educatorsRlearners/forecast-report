@@ -24,7 +24,7 @@ const REPORT = {
     factor("manageable_workload", "Manageable workload", "heavy week", "not_reported", null, "hours", [{ week: 11, value: null }]),
   ],
   legend: [{ key: "work_submitted", label: "Work handed in", text: "The share of set homework handed in, term to date." }],
-  context: { reported: false, totalHours: null, categories: [], activities: [], otherClasses: [], studyPlan: null, messages: [] },
+  context: { reported: false, schedule: { credits: 15, courses: [{ name: "PHYS 204 · Mechanics", credits: 3 }, { name: "MATH 201 · Calculus II", credits: 4 }] }, totalHours: null, categories: [], activities: [], otherClasses: [], studyPlan: null, messages: [] },
   history: [{ week: 10, level: LEVEL, focusArea: "Work handed in" }, { week: 11, level: LEVEL, focusArea: null }],
   notes: [] as unknown[],
   referrals: [],
@@ -60,6 +60,7 @@ describe("support report", () => {
     expect(within(table).getByText("Work handed in: needs support · 7 of 24 students")).toBeVisible();
     expect(within(table).getByText("Week 11: no entry")).toBeVisible();
     expect(screen.getByText(/Weekly hours: not reported/)).toBeVisible();
+    expect(screen.getByText(/Schedule: 15 credits this term \(PHYS 204 · Mechanics, 3; MATH 201 · Calculus II, 4\)/)).toBeVisible();
     expect(await screen.findByText("No referrals yet")).toBeVisible();
     expect(screen.getByText(/rules applied to this class's data, not a prediction about the student/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/app/instructor/digest?week=11");

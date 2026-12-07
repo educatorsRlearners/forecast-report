@@ -629,8 +629,19 @@ class ReportMessage(BaseModel):
     at: str | None = None
 
 
+class ScheduleCourse(BaseModel):
+    name: str
+    credits: float
+
+
+class Schedule(BaseModel):
+    credits: float
+    courses: list[ScheduleCourse]
+
+
 class ReportContext(BaseModel):
     reported: bool
+    schedule: Schedule | None = None
     totalHours: float | None = None
     categories: list[HoursRow]
     activities: list[ReportActivity]

@@ -2597,6 +2597,15 @@ export interface components {
         ReportContext: {
             /** @description False when the student has no approved baseline for the week */
             reported: boolean;
+            /** @description The student's term schedule from the registrar, this class included. Not self-reported, so it shows whether or not a baseline is approved. */
+            schedule?: {
+                /** @description Total credits across the courses */
+                credits: number;
+                courses: {
+                    name: string;
+                    credits: number;
+                }[];
+            } | null;
             totalHours: number | null;
             categories: components["schemas"]["HoursRow"][];
             activities: components["schemas"]["ReportActivity"][];

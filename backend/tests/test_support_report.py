@@ -201,3 +201,31 @@ def test_move_up_cases():
         "work_submitted back to 80% would move this to Support recommended")
     assert s.move_up(fs(attendance="needs_support", work_submitted="needs_support", participation="needs_support",
                         steady_progress="needs_support")) == s.MORE_THAN_ONE_CHANGE
+
+
+# ---- Term schedules: every demo student carries 12 to 20 credits, this class included ----
+
+def test_every_student_has_a_schedule_of_12_to_20_credits(instructor):
+    ids = [f"s{i:02d}" for i in range(1, 25)]
+    for sid in ids:
+        sched = report(instructor, sid, week=16)["context"]["schedule"]
+        assert sched is not None, sid
+        assert 12 <= sched["credits"] <= 20, (sid, sched["credits"])
+        assert sched["credits"] == sum(c["credits"] for c in sched["courses"])
+        names = [c["name"] for c in sched["courses"]]
+        assert len(names) == len(set(names)), (sid, names)
+        assert all(c["credits"] >= 1 for c in sched["courses"])
+        assert "PHYS 204 · Mechanics" in names
+
+
+def test_the_schedule_shows_without_an_approved_baseline(instructor):
+    rep = report(instructor, "s20")
+    assert rep["context"]["reported"] is False
+    assert rep["context"]["schedule"]["credits"] >= 12
+
+
+def test_the_second_class_schedules_are_in_range():
+    from app.toy_seed import build_students
+
+    for student in build_students("c2"):
+        assert 12 <= sum(c.credits for c in student.schedule) <= 20
