@@ -110,9 +110,13 @@ function Routes() {
   return <NotFound />;
 }
 
+/** Screens built around wide tables use the full width of the window; the rest keep a readable column. */
+const WIDE_PATH = /^\/app\/instructor\/(class|digest|approvals|students\/)/;
+
 function Shell({ children }: { children: ReactNode }) {
   const { me, signOut } = useAuth();
-  const { navigate } = useRouter();
+  const { navigate, path } = useRouter();
+  const wide = WIDE_PATH.test(path);
   const main = useRef<HTMLElement>(null);
 
   const skip = (event: MouseEvent) => {
@@ -143,7 +147,7 @@ function Shell({ children }: { children: ReactNode }) {
           </nav>
         )}
       </header>
-      <main id="main" ref={main} tabIndex={-1} className="page">
+      <main id="main" ref={main} tabIndex={-1} className={wide ? "page page-wide" : "page"}>
         {children}
       </main>
     </>
