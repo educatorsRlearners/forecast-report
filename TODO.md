@@ -6,12 +6,14 @@ Status as of 2026-12-08. The refactor is merged: PR #163 went into `main` and `m
 
 Rebuild first: `docker compose down -v`, then `docker compose up --build`. Use the demo logins in `_docs/deployment.md`.
 
-- [x] Walk the story as a person would (done 2026-12-08).
-- [ ] Read the Resources and My focus screens for wording: no factor name, level, or comparison to other students, and no adjective describing a student.
-- [ ] Check My focus with the switch off (only the one sentence shows), then on (strengths, one focus area, a goal). The "Goal met" message appears once and not after a reload.
-- [ ] Use the referral form with the keyboard alone, and resize to 375 px: focus is visible and nothing overflows.
-- [ ] Look at both themes by eye. Contrast passes axe in dark mode, but nobody has looked at it.
-- [ ] Decide whether the seeded workloads read well in a demo. With the registrar schedules, `s01`, `s05`, and `s06` are "could help", `s07` is exactly 60 hours, and `s02` is 90.
+- [x] Walk the story as a person would.
+- [x] Read the Resources and My focus screens for wording: no factor name, level, or comparison to other students, and no adjective describing a student.
+- [x] Check My focus with the switch off (only the one sentence shows), then on (strengths, one focus area, a goal). The "Goal met" message appears once and not after a reload.
+- [x] Use the referral form with the keyboard alone, and resize to 375 px: focus is visible and nothing overflows.
+- [x] Look at both themes by eye. Contrast passes axe in dark mode, but nobody has looked at it.
+- [x] Decide whether the seeded workloads read well in a demo. With the registrar schedules, `s01`, `s05`, and `s06` are "could help", `s07` is exactly 60 hours, and `s02` is 90.
+
+All of these were checked by hand on 2026-12-08.
 
 ## Open questions
 
