@@ -80,7 +80,25 @@ jobs:
       - name: Install dependencies
         run: make install
 
-      # Lint (backend and frontend), backend tests, frontend tests, generated
-      # types freshness and the compose port guard. Needs Node 22, no Docker.
-      - name: Check
-        run: make check
+      # Same checks as `make check`, each an independent step with
+      # if: always() so one run reports every failure; the job still fails if
+      # any check fails. Needs Node 22, no Docker.
+      - name: Lint
+        if: always()
+        run: make lint
+
+      - name: Frontend checks
+        if: always()
+        run: make lint-frontend
+
+      - name: Unit tests
+        if: always()
+        run: make test
+
+      - name: Frontend tests
+        if: always()
+        run: make test-frontend
+
+      - name: Port guard
+        if: always()
+        run: make check-ports
