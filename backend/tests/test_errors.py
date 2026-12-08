@@ -57,3 +57,7 @@ def test_read_of_vanished_class_returns_404_not_500(app, instructor, monkeypatch
     res = instructor.get("/classes/c2/bootstrap")
     assert res.status_code == 404
     assert set(res.json()) == {"message"}
+
+
+def test_scratch_broken_assertion():
+    assert 1 == 2
