@@ -23,6 +23,21 @@ generates its types from this document). Every client route lives under
 """
 
 
+# index.html names the hashed build files, so the browser must check it on every load.
+# "no-cache" still lets it reuse the file when the server says nothing changed (304).
+NO_CACHE = "no-cache"
+# Build files under /assets/ carry a content hash in the name: a new build has new names.
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+class _CachedStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = IMMUTABLE if path.startswith("assets/") else NO_CACHE
+        return response
+
+
 def create_app(
     db=None,
     store=None,
@@ -87,8 +102,8 @@ def create_app(
         @app.get("/app", include_in_schema=False)
         @app.get("/app/{client_path:path}", include_in_schema=False)
         def spa(client_path: str = ""):
-            return FileResponse(index_html)
+            return FileResponse(index_html, headers={"Cache-Control": NO_CACHE})
 
         # Built files (/assets/..., favicon). A missing file is a 404, never index.html.
-        app.mount("/", StaticFiles(directory=frontend_dir), name="frontend")
+        app.mount("/", _CachedStaticFiles(directory=frontend_dir), name="frontend")
     return app
