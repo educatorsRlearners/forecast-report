@@ -43,6 +43,8 @@ describe("Menu", () => {
     const user = userEvent.setup();
     const { onAction, trigger } = setup();
     await user.click(trigger);
+    // The menu moves focus to the first item a frame after it opens; wait for that before pressing keys.
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "One" })).toHaveFocus());
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("menuitem", { name: "Three" })).toHaveFocus();
     expect(screen.getByRole("menuitem", { name: "Two" })).toHaveAttribute("aria-disabled", "true");
@@ -57,6 +59,7 @@ describe("Menu", () => {
     const user = userEvent.setup();
     const { onAction, trigger } = setup();
     await user.click(trigger);
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "One" })).toHaveFocus());
     await user.keyboard(" ");
     expect(onAction).toHaveBeenCalledTimes(1);
   });
