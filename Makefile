@@ -4,7 +4,7 @@
 unexport VIRTUAL_ENV
 
 help: ## List the available commands
-	@grep -E '^[a-z0-9-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-16s %s\n", $$1, $$2}'
+	@grep -E '^[[:alnum:]_%/-][[:alnum:]_%./-]*:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{n[NR]=$$1; d[NR]=$$2; if (length($$1) > w) w = length($$1)} END {if (w < 16) w = 16; for (i = 1; i <= NR; i++) printf "  make %-*s %s\n", w, n[i], d[i]}'
 
 install: ## Install backend dependencies
 	cd backend && uv sync
