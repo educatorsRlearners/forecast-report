@@ -141,11 +141,9 @@ function CommitmentsForm({
   });
 
   // A change to the other classes can raise the minimum; lift the study hours to match.
-  // Typing is not interrupted: the lift runs when the minimums change, and on blur.
-  const otherMin = minimums(state, config).otherClasses;
-  useEffect(() => {
-    setState((s) => withStudyFloor(s, config));
-  }, [otherMin, config]);
+  // Typing is not interrupted: otherwise the lift runs on blur.
+  const onHoursChange = (next: FormState) =>
+    setState((prev) => (minimums(next, config).otherClasses > minimums(prev, config).otherClasses ? withStudyFloor(next, config) : next));
 
   const errors: FormErrors = useMemo(() => validate(state, config, true), [state, config]);
 
@@ -176,7 +174,7 @@ function CommitmentsForm({
       <form ref={formRef} onSubmit={onSubmit} noValidate className="stack" aria-label="Semester commitments">
         <HoursFields
           state={state}
-          onChange={setState}
+          onChange={onHoursChange}
           errors={showErrors ? errors : {}}
           activityTypes={config.activity_types}
           usedTypes={usedTypes}
