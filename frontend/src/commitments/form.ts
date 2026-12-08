@@ -142,6 +142,18 @@ export function minimums(state: FormState, settings: CommitmentSettings): Minimu
   };
 }
 
+/** Study hours never sit below the minimum: raise any field that is empty, not a number, or too low. */
+export function withStudyFloor(state: FormState, settings: CommitmentSettings): FormState {
+  const mins = minimums(state, settings);
+  const lift = (value: string, floor: number) => {
+    const n = num(value);
+    return Number.isNaN(n) || n < floor ? String(floor) : value;
+  };
+  const studyThis = lift(state.studyThis, mins.thisClass);
+  const studyOther = lift(state.studyOther, mins.otherClasses);
+  return studyThis === state.studyThis && studyOther === state.studyOther ? state : { ...state, studyThis, studyOther };
+}
+
 const g = (n: number) => String(Number(n.toFixed(2)));
 
 function range(errors: FormErrors, key: string, label: string, value: string, max: number, step: boolean) {

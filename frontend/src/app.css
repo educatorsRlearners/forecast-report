@@ -138,3 +138,7 @@ th[aria-sort="descending"] .sort-button::after { content: " (descending)"; font-
 .resource-details dd { margin: 0; overflow-wrap: anywhere; }
 .check { display: flex; align-items: center; gap: var(--space-2); }
 .page-wide p { max-width: 70ch; }
+
+/* A caret that opens and closes a section; the heading stays inside the summary. */
+.disclosure > summary { cursor: pointer; }
+.disclosure > summary > h2 { display: inline; }

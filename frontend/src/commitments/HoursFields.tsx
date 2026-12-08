@@ -12,6 +12,8 @@ export function NumberField({
   max,
   step = 0.5,
   hint,
+  min = 0,
+  onBlur,
 }: {
   label: string;
   value: string;
@@ -20,6 +22,8 @@ export function NumberField({
   max: number;
   step?: number;
   hint?: string;
+  min?: number;
+  onBlur?: () => void;
 }) {
   const id = useId();
   const noteId = `${id}-note`;
@@ -32,11 +36,12 @@ export function NumberField({
         className="input"
         type="number"
         inputMode="decimal"
-        min={0}
+        min={min}
         max={max}
         step={step}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
         aria-invalid={error ? true : undefined}
         aria-describedby={[hint ? noteId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined}
       />

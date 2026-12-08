@@ -9,7 +9,7 @@ import { useAuth } from "../auth/AuthContext";
 import { PageHeading } from "../components/PageHeading";
 import { StatusChip } from "../components/StatusChip";
 import { HoursFields, NumberField } from "../commitments/HoursFields";
-import { baselineAsSource, formFrom, minimums, otherClassesFromSchedule, plannedTotal, toBaselineInput, validate } from "../commitments/form";
+import { baselineAsSource, formFrom, minimums, otherClassesFromSchedule, plannedTotal, toBaselineInput, validate, withStudyFloor } from "../commitments/form";
 import type { FormErrors, FormState } from "../commitments/form";
 import { hoursText } from "../commitments/types";
 import { Link } from "../router";
@@ -112,7 +112,7 @@ function CommitmentsForm({
   const registrarClasses = otherClassesFromSchedule(schedule);
   const [state, setState] = useState<FormState>(() => {
     const start = formFrom(latest ? baselineAsSource(latest) : null);
-    return registrarClasses ? { ...start, otherClasses: registrarClasses } : start;
+    return withStudyFloor(registrarClasses ? { ...start, otherClasses: registrarClasses } : start, config);
   });
   const [shown, setShown] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -139,6 +139,13 @@ function CommitmentsForm({
       setAttention((n) => n + 1);
     },
   });
+
+  // A change to the other classes can raise the minimum; lift the study hours to match.
+  // Typing is not interrupted: the lift runs when the minimums change, and on blur.
+  const otherMin = minimums(state, config).otherClasses;
+  useEffect(() => {
+    setState((s) => withStudyFloor(s, config));
+  }, [otherMin, config]);
 
   const errors: FormErrors = useMemo(() => validate(state, config, true), [state, config]);
 
@@ -182,6 +189,8 @@ function CommitmentsForm({
           <NumberField
             label="Study for this class, hours a week"
             max={120}
+            min={mins.thisClass}
+            onBlur={() => setState((s) => withStudyFloor(s, config))}
             value={state.studyThis}
             onChange={(studyThis) => setState({ ...state, studyThis })}
             error={showErrors ? errors.studyThis : undefined}
@@ -190,6 +199,8 @@ function CommitmentsForm({
           <NumberField
             label="Study for other classes, hours a week"
             max={120}
+            min={mins.otherClasses}
+            onBlur={() => setState((s) => withStudyFloor(s, config))}
             value={state.studyOther}
             onChange={(studyOther) => setState({ ...state, studyOther })}
             error={showErrors ? errors.studyOther : undefined}

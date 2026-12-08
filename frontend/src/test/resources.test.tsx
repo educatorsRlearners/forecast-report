@@ -38,6 +38,10 @@ describe("student Resources screen", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(["Suggested by your instructor", "Suggested for you", "Resource directory"]);
     expect(screen.getByText("Message from your instructor: Try the research desk")).toBeVisible();
+    // Only the instructor's suggestions are open; the rest wait behind a toggle.
+    expect(screen.getByRole("heading", { level: 3, name: "Academic support" })).not.toBeVisible();
+    await userEvent.click(screen.getByText("Suggested for you"));
+    await userEvent.click(screen.getByText("Resource directory"));
     expect(screen.getByRole("heading", { level: 3, name: "Resources for students with caring responsibilities" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 3, name: "Academic support" })).toBeVisible();
     const text = pageText().toLowerCase();
@@ -52,6 +56,8 @@ describe("student Resources screen", () => {
     const user = userEvent.setup();
     api();
     renderApp("/app/student/resources", { token: "s01" });
+    await screen.findByRole("heading", { level: 1, name: "Resources" });
+    await user.click(screen.getByText("Resource directory"));
     const search = await screen.findByLabelText("Search resources");
     await user.type(search, "tutoring");
     const directory = screen.getByRole("heading", { level: 2, name: "Resource directory" }).closest("section") as HTMLElement;
@@ -66,6 +72,8 @@ describe("student Resources screen", () => {
     api({ directory: [], suggestedForYou: [], suggestedByInstructor: [] });
     renderApp("/app/student/resources", { token: "s01" });
     await screen.findByText("Your instructor has not suggested anything yet.");
+    await userEvent.click(screen.getByText("Suggested for you"));
+    await userEvent.click(screen.getByText("Resource directory"));
     expect(screen.getByText(/no suggestions for you right now/)).toBeVisible();
     expect(screen.getByText("There are no resources listed yet.")).toBeVisible();
     expect(await axeViolations()).toEqual([]);

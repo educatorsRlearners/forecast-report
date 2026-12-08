@@ -182,14 +182,13 @@ describe("My commitments screen", () => {
     expect(screen.getByText(/add up to 10 credits, so plan at least 20 hours/)).toBeInTheDocument();
     expect(screen.getByText(/at least 20 hours of study outside class for them. These are minimums; many students need more./)).toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText("Study for this class, hours a week"));
-    await user.type(screen.getByLabelText("Study for this class, hours a week"), "6");
-    await user.click(screen.getByRole("button", { name: /Send for approval/ }));
-    expect(await screen.findByText("Plan at least 20 hours of study for your other classes.")).toBeInTheDocument();
-    expect(server.calls.some((c) => c.key === "PUT /me/commitments/baseline")).toBe(false);
-
+    // The study hours start at the minimum and rise with it, so the plan cannot fall short.
+    expect(screen.getByLabelText("Study for this class, hours a week")).toHaveValue(6);
+    expect(screen.getByLabelText("Study for other classes, hours a week")).toHaveValue(20);
     await user.clear(screen.getByLabelText("Study for other classes, hours a week"));
-    await user.type(screen.getByLabelText("Study for other classes, hours a week"), "20");
+    await user.type(screen.getByLabelText("Study for other classes, hours a week"), "5");
+    await user.tab();
+    expect(screen.getByLabelText("Study for other classes, hours a week")).toHaveValue(20);
     await user.click(screen.getByRole("button", { name: /Send for approval/ }));
     await waitFor(() => expect(server.calls.some((c) => c.key === "PUT /me/commitments/baseline")).toBe(true));
     const sent = server.calls.find((c) => c.key === "PUT /me/commitments/baseline")?.body as Record<string, unknown>;
@@ -275,10 +274,14 @@ describe("My commitments screen", () => {
     });
     renderApp("/app/student/commitments", { token: "s01" });
     const study = await screen.findByLabelText("Study for this class, hours a week");
+    expect(study).toHaveValue(6);
+    const work = screen.getByLabelText("Work, hours a week");
+    await user.clear(work);
+    await user.type(work, "90");
     await user.click(screen.getByRole("button", { name: /Send for approval/ }));
-    await waitFor(() => expect(study).toHaveFocus());
-    await user.clear(study);
-    await user.type(study, "6");
+    await waitFor(() => expect(work).toHaveFocus());
+    await user.clear(work);
+    await user.type(work, "0");
     await user.click(screen.getByRole("button", { name: /Send for approval/ }));
     const status = await screen.findByText("Sent. Your instructor will decide on it.");
     await waitFor(() => expect(status).toHaveFocus());

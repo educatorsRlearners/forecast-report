@@ -51,7 +51,8 @@ export function Resources() {
       </section>
 
       <section aria-labelledby="for-you" className="stack">
-        <h2 id="for-you">Suggested for you</h2>
+        <details className="disclosure stack">
+        <summary><h2 id="for-you">Suggested for you</h2></summary>
         {suggestedForYou.length === 0 ? (
           <p>There are no suggestions for you right now. The directory below lists everything.</p>
         ) : (
@@ -66,10 +67,12 @@ export function Resources() {
             </div>
           ))
         )}
+        </details>
       </section>
 
       <section aria-labelledby="directory" className="stack">
-        <h2 id="directory">Resource directory</h2>
+        <details className="disclosure stack">
+        <summary><h2 id="directory">Resource directory</h2></summary>
         {directory.length === 0 ? (
           <p>There are no resources listed yet.</p>
         ) : (
@@ -94,6 +97,7 @@ export function Resources() {
             )}
           </>
         )}
+        </details>
       </section>
     </div>
   );
