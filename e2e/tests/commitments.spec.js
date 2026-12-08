@@ -18,17 +18,18 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await expect(page.getByTestId("registrar-classes")).toContainText("STAT 220 · Statistics: 4 credits, 4 hours of class a week");
   await expectAccessible(page, { label: "my commitments, empty form", route: "/app/student/commitments" });
 
+  // Study hours start at the minimum (2 hours a credit) and cannot be set lower.
+  await expect(page.getByLabel("Study for this class, hours a week")).toHaveValue("6");
+  await expect(page.getByLabel("Study for other classes, hours a week")).toHaveValue("30");
   await page.getByLabel("Study for this class, hours a week").fill("4");
+  await page.getByLabel("Work, hours a week").focus();
+  await expect(page.getByLabel("Study for this class, hours a week")).toHaveValue("6");
+
+  await page.getByLabel("Work, hours a week").fill("95");
   await page.getByRole("button", { name: "Send for approval" }).click();
-  await expect(page.getByText("Plan at least 6 hours of study for this class.")).toBeVisible();
-  await expect(page.getByLabel("Study for this class, hours a week")).toBeFocused();
+  await expect(page.getByLabel("Work, hours a week")).toBeFocused();
   await expectAccessible(page, { label: "my commitments with an inline error" });
 
-  await page.getByLabel("Study for this class, hours a week").fill("6");
-  await page.getByLabel("Study for other classes, hours a week").fill("29");
-  await page.getByRole("button", { name: "Send for approval" }).click();
-  await expect(page.getByText("Plan at least 30 hours of study for your other classes.")).toBeVisible();
-  await page.getByLabel("Study for other classes, hours a week").fill("30");
   await page.getByLabel("Work, hours a week").fill("12");
   await page.getByRole("button", { name: "Add an activity" }).click();
   await page.getByLabel("Activity 1 type").selectOption({ label: "Club sport" });

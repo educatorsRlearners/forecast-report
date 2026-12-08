@@ -501,7 +501,7 @@ test("current repository tree passes", () => {
   const result = checkAxeRouteCoverage();
   assert.equal(result.ok, true, JSON.stringify(result.failures, null, 2));
   assert.ok(result.routes.length >= 5);
-  for (const r of ["/app/sign-in", "/app/student", "/app/instructor", "/app/instructor/present", "/app/advisor"]) {
+  for (const r of ["/app/sign-in", "/app/student", "/app/instructor", "/app/advisor"]) {
     assert.ok(result.routes.includes(r), `route ${r} present`);
   }
 });

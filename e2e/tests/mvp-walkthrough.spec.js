@@ -117,7 +117,11 @@ test("the student sees the referral, her suggestions with no factor names, My pr
   const byInstructor = page.getByRole("region", { name: "Suggested by your instructor" });
   await expect(byInstructor.getByText(TUTORING)).toHaveCount(1);
   await expect(byInstructor.getByText(`Message from your instructor: ${REFERRAL_MESSAGE}`)).toHaveCount(1);
+  // Only the instructor's suggestions are open; the other two sections wait behind a toggle.
   const forYou = page.getByRole("region", { name: "Suggested for you" });
+  await expect(forYou.getByRole("heading", { level: 3 }).first()).toBeHidden();
+  await forYou.getByText("Suggested for you").click();
+  await page.getByRole("region", { name: "Resource directory" }).getByText("Resource directory").click();
   await expect(forYou.getByRole("heading", { level: 3 }).first()).toBeVisible();
   await expect(forYou.getByText(TUTORING)).toHaveCount(0); // already suggested by the instructor
   expect(await page.locator("main").innerText()).not.toMatch(FACTOR_WORDS);
