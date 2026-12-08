@@ -37,6 +37,13 @@ export default tseslint.config(
     },
   },
   {
+    // The light or dark choice is not a credential, so it may sit in localStorage and survive a closed tab.
+    files: ["src/theme.ts", "src/test/themeToggle.test.tsx"],
+    rules: {
+      "no-restricted-globals": ["error", { name: "fetch", message: "Call the API through src/api/client.ts." }],
+    },
+  },
+  {
     // Tests assert that nothing reaches localStorage, so they may read it.
     files: ["src/test/**"],
     rules: { "no-restricted-properties": "off" },

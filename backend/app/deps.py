@@ -49,6 +49,15 @@ def need_class(ctx: AppContext, class_id: str) -> Snapshot:
     return ctx.service.snapshot(class_id)
 
 
+def own_class(ctx: AppContext, caller, class_id: str) -> Snapshot:
+    """The class snapshot, 404 for an unknown class and 403 when another instructor teaches it."""
+    snap = need_class(ctx, class_id)
+    klass = next((c for c in ctx.db.list_classes() if c.id == class_id), None)
+    if klass is None or klass.instructor_id != (caller.instructorId or "i1"):
+        raise HTTPException(status_code=403, detail="That class is not yours to read.")
+    return snap
+
+
 def student_class_ids(ctx: AppContext, student_id: str) -> list[str]:
     out: list[str] = []
     try:

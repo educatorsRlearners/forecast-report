@@ -17,14 +17,28 @@ export function InstructorHome() {
       <section aria-labelledby="classes-heading" className="stack">
         <h2 id="classes-heading">Your classes</h2>
         {classes.isError && <p>Your classes could not be loaded.</p>}
-        <ul className="plain-list">
+        <ul className="link-list">
           {classes.data?.map((c) => (
             <li key={c.id}>
-              {c.name}: <Link to={`${ROUTES.present}?class=${encodeURIComponent(c.id)}`}>Present band counts</Link>
+              <Link to={`${ROUTES.instructorClass}?class=${encodeURIComponent(c.id)}`}>{c.name}</Link>
             </li>
           ))}
         </ul>
       </section>
+      <ul className="link-list">
+        <li>
+          <Link to={ROUTES.instructorClass}>Class view</Link>
+        </li>
+        <li>
+          <Link to={ROUTES.instructorDigest}>Digest</Link>
+        </li>
+        <li>
+          <Link to={ROUTES.instructorApprovals}>Approvals</Link>
+        </li>
+        <li>
+          <Link to={ROUTES.instructorSettings}>Class settings</Link>
+        </li>
+      </ul>
     </div>
   );
 }

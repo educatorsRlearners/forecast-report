@@ -49,4 +49,26 @@ describe("api client", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
     await expect(apiGet("/me")).rejects.toMatchObject({ kind: "network", status: null });
   });
+
+  it("turns a FastAPI 422 detail array into plain text and a message per field", async () => {
+    stub(422, {
+      detail: [
+        { type: "less_than_equal", loc: ["body", "credits"], msg: "Input should be less than or equal to 10", ctx: { le: 10 } },
+        { type: "missing", loc: ["body", "class_time"], msg: "Field required" },
+      ],
+    });
+    const error = await apiGet("/me").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    const e = error as ApiError;
+    expect(e.message).toBe("Credits can be at most 10. Class time is required.");
+    expect(e.fields).toEqual({ credits: "Credits can be at most 10.", class_time: "Class time is required." });
+  });
+
+  it("uses the API's errors list for a 422 and hides a raw Pydantic payload", async () => {
+    stub(422, { message: "Credits can be at most 10.", errors: [{ field: "credits", message: "Credits can be at most 10." }] });
+    await expect(apiGet("/me")).rejects.toMatchObject({ status: 422, message: "Credits can be at most 10.", fields: { credits: "Credits can be at most 10." } });
+    stub(422, { message: "[{'type': 'less_than_equal', 'loc': ('body', 'credits'), 'msg': 'Input should be less than or equal to 10'}]" });
+    const raw = (await apiGet("/me").catch((e: unknown) => e)) as ApiError;
+    expect(raw.message).not.toMatch(/loc|type/);
+  });
 });

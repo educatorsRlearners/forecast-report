@@ -13,3 +13,4 @@ What League Table does, in full. The [README](../README.md) summarizes it.
 - **Outreach notes:** log private, timestamped notes on a student's risk record. Notes never travel to a student.
 - **Student standing:** each student sees only their own level, the signals that are on, and where to get help — no ranks, no classmates, no notes.
 - **Server-side rules:** scoring, the adjustment, ranking, risk, and roles all run on the backend.
+- **Light and dark theme:** a header button switches the theme. A first visit follows the operating system, and the choice is kept in the browser. The dark palette is in `frontend/_ds/dark.css`; both themes meet WCAG AA contrast.

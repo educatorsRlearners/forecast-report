@@ -87,6 +87,7 @@ test.describe("keyboard use", () => {
   test("the sign-in form is completable with Tab and Enter only", async ({ page }) => {
     await page.goto("/app/sign-in");
     await page.keyboard.press("Tab"); // skip link
+    await page.keyboard.press("Tab"); // theme button
     await page.keyboard.press("Tab"); // access code
     await expect(page.getByRole("textbox", { name: "Access code" })).toBeFocused();
     await page.keyboard.type(CODES.student);
@@ -108,8 +109,9 @@ test.describe("keyboard use", () => {
 
   test("keyboard focus shows the design system ring, not the browser default", async ({ page }) => {
     await page.goto("/app/sign-in");
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab"); // skip link
+    await page.keyboard.press("Tab"); // theme button
+    await page.keyboard.press("Tab"); // access code
     const ring = await page.getByRole("textbox", { name: "Access code" }).evaluate((el) => {
       const s = getComputedStyle(el);
       return { style: s.outlineStyle, width: s.outlineWidth };
@@ -131,23 +133,23 @@ test.describe("accessibility (axe, WCAG 2.0 to 2.2 A and AA)", () => {
     await page.goto("/app/sign-in");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByText("Enter your access code.")).toBeVisible();
-    await expectAccessible(page, { label: "sign-in, empty code error" });
+    await expectAccessible(page, { label: "sign-in, empty code error", route: "/app/sign-in" });
   });
 
   test("sign-in with an unrecognised-code error", async ({ page }) => {
     await signInWithCode(page, "not-a-code");
     await expect(page.getByText("That access code was not recognised")).toBeVisible();
-    await expectAccessible(page, { label: "sign-in, unrecognised code error" });
+    await expectAccessible(page, { label: "sign-in, unrecognised code error", route: "/app/sign-in" });
   });
 
   test("student home", async ({ page }) => {
     await loginAsStudent(page);
-    await expectAccessible(page, { label: "student home" });
+    await expectAccessible(page, { label: "student home", route: "/app/student" });
   });
 
   test("instructor home", async ({ page }) => {
     await loginAsInstructor(page);
-    await expectAccessible(page, { label: "instructor home" });
+    await expectAccessible(page, { label: "instructor home", route: "/app/instructor" });
   });
 
   test("advisor home (the backend has no advisor code yet, so /me is mocked)", async ({ page }) => {
@@ -156,14 +158,14 @@ test.describe("accessibility (axe, WCAG 2.0 to 2.2 A and AA)", () => {
     );
     await signInWithCode(page, "mock-advisor");
     await expect(page.getByRole("heading", { level: 1, name: "Advisor home" })).toBeVisible();
-    await expectAccessible(page, { label: "advisor home" });
+    await expectAccessible(page, { label: "advisor home", route: "/app/advisor" });
   });
 
   test("403", async ({ page }) => {
     await loginAsStudent(page);
     await page.goto("/app/instructor");
     await expect(page.getByRole("heading", { level: 1, name: "You do not have access to this page" })).toBeVisible();
-    await expectAccessible(page, { label: "403 screen" });
+    await expectAccessible(page, { label: "403 screen", route: "/app/instructor" });
   });
 
   test("404", async ({ page }) => {

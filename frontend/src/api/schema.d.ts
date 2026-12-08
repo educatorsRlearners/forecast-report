@@ -245,13 +245,19 @@ export interface paths {
         get?: never;
         /**
          * Submit or change the semester baseline (own only)
-         * @description Frontend: `saveBaseline({ classId, studentId, hours, caller })`. A
-         *     student submits weekly hours (work/childcare/eldercare) for the
-         *     whole semester. Saved as a new pending baseline; it does not affect
-         *     scoring until an instructor approves it, and an already-approved
-         *     baseline (if any) keeps counting until then. Hours are 0-80 each in
-         *     half-hour steps, summing to at most 120. Auth: student, own
-         *     `studentId` only -> else 403.
+         * @description A student submits their full semester baseline: work, child care,
+         *     elder care, up to 10 activities (a type from the class's list, never
+         *     free text), up to 10 other classes and the study plan. Saved as a
+         *     new pending baseline; it counts in no weekly total, band or
+         *     distribution until an instructor approves it, and an approved
+         *     baseline (if any) keeps counting until then. A new submission
+         *     replaces one still waiting. Limits are in `CommitmentHoursInput`
+         *     (out of range: 422). The service also returns 422, naming the
+         *     limit, when an activity type is unknown or hidden, when a study
+         *     plan is below its minimum (ratio x credits, spec 5.3), or when the
+         *     planned week (class time included) exceeds 120 hours. 409 when the
+         *     instructor has not yet set the class's credits and class time
+         *     ("not ready yet"). Auth: student, own `studentId` only -> else 403.
          */
         put: {
             parameters: {
@@ -278,15 +284,6 @@ export interface paths {
                         "application/json": components["schemas"]["Commitments"];
                     };
                 };
-                /** @description Hours out of range or over the 120-hour total */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
                 401: components["responses"]["Unauthorized"];
                 /** @description Only the student may submit their own baseline */
                 403: {
@@ -299,6 +296,24 @@ export interface paths {
                 };
                 /** @description Unknown class */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not ready yet: the class's credits or class time are not set */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A limit is broken: range, step, unknown activity type, study minimum or the 120-hour week. The message names it. */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -325,11 +340,12 @@ export interface paths {
         get?: never;
         /**
          * Edit this week's or last week's hours (own only)
-         * @description Frontend: `saveWeeklyUpdate({ classId, studentId, weekNumber, hours,
-         *     caller })`. Replaces the reported hours for one week; takes effect
-         *     immediately once a baseline is approved (before that it is stored
-         *     but has no effect), and can be reversed by the instructor. Only the
-         *     current or previous calendar week is editable. Auth: student, own
+         * @description Replaces work, care, activity and other-class hours for one week.
+         *     Takes effect at once with no approval, changes only that week's
+         *     total, and can be reversed by the instructor. The study plan is not
+         *     accepted here (422): it changes through a new baseline. Only the
+         *     current or previous calendar week is editable (422 otherwise). 409
+         *     when no approved baseline applies to the week. Auth: student, own
          *     `studentId` only -> else 403.
          */
         put: {
@@ -346,7 +362,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CommitmentHoursInput"];
+                    "application/json": components["schemas"]["WeeklyHoursInput"];
                 };
             };
             responses: {
@@ -357,15 +373,6 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Commitments"];
-                    };
-                };
-                /** @description Hours out of range, or the week is outside the edit window */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -380,6 +387,24 @@ export interface paths {
                 };
                 /** @description Unknown class or week */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No approved baseline applies to this week */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A limit is broken, the week is outside the edit window, or the body holds a study plan */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -405,7 +430,11 @@ export interface paths {
         };
         /**
          * Queue of pending baselines awaiting approval
-         * @description Frontend: `getPendingBaselines(classId)`. Auth: instructor.
+         * @description Each pending baseline with its hours by section, activities (with
+         *     types), other classes, study plan, weekly total (this class's class
+         *     time included) and workload band at the spec 9.1 default cut points
+         *     (under 50 h on track, 50-59.5 h could help, 60 h or more needs
+         *     support). `flagged` is true for the last two. Auth: instructor.
          */
         get: {
             parameters: {
@@ -493,8 +522,9 @@ export interface paths {
         };
         /**
          * Commitment change log, newest first
-         * @description Every baseline submission, approval, rejection, weekly update and
-         *     reversal, with who made it, when, and the old and new hours. Entries
+         * @description Every baseline submission, approval, rejection (with any message to
+         *     the student), weekly update and reversal, with who made it and their
+         *     role, when, and the old and new values. Entries
          *     are written in the same transaction as the change they describe, and
          *     are not back-filled for data that predates the log. Auth: instructor
          *     only; students receive 403.
@@ -558,7 +588,10 @@ export interface paths {
          *     effectiveFromWeek, caller })`. Approving picks the week it counts
          *     from (defaults to the current calendar week) and supersedes any
          *     baseline it replaces; rejecting leaves the previous approved
-         *     baseline, if any, in effect. Auth: instructor.
+         *     baseline, if any, in effect. An optional message of at most 500
+         *     characters (422 beyond that) is stored on the baseline and shown to
+         *     the student. A baseline replaced from week N still applies to weeks
+         *     before N. Auth: instructor.
          */
         post: {
             parameters: {
@@ -585,15 +618,6 @@ export interface paths {
                         "application/json": components["schemas"]["Baseline"];
                     };
                 };
-                /** @description effectiveFromWeek is not a valid week number */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 /** @description No such pending baseline */
@@ -607,6 +631,15 @@ export interface paths {
                 };
                 /** @description Baseline has already been decided */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The message is longer than 500 characters, or effectiveFromWeek is not a valid week number (like all validation errors, 422) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -686,7 +719,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/instructor/digest": {
+    "/classes/{classId}/commitments/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -694,39 +727,168 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Cross-class risk digest
-         * @description Frontend: `getDigest({ week })`.
-         *     Auth: instructor-only. The instructor is identified by the Bearer
-         *     token, not a client-supplied id. Covers every class taught. Each
-         *     class group is evaluated at `week` (or, if omitted, that class's own
-         *     latest complete week) and compared against week `week - 1`
-         *     (`comparedWith: null` when `week` is 1). Only rows with status
-         *     new|still|cleared (never `quiet`) are returned, sorted by level
-         *     severity.
+         * Class credits, class time, study ratio and activity types
+         * @description What students need to fill in their commitments. `ready` is false
+         *     until the instructor has set both credits and class time; students
+         *     then see "not ready yet" and cannot submit. Auth: the instructor, or
+         *     a student in the class.
          */
         get: {
             parameters: {
-                query?: {
-                    /** @description Week number to evaluate. Defaults to each class's own latest complete week. */
-                    week?: number;
-                };
+                query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Digest payload */
+                /** @description The class's commitment settings */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Digest"];
+                        "application/json": components["schemas"]["CommitmentSettings"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
+                /** @description Unknown class */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the class's commitment settings (instructor)
+         * @description Partial update. Credits 0-10 (above 0), weekly class time 0-20 h,
+         *     study ratio 1-4 in half-hour steps. `activity_types`, when given, is
+         *     the whole list: send every existing id (rename with `label`, hide
+         *     with `hidden`; none may be removed, a hidden type stays on existing
+         *     entries) and leave `id` out to add one. Out-of-range values or a
+         *     changed list that drops a type return 422. Auth: instructor only.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CommitmentSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description The saved settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CommitmentSettings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description A value is outside its limit, or an activity type was dropped */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/classes/{classId}/distribution/time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the class spends its time, in coarse ranges (counts only)
+         * @description Counts per category and range as in spec 6.2, from approved
+         *     baselines plus that week's weekly updates, and a separate
+         *     `not_reported` count for students without an approved baseline
+         *     (never counted as 0). The body holds no names, ids, exact hours,
+         *     activity types or class names. For a student caller the caller's own
+         *     range is marked `mine` in each category (`you_reported` is false
+         *     when the caller has no approved baseline); an instructor gets counts
+         *     only. `week` defaults to the current calendar week. Auth: the
+         *     instructor, or a student in the class.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    week?: number;
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The time distribution */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TimeDistribution"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The week is not in this term */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         put?: never;
@@ -737,7 +899,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/classes/{classId}/students/{studentId}/risk": {
+    "/classes/{classId}/students": {
         parameters: {
             query?: never;
             header?: never;
@@ -745,16 +907,146 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Risk record (instructor) / own standing source (student)
-         * @description Frontend: `getRiskRecord({ classId, studentId, caller })`.
-         *     Auth: instructor gets everything incl. `notes`; student only own record
-         *     and receives `notes: []`. Other student's record -> 403. Unknown
-         *     student -> 404. Includes 5 signals (on or off) with summaries+evidence,
-         *     metrics, thresholds in force, and per-week level history.
+         * Class view (instructor)
+         * @description Frontend: `getClassView({ classId, week })`. Auth: instructor of the
+         *     class only; a student gets 403 and no token gets 401. One row per
+         *     active student who has joined by `week` (default: the latest complete
+         *     week). Derived on each request, nothing is stored. The score is the
+         *     exact term-to-date score, the band a range, the forecast the same
+         *     label and state the progress endpoint returns (never a number). In a
+         *     week in which nobody has entries, `score` and `level` are null.
          */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    week?: number;
+                };
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The class view */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassView"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The week is outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weekly digest (instructor)
+         * @description Frontend: `getDigest({ week })`. Auth: instructor only (an advisor or
+         *     a student gets 403). Covers every class the instructor teaches. Each
+         *     group compares `week` with the week before (`comparedWith` is null in
+         *     week 1). Rows are ordered Priority support, Support recommended,
+         *     Check-in could help, then back on track; within a group, lowest
+         *     term-to-date score first, then name. `message` is set when `rows` is
+         *     empty.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Week number. Defaults to each class's own latest complete week. */
+                    week?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The digest */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffDigest"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description The week is outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/students/{studentId}/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Individual support report (instructor)
+         * @description Frontend: `getSupportReport({ classId, studentId, week })`. Auth:
+         *     instructor of the class only (a student gets 403, also for their own
+         *     report). `week` defaults to the class's evaluation week; a week above
+         *     it, or before the student joined, is 422. Derived on each request.
+         *     `referrals` lists this student's referrals, newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    week?: number;
+                };
                 header?: never;
                 path: {
                     classId: components["parameters"]["ClassId"];
@@ -764,18 +1056,19 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Risk record */
+                /** @description The report */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["RiskRecord"];
+                        "application/json": components["schemas"]["SupportReport"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
-                /** @description Student opened another student's standing */
-                403: {
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class or student */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -783,8 +1076,8 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description No such student in this class */
-                404: {
+                /** @description The week is above the evaluation week, or before the student joined */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -812,10 +1105,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Log outreach (instructor-private note)
-         * @description Frontend: `addNote({ classId, studentId, body, caller })`.
-         *     Auth: instructor-only -> student 403. Empty body -> 400. Body is
-         *     trimmed server-side. Notes never travel to a student.
+         * Add an outreach note with an optional agreed goal (instructor-private)
+         * @description Frontend: `addNote({ classId, studentId, body, goalAgreed })`.
+         *     Auth: instructor of the class; a student gets 403. `body` and
+         *     `goalAgreed` are trimmed; an empty `goalAgreed` is stored as no goal.
+         *     Notes never travel to a student. Writes a "Note added" change-log row
+         *     without the text.
          */
         post: {
             parameters: {
@@ -832,6 +1127,7 @@ export interface paths {
                     "application/json": {
                         /** @example Called home 22 Sep */
                         body: string;
+                        goalAgreed?: string | null;
                     };
                 };
             };
@@ -845,8 +1141,10 @@ export interface paths {
                         "application/json": components["schemas"]["Note"];
                     };
                 };
-                /** @description Empty note body */
-                400: {
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or the student is not in it */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -854,9 +1152,8 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                401: components["responses"]["Unauthorized"];
-                /** @description Only an instructor can log outreach */
-                403: {
+                /** @description Empty body, body over 1000 characters, or goal over 140 */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -872,137 +1169,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/classes/{classId}/risk-settings": {
+    "/classes/{classId}/students/{studentId}/notes/{noteId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get per-class risk thresholds
-         * @description Frontend: `getRiskSettings(classId)`. Per-class; never crosses over.
-         *     Auth: instructor.
-         */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    classId: components["parameters"]["ClassId"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Risk settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RiskSettings"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-            };
-        };
-        /**
-         * Save per-class risk thresholds
-         * @description Frontend: `saveRiskSettings(classId, patch)`. Partial `{ thresholds,
-         *     active }` merged server-side. Recomputes going forward; stored
-         *     snapshots keep levels in effect at the time (history not rewritten).
-         *     Auth: instructor.
-         */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    classId: components["parameters"]["ClassId"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RiskSettingsPatch"];
-                };
-            };
-            responses: {
-                /** @description Saved risk settings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["RiskSettings"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/me/standing": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Student's own level and signals, nothing else
-         * @description Frontend: `getMyStanding({ classId, studentId, caller })`.
-         *     Auth: student own only -> else 403. Lists only signals that are on,
-         *     plus `help` pointer. Contains no `notes`, no comparison with
-         *     classmates, no other student data.
-         */
-        get: {
-            parameters: {
-                query: {
-                    classId: string;
-                    studentId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Own standing */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Standing"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                /** @description Student asked for another student's standing */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        get?: never;
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Mark a note's goal met (the note's author only)
+         * @description Frontend: `markGoalMet({ classId, studentId, noteId })`. Body is
+         *     `{ goalMet: true }`; there is no way to un-mark a goal. 409 when the
+         *     note has no goal or the goal is already met. Writes a "Goal marked
+         *     met" change-log row.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                    noteId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        goalMet: true;
+                    };
+                };
+            };
+            responses: {
+                /** @description The updated note */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Note"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown class, or no such note for this student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description The note has no goal, or the goal is already met */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description goalMet is not true */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/classes/{classId}/settings": {
@@ -1012,7 +1258,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the class settings the instructor can switch (show_focus)
+         * @description Frontend: `getClassSettings(classId)`. Auth: the instructor of this class
+         *     only (a student, or an instructor of another class, gets 403).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSettings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         /**
          * Save criterion weights and band boundaries
          * @description Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
@@ -1062,6 +1337,352 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Switch My focus on or off for the whole class
+         * @description Frontend: `setShowFocus(classId, showFocus)`. `show_focus` is class-wide
+         *     and off by default. Only `show_focus` is accepted; any other field is
+         *     422. Logged in the change log (action `settings.show_focus`). Auth: the
+         *     instructor of this class only.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClassSettingsPatch"];
+                };
+            };
+            responses: {
+                /** @description The saved settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSettings"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description A field other than show_focus, or a value that is not true or false */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/classes/{classId}/students/{studentId}/referrals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One student's referrals, newest first (instructor)
+         * @description Frontend: `listReferrals(classId, studentId)`. Auth: the instructor of
+         *     this class only; a student gets 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Referrals, newest first (empty list when none) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Referral"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /**
+         * Refer a student to one or more resources (instructor)
+         * @description Frontend: `addReferrals(classId, studentId, { resource_ids, message })`.
+         *     Auth: the instructor of this class only (student 403, an instructor of
+         *     another class 403). Returns one referral per resource. A whitespace-only
+         *     message is stored as no message. 422 for: empty `resource_ids`, an id
+         *     not in this class's catalogue, a placeholder or switched-off resource, a
+         *     message over 500 characters, a student not in this class. Each referral
+         *     is written to the change log (action `referral`) in the same transaction.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                    studentId: components["parameters"]["StudentId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReferralRequest"];
+                };
+            };
+            responses: {
+                /** @description The new referrals */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Referral"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                /** @description The request breaks a rule; the message names it */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/classes/{classId}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The resources an instructor can refer a student to
+         * @description Frontend: `listClassResources(classId)`. This class's enabled,
+         *     non-placeholder resources, in catalogue order (the referral picker
+         *     groups them by `category`). Auth: the instructor of this class only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: components["parameters"]["ClassId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The resources */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResourceView"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The resource directory and this student's suggestions
+         * @description Frontend: `getMyResources()`. Auth: a student only (403 otherwise).
+         *     `directory` holds every enabled, non-placeholder resource of the
+         *     student's class. `suggestedForYou` groups resources under a neutral
+         *     heading; it carries no factor name, level, band, hours or trigger.
+         *     `suggestedByInstructor` holds this student's referrals, once per
+         *     resource with the latest message. A resource in the second list is not
+         *     repeated in the first. A placeholder, switched-off resource, or one with
+         *     no contact and no link is never returned.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The resources */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyResources"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/focus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My focus (student)
+         * @description Frontend: `getMyFocus()`. Auth: a student only. While the class's
+         *     `show_focus` is off the body is exactly `{ "enabled": false }`. When on:
+         *     `strengths` (positive labels of the factors on track), `focus` (the
+         *     one needs-support focus area and its goal, absent when none) and
+         *     `goalMetAcknowledgement` (absent unless the focus area of the week
+         *     before is no longer in needs support and the student has not yet
+         *     acknowledged it). Never carries a level, a class comparison, notes or
+         *     referrals.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Week number. Defaults to the latest complete week. */
+                    week?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My focus */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MyFocus"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description The week is outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/focus/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the goal-met message was seen
+         * @description Frontend: `acknowledgeGoalMet(factor)`. Stored per student on the
+         *     server, so the message is not shown again on reload or revisit. Auth: a
+         *     student only.
+         */
+        post: {
+            parameters: {
+                query: {
+                    /** @description The `factor` from `goalMetAcknowledgement`. */
+                    factor: string;
+                    week?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recorded */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                /** @description Unknown factor, or a week outside 1 to 16 */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1315,6 +1936,11 @@ export interface components {
         Error: {
             message: string;
             status?: number;
+            /** @description On a 422, one entry per invalid field. */
+            errors?: {
+                field: string;
+                message: string;
+            }[];
         };
         Class: {
             /** @example c1 */
@@ -1462,6 +2088,17 @@ export interface components {
             band: components["schemas"]["BandLabel"] | null;
             parts: components["schemas"]["ProgressPart"][];
         };
+        /** @description End-of-term band range (spec 4.4). Never a number. */
+        Forecast: {
+            /** @enum {string} */
+            state: "available" | "unavailable" | "final";
+            /** @example 80-100 likely */
+            label: string | null;
+            /** @example Forecast available from week 3 */
+            message: string | null;
+            /** @description Shown whenever a range is shown */
+            caption: string | null;
+        };
         StudentProgress: {
             classId: string;
             studentId: string;
@@ -1472,6 +2109,7 @@ export interface components {
             gap: components["schemas"]["Gap"] | null;
             /** @example up one band */
             movement: string | null;
+            forecast: components["schemas"]["Forecast"];
             breakdown: {
                 week: components["schemas"]["ProgressBreakdown"];
                 termToDate: components["schemas"]["ProgressBreakdown"];
@@ -1526,12 +2164,28 @@ export interface components {
             lastUpdated: number;
             issues: components["schemas"]["Issue"][];
         };
+        Activity: {
+            /** @description An activity type id from the class's settings */
+            type: string;
+            hours: number;
+        };
+        OtherClass: {
+            /** @description Course code or short title */
+            name: string;
+            credits: number;
+            /** @description Hours a week in lectures */
+            class_time: number;
+        };
         Baseline: {
             id?: string;
             student_id?: string;
             work_hours?: number;
             childcare_hours?: number;
             eldercare_hours?: number;
+            activities?: components["schemas"]["Activity"][];
+            other_classes?: components["schemas"]["OtherClass"][];
+            study_this_hours?: number;
+            study_other_hours?: number;
             /** @enum {string} */
             status?: "approved" | "pending" | "rejected" | "superseded";
             effective_from_week?: number | null;
@@ -1540,6 +2194,8 @@ export interface components {
             decided_by?: string | null;
             /** Format: date-time */
             decided_at?: string | null;
+            /** @description The instructor's message with the decision */
+            message?: string | null;
         };
         WeeklyUpdate: {
             id?: string;
@@ -1549,6 +2205,8 @@ export interface components {
             work_hours?: number;
             childcare_hours?: number;
             eldercare_hours?: number;
+            activities?: components["schemas"]["Activity"][];
+            other_classes?: components["schemas"]["OtherClass"][];
             /** Format: date-time */
             entered_at?: string;
             reversed_by?: string | null;
@@ -1558,41 +2216,88 @@ export interface components {
         ChangeLogEntry: {
             id: string;
             actor_id: string;
+            /** @enum {string|null} */
+            actor_role?: "student" | "instructor" | null;
             /** @enum {string} */
-            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse";
+            action: "baseline.submit" | "baseline.approve" | "baseline.reject" | "weekly.set" | "weekly.reverse" | "referral" | "settings.show_focus" | "note.add" | "note.goal_met";
             student_id: string;
             /** @description Null for baseline actions */
             week_id?: string | null;
-            /** @description Hours before the change, or null when none applied */
+            /**
+             * @description Values before the change, or null when none applied: `work_hours`,
+             *     `childcare_hours`, `eldercare_hours`, `activities`, `other_classes`
+             *     and, for a baseline, `study_this_hours` and `study_other_hours`.
+             */
             old_values: {
-                work_hours?: number;
-                childcare_hours?: number;
-                eldercare_hours?: number;
+                [key: string]: unknown;
             } | null;
-            /** @description Hours after the change; baseline.approve also carries effective_from_week */
+            /**
+             * @description Values after the change, in the same keys; baseline.approve also
+             *     carries `effective_from_week`, and a decision carries `message`
+             *     when the instructor wrote one.
+             */
             new_values: {
-                work_hours?: number;
-                childcare_hours?: number;
-                eldercare_hours?: number;
-                effective_from_week?: number;
+                [key: string]: unknown;
             } | null;
             /** Format: date-time */
             at: string;
         };
+        WeekHours: {
+            work?: number;
+            childcare?: number;
+            eldercare?: number;
+            activities?: components["schemas"]["Activity"][];
+            other_classes?: components["schemas"]["OtherClass"][];
+            study_this?: number;
+            study_other?: number;
+        };
+        /**
+         * @description Weekly total under 50 h, 50-59.5 h, 60 h or more (spec 9.1 defaults)
+         * @enum {string}
+         */
+        WorkloadBand: "on_track" | "could_help" | "needs_support";
         Commitments: {
             studentId: string;
+            /** @description The student's term schedule */
+            schedule?: components["schemas"]["Schedule"] | null;
             baseline: components["schemas"]["Baseline"];
             activeBaseline?: components["schemas"]["Baseline"];
             weeklyUpdates: components["schemas"]["WeeklyUpdate"][];
             byWeek: {
                 week_number: number;
-                hours: components["schemas"]["Hours"];
+                hours: components["schemas"]["WeekHours"];
+                /** @description One of baseline, weekly, before-effective (a week before the baseline's effective week) or none */
                 source: string;
+                /** @description Weekly total hours, or null when the week is not reported */
+                total?: number | null;
+                band?: components["schemas"]["WorkloadBand"];
             }[];
             /** @description The current and previous calendar week - the only weeks a student may edit right now. */
             editableWeeks: number[];
         };
-        /** @description Each type 0-80 in half-hour steps; the three types sum to at most 120. */
+        ActivityInput: {
+            /** @description An activity type id from the class's settings (an unknown one returns 422) */
+            type: string;
+            hours: number;
+        };
+        OtherClassInput: {
+            /** @description Course code or short title only */
+            name: string;
+            credits: number;
+            class_time: number;
+        };
+        /** @description What a weekly update replaces. No study plan: sending one returns 422. */
+        WeeklyHoursInput: {
+            /** @default 0 */
+            work: number;
+            /** @default 0 */
+            childcare: number;
+            /** @default 0 */
+            eldercare: number;
+            activities?: components["schemas"]["ActivityInput"][];
+            other_classes?: components["schemas"]["OtherClassInput"][];
+        };
+        /** @description A full baseline. The planned week, including class time, is at most 120 hours. */
         CommitmentHoursInput: {
             /** @default 0 */
             work: number;
@@ -1600,149 +2305,352 @@ export interface components {
             childcare: number;
             /** @default 0 */
             eldercare: number;
+            activities?: components["schemas"]["ActivityInput"][];
+            other_classes?: components["schemas"]["OtherClassInput"][];
+            /**
+             * @description Planned weekly study for this class
+             * @default 0
+             */
+            study_this: number;
+            /**
+             * @description Planned weekly study for all other classes
+             * @default 0
+             */
+            study_other: number;
+        };
+        ActivityType: {
+            id: string;
+            label: string;
+            hidden: boolean;
+        };
+        CommitmentSettings: {
+            credits: number | null;
+            class_time: number | null;
+            /** @description Study hours a week per credit */
+            study_ratio: number;
+            activity_types: components["schemas"]["ActivityType"][];
+            /** @description True once both credits and class time are set */
+            ready: boolean;
+        };
+        CommitmentSettingsPatch: {
+            credits?: number | null;
+            class_time?: number | null;
+            study_ratio?: number | null;
+            activity_types?: {
+                /** @description Leave out to add a type */
+                id?: string | null;
+                label: string;
+                /** @default false */
+                hidden: boolean;
+            }[] | null;
         };
         BaselineDecisionRequest: {
             /** @enum {string} */
             decision: "approved" | "rejected";
             /** @description Week the approved baseline counts from; defaults to the current calendar week. Ignored when rejecting. */
             effectiveFromWeek?: number | null;
+            /** @description Message to the student, shown on their commitments screen and logged */
+            message?: string | null;
         };
         PendingBaseline: {
             baseline: components["schemas"]["Baseline"];
             student_id: string;
             display_name: string;
+            weekly_total: number;
+            workload_band: components["schemas"]["WorkloadBand"];
+            /** @description True for could help and needs support */
+            flagged: boolean;
+        };
+        TimeRange: {
+            label: string;
+            count: number;
+            /** @description The student caller's own range (always false for an instructor) */
+            mine: boolean;
+        };
+        TimeCategory: {
+            /** @enum {string} */
+            key: "study_this" | "study_other" | "other_class_time" | "work" | "care" | "activities";
+            label: string;
+            ranges: components["schemas"]["TimeRange"][];
+        };
+        TimeDistribution: {
+            week: number;
+            categories: components["schemas"]["TimeCategory"][];
+            /** @description Students without an approved baseline for the week */
+            not_reported: number;
+            you_reported: boolean;
         };
         StudentWeeklyUpdate: {
             update: components["schemas"]["WeeklyUpdate"];
             student_id: string;
             display_name: string;
         };
-        Signal: {
+        /** @description A support level (spec 9.2). Instructor-only; never in a student response. */
+        SupportLevel: {
             /** @enum {string} */
-            key: "downward_trend" | "missed_engagement" | "low_projected_grade" | "heavy_commitments" | "missing_data";
+            key: "on_track" | "check_in" | "support_recommended" | "priority_support";
+            /** @example Support recommended */
             label: string;
-            active: boolean;
-            on: boolean;
-            summary: string;
-            evidence: {
-                label: string;
-                value: string;
-            }[];
+            /**
+             * @description Text equivalent of the colour
+             * @enum {string}
+             */
+            code: "+" | "avg" | "-" | "- -";
         };
-        RiskMetrics: {
-            declineRun?: number;
-            missedAssignments?: number;
-            attendancePct?: number | null;
-            participationPct?: number | null;
-            projected?: number | null;
-            hours?: number | null;
-            missingRun?: number;
+        /** @description The needs-support factor furthest into its band (spec 9.4, MVP rule), with its goal. */
+        FocusArea: {
+            /** @example work_submitted */
+            key: string;
+            /** @example Work handed in */
+            label: string;
+            /** @example Hand in the next 10 homework tasks to reach 80%. */
+            goal: string;
         };
-        RiskThresholds: {
-            /** @example 3 */
-            declineWeeks: number;
-            /** @example 2 */
-            missedAssignments: number;
-            /** @example 70 */
-            attendancePct: number;
-            /** @example 50 */
-            participationPct: number;
-            /** @example 60 */
-            projectedGrade: number;
-            /** @example 20 */
-            commitmentHours: number;
-            /** @example 2 */
-            missingWeeks: number;
+        Workload: {
+            /** @description Weekly total hours; null when not reported */
+            hours: number | null;
+            /** @enum {string} */
+            band: "on_track" | "could_help" | "needs_support" | "not_reported";
         };
-        RiskSettings: {
-            thresholds: components["schemas"]["RiskThresholds"];
-            active: {
-                downward_trend: boolean;
-                missed_engagement: boolean;
-                low_projected_grade: boolean;
-                heavy_commitments: boolean;
-                missing_data: boolean;
-            };
+        ClassViewRow: {
+            studentId: string;
+            displayName: string;
+            /** @description Term-to-date score to one decimal */
+            score: number | null;
+            band: components["schemas"]["BandLabel"] | null;
+            /** @example same band */
+            movement: string | null;
+            forecast: components["schemas"]["Forecast"];
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
+            workload: components["schemas"]["Workload"];
+            /** @enum {string} */
+            approval: "approved" | "pending" | "rejected" | "none";
         };
-        RiskSettingsPatch: {
-            thresholds?: {
-                declineWeeks?: number;
-                missedAssignments?: number;
-                attendancePct?: number;
-                participationPct?: number;
-                projectedGrade?: number;
-                commitmentHours?: number;
-                missingWeeks?: number;
-            };
-            active?: {
-                downward_trend?: boolean;
-                missed_engagement?: boolean;
-                low_projected_grade?: boolean;
-                heavy_commitments?: boolean;
-                missing_data?: boolean;
-            };
+        ClassView: {
+            classId: string;
+            week: number;
+            students: components["schemas"]["ClassViewRow"][];
         };
         DigestRow: {
-            student_id: string;
-            display_name: string;
+            studentId: string;
+            displayName: string;
+            classId: string;
+            className: string;
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
             /** @enum {string} */
-            level: "Not flagged" | "Watch" | "At risk" | "High risk";
+            status: "new" | "still" | "back_on_track";
             /** @enum {string} */
-            status: "new" | "still" | "cleared";
-            priorLevel?: string | null;
-            /** @description Labels of signals on */
-            signals: string[];
+            statusLabel: "New" | "Still" | "Back on track";
+            /**
+             * @description Set on back-on-track rows
+             * @example Back on track: attendance now 78%.
+             */
+            progressNote: string | null;
             notes: number;
+            /** @description Referrals made to this student */
+            referrals: number;
         };
-        Digest: {
-            instructorId: string;
-            groups: {
-                classId: string;
-                className: string;
-                week: number;
-                comparedWith: number | null;
-                rows: components["schemas"]["DigestRow"][];
-            }[];
-            /** Format: date-time */
-            computedAt: string;
+        DigestGroup: {
+            classId: string;
+            className: string;
+            week: number;
+            comparedWith: number | null;
+            /** @example 13 of 24 students have a focus area this week. */
+            header: string;
+            /** @example No students need a check-in this week */
+            message: string | null;
+            rows: components["schemas"]["DigestRow"][];
         };
-        Note: {
+        StaffDigest: {
+            groups: components["schemas"]["DigestGroup"][];
+        };
+        ResourceView: {
             id: string;
-            instructor_id: string;
+            name: string;
+            description: string;
+            category: string;
+            location: string;
+            link: string;
+            hours: string;
+            contact: string;
+            cost: string;
+            audience: string;
+        };
+        ReferredResource: components["schemas"]["ResourceView"] & {
+            message: string | null;
+            /** Format: date-time */
+            referredAt: string;
+        };
+        SuggestionGroup: {
+            /** @example Resources for students with caring responsibilities */
+            heading: string;
+            resources: components["schemas"]["ResourceView"][];
+        };
+        MyResources: {
+            directory: components["schemas"]["ResourceView"][];
+            suggestedForYou: components["schemas"]["SuggestionGroup"][];
+            suggestedByInstructor: components["schemas"]["ReferredResource"][];
+        };
+        ReferralRequest: {
+            /** @description One or more resource ids from this class */
+            resource_ids: string[];
+            message?: string | null;
+        };
+        Referral: {
+            id: string;
             class_id: string;
             student_id: string;
-            body: string;
+            resource: components["schemas"]["ResourceView"];
+            message: string | null;
             /** Format: date-time */
             created_at: string;
         };
-        RiskRecord: {
-            classId: string;
-            className: string;
-            student_id: string;
-            display_name: string;
-            week: number;
-            level: string;
-            oneAway?: string | null;
-            signals: components["schemas"]["Signal"][];
-            metrics: components["schemas"]["RiskMetrics"];
-            thresholds: components["schemas"]["RiskThresholds"];
-            history: {
-                week_number: number;
-                level: string;
-                count: number;
-            }[];
-            /** @description Instructor-private; always [] for a student caller */
-            notes: components["schemas"]["Note"][];
+        ClassSettings: {
+            show_focus: boolean;
         };
-        Standing: {
-            student_id: string;
-            display_name: string;
+        ClassSettingsPatch: {
+            show_focus: boolean;
+        };
+        MyFocus: {
+            enabled: boolean;
+            /** @description Only when enabled */
+            strengths?: string[];
+            /** @description Only when enabled and the student has a focus area */
+            focus?: {
+                /** @example Attendance */
+                label: string;
+                /** @example Attend the next 3 sessions to bring attendance to 70%. */
+                goal: string;
+            };
+            /** @description Only until the student acknowledges it */
+            goalMetAcknowledgement?: {
+                /** @example attendance */
+                factor: string;
+                /** @example Goal met: attendance is back above 70%. */
+                text: string;
+            };
+        };
+        Note: {
+            id: string;
+            authorId: string;
+            authorName: string;
+            /**
+             * @description Always instructor until advisors exist
+             * @enum {string}
+             */
+            authorRole: "instructor" | "advisor";
+            body: string;
+            goalAgreed: string | null;
+            /** Format: date-time */
+            goalMetAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FactorRecent: {
             week: number;
-            level: string;
-            /** @description Only signals with on=true */
-            signals: components["schemas"]["Signal"][];
-            metrics: components["schemas"]["RiskMetrics"];
-            help: string;
+            /** @description Null when there is no entry for that week */
+            value: number | null;
+        };
+        FactorRow: {
+            key: string;
+            label: string;
+            opposite: string;
+            /** @enum {string} */
+            band: "on_track" | "could_help" | "needs_support" | "not_reported";
+            /** @example needs support */
+            bandLabel: string;
+            /** @example - */
+            code: string;
+            value: number | null;
+            /** @example % */
+            unit: string;
+            /** @example Attendance: needs support · 7 of 24 students */
+            baseline: string;
+            /** @description Up to the last 6 weeks */
+            recent: components["schemas"]["FactorRecent"][];
+        };
+        LegendRow: {
+            key: string;
+            label: string;
+            text: string;
+        };
+        HoursRow: {
+            key: string;
+            label: string;
+            hours: number;
+        };
+        ReportActivity: {
+            type: string;
+            label: string;
+            hours: number;
+        };
+        StudyPlan: {
+            thisHours: number;
+            thisMinimum: number | null;
+            otherHours: number;
+            otherMinimum: number | null;
+        };
+        ReportMessage: {
+            body: string;
+            at: string | null;
+        };
+        /** @description A student's term schedule from the registrar, this class included. Not self-reported. */
+        Schedule: {
+            /** @description Total credits across the courses */
+            credits: number;
+            courses: {
+                name: string;
+                credits: number;
+                /** @description True for the course that is this class in the app */
+                thisClass: boolean;
+            }[];
+        };
+        ReportContext: {
+            /** @description False when the student has no approved baseline for the week */
+            reported: boolean;
+            schedule?: components["schemas"]["Schedule"] | null;
+            totalHours: number | null;
+            categories: components["schemas"]["HoursRow"][];
+            activities: components["schemas"]["ReportActivity"][];
+            otherClasses: {
+                name: string;
+                credits: number;
+                class_time: number;
+            }[];
+            studyPlan: components["schemas"]["StudyPlan"] | null;
+            messages: components["schemas"]["ReportMessage"][];
+        };
+        HistoryRow: {
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            /** @description Focus area label */
+            focusArea: string | null;
+        };
+        SupportReport: {
+            classId: string;
+            studentId: string;
+            displayName: string;
+            week: number;
+            level: components["schemas"]["SupportLevel"] | null;
+            focusArea: components["schemas"]["FocusArea"] | null;
+            /** @example No focus area: all on track */
+            focusText: string;
+            /**
+             * @description Null for On track
+             * @example Attendance back to 70% would move this to Check-in could help
+             */
+            moveUp: string | null;
+            forecast: components["schemas"]["Forecast"];
+            factors: components["schemas"]["FactorRow"][];
+            legend: components["schemas"]["LegendRow"][];
+            context: components["schemas"]["ReportContext"];
+            history: components["schemas"]["HistoryRow"][];
+            /** @description Newest first */
+            notes: components["schemas"]["Note"][];
+            /** @description Newest first */
+            referrals: components["schemas"]["Referral"][];
         };
     };
     responses: {

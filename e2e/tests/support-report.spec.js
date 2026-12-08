@@ -1,0 +1,83 @@
+// Support report and notes (#180): the instructor opens Dara Whitfield's report from the class view, adds a note
+// with an agreed goal, marks it met and sees it after a reload. A student never sees the note.
+
+const { test, expect } = require("@playwright/test");
+const { CODES, loginAsInstructor, loginAsStudent } = require("./support/auth");
+const { expectAccessible } = require("./support/axe");
+
+const DARA = "/app/instructor/students/s04/support?class=c1&week=11";
+const BODY = "Met after class and agreed a plan for the next homework";
+const GOAL = "Hand in the next 3 homework tasks";
+
+test("the instructor reads Dara's report, adds a note with a goal, marks it met, and a student sees no note", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/class?class=c1&week=11");
+  await page.getByRole("link", { name: "Dara Whitfield" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Support report: Dara Whitfield" })).toBeVisible();
+  await expect(page.locator("p", { hasText: "Support level:" })).toContainText("Support recommended");
+  await expect(page.getByText("Focus area: Work handed in")).toBeVisible();
+  await expect(page.getByText("Attendance back to 70% would move this to Check-in could help")).toBeVisible();
+  await expect(page.getByText("Attendance: needs support · 7 of 24 students")).toBeVisible();
+  await expect(page.getByText("No notes yet.")).toBeVisible();
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report, loaded" });
+
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report, note dialog open" });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Write what was discussed before you save.")).toBeVisible();
+  await expect(page.getByLabel("What was discussed and what support was offered")).toBeFocused();
+  await page.getByLabel("What was discussed and what support was offered").fill(BODY);
+  await page.getByLabel("Goal agreed (optional)").fill(GOAL);
+  await expect(page.getByText(`${GOAL.length} of 140 characters`)).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const heading = page.getByRole("heading", { level: 3 }).first();
+  await expect(heading).toContainText("Demo instructor (instructor)");
+  await expect(heading).toBeFocused();
+  await expect(page.getByText(BODY)).toBeVisible();
+  await expect(page.getByText("Goal not yet met")).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark goal met" }).click();
+  await expect(page.getByText(/^Goal met on \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+  await expect(heading).toBeFocused();
+
+  await page.reload();
+  await expect(page.getByText(BODY)).toBeVisible();
+  await expect(page.getByText(/^Goal met on /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark goal met" })).toHaveCount(0);
+
+  await page.goto("/app/student");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await loginAsStudent(page, "s13");
+  await expect(page.getByText(BODY)).toHaveCount(0);
+  await expect(page.getByText(GOAL)).toHaveCount(0);
+});
+
+test("the report passes axe in its 403 and error states, and fits at 375 px", async ({ page }) => {
+  await loginAsInstructor(page);
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: "/app/instructor/students/nobody/support?class=c1&week=11", label: "report error state" });
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto(DARA);
+  await expect(page.getByRole("table", { name: /Factors for Dara/ })).toBeVisible();
+  const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, view: document.documentElement.clientWidth }));
+  expect(widths.doc).toBeLessThanOrEqual(widths.view);
+  await expect(page.getByRole("region", { name: /Factors for Dara/ })).toHaveAttribute("tabindex", "0");
+});
+
+test("the report works from the keyboard and refuses a student", async ({ page, request }) => {
+  const asToken = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+  expect((await request.get("/classes/c1/students/s04/support", asToken(CODES.student))).status()).toBe(403);
+  expect((await request.get("/classes/c1/students/s04/support")).status()).toBe(401);
+  expect((await request.get("/classes/c1/students/s04/support?week=17", asToken(CODES.instructor))).status()).toBe(422);
+  await loginAsInstructor(page);
+  await page.goto(DARA);
+  const add = page.getByRole("button", { name: "Add a note" });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(add).toBeFocused();
+});

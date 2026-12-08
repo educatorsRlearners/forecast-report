@@ -6,6 +6,8 @@ import { PageHeading } from "../components/PageHeading";
 import { WeekSelect } from "../components/WeekSelect";
 import { defaultWeek, getBandDistribution, getBootstrap, getProgress } from "../api/scores";
 import type { ProgressBreakdown, StudentProgress } from "../api/scores";
+import { Link } from "../router";
+import { ROUTES } from "../routes";
 import { Loading } from "./Messages";
 
 const NOT_RECORDED = "Not recorded";
@@ -85,6 +87,23 @@ function Summary({ progress }: { progress: StudentProgress }) {
   );
 }
 
+/** The end-of-term band range as text, with its caption, or the reason there is none yet. */
+function Forecast({ progress }: { progress: StudentProgress }) {
+  const { forecast, week } = progress;
+  return (
+    <section aria-labelledby="forecast-heading" className="card stack">
+      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final band" : "Where you may finish this term"}</h2>
+      {forecast.label ? (
+        <p className="forecast-range">{forecast.label}</p>
+      ) : (
+        <p>{forecast.message}</p>
+      )}
+      {forecast.state === "available" && <p className="text-note">As of week {week}</p>}
+      {forecast.caption && <p className="text-note">{forecast.caption}</p>}
+    </section>
+  );
+}
+
 export function MyProgress() {
   const { me } = useAuth();
   const classId = me?.classIds[0] ?? "";
@@ -138,7 +157,14 @@ export function MyProgress() {
         </div>
       ) : (
         <>
-          {progress.data ? <Summary progress={progress.data} /> : <Loading />}
+          {progress.data ? (
+            <>
+              <Summary progress={progress.data} />
+              <Forecast progress={progress.data} />
+            </>
+          ) : (
+            <Loading />
+          )}
           {progress.data && (
             <details className="breakdown-box">
               <summary>How your band is worked out</summary>
@@ -163,6 +189,22 @@ export function MyProgress() {
           </section>
         </>
       )}
+      <nav aria-label="My pages" className="stack">
+        <ul className="link-list">
+          <li>
+            <Link to={ROUTES.studentCommitments}>My commitments</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentWeek}>My week</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentResources}>Resources</Link>
+          </li>
+          <li>
+            <Link to={ROUTES.studentFocus}>My focus</Link>
+          </li>
+        </ul>
+      </nav>
     </div>
   );
 }

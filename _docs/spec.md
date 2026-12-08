@@ -160,6 +160,9 @@ The US federal credit-hour definition (34 CFR 600.2) expects at least one hour o
   - This class: ratio × this class's credits (for example, 3 credits → at least 6 hours a week).
   - Other classes: ratio × the total credits of the other classes the student entered.
 - **Hard floor:** the form won't accept a study plan below either minimum. The service rejects one too (HTTP 422). Changing other classes' credits recalculates the minimum; a plan that now falls short must be raised before the baseline can be submitted.
+- **The registrar's schedule is the truth for other classes.** The app is told each student's classes and their credits (a simulation of the registrar feed). Math, foreign language and lab science courses are 4 credits and liberal arts courses are 3; the demo seed gives every student 12 to 20 credits in all, this class included. A scheduled student does not enter other classes: the form lists them, the server replaces whatever other classes a baseline or weekly update carries with the schedule's (one class hour a week for each credit), and the study floor for other classes is the ratio times those credits. A student with no schedule enters other classes as before.
+- **Floors apply to stored data too.** Every reader (support report, scoring, distributions, the student's own view) sees at least one class hour a week per credit for other classes, and the ratio times the credits for study, for this class and for the others. A baseline saved before the floors existed, or seeded without them, is raised on read; the stored row is not rewritten.
+- **Study is expected for every class.** The study plan opens with a plain notice: "You are expected to study for all of your classes, not only this one", the ratio, and the student's schedule with the weekly study its credits imply.
 - **Guidance at entry:** next to each study field, a plain-language explanation shows the student's own numbers. For example: "Your 3-credit class expects at least 6 hours of study a week outside class. Your other classes add up to 12 credits, so plan at least 24 hours for them. These are minimums; many students need more." It links to the guide in §12.
 - US semester credits only.
 
@@ -222,7 +225,7 @@ Plain-language guidance for every student (§12).
 
 | View | Contents |
 | --- | --- |
-| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level, workload or any single criterion. Filter by band, support level or focus area |
+| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level or workload (sorting by a single criterion is post-MVP). Filter by band, support level or focus area |
 | Student breakdown | The same breakdown the student sees, plus their full commitments, activities, other classes, study plan and the change log |
 | Digest | §9.6 |
 | Individual support report | §9.5 |
@@ -232,7 +235,6 @@ Plain-language guidance for every student (§12).
 | Evaluation | §11 |
 | Settings | §13 |
 
-Every instructor and advisor view is hidden in Present mode.
 
 ### 7.1 Advisors
 
@@ -270,12 +272,9 @@ Every instructor and advisor view is hidden in Present mode.
 
 **Sign-in.** Advisors have a personal access code in demo mode and use university sign-in before real use, like other roles.
 
-## 8. Present mode
+## 8. Present mode (removed)
 
-- Projects only the **anonymous class band distribution** for the selected week, in large type, with "as of week N".
-- No names, scores, forecasts, hours, support levels or resources.
-- Readable from the back of the room: at 1920×1080, band labels at least 48 px and counts at least 40 px.
-- Keyboard: left and right arrows change week; P or Esc leaves Present mode.
+Present mode was removed after the MVP check: it added nothing the class view does not. The class view now shows the anonymous band distribution for the selected week above the table of students.
 
 ## 9. Support
 
@@ -322,6 +321,8 @@ Beside the factors, the support report shows: weekly total hours by category; ea
 ### 9.4 Focus area and goal
 
 - **Focus area:** the active factor in the lowest band. Ties go to the factor furthest below its band's upper cut point (normalised by band width), then to the order in §9.1.
+- **MVP interim (issue #181):** only a needs-support factor can be a focus area; a could-help factor never is, so a student whose factors are all on track or could help shows "No focus area: all on track". The level still counts could-help factors (§9.2). The full rule above returns after the MVP.
+- **Tie rule (MVP):** the focus area is the needs-support factor with the greatest depth into its band, as an exact fraction. For work handed in, attendance and participation, depth is (cut point - value) / cut point. For on track to pass it is (pass mark - score) / pass mark; for steady progress, (falling weeks - 2) / 3; for records complete, (missing weeks - 1) / 2; for manageable workload, (hours - 60) / 60. Equal depths go to the order in §9.1, steady progress first and manageable workload last.
 - No focus area when every factor is on track: "No focus area: all on track".
 - **Goal:** each focus area generates a concrete goal with a task and a number, from the cut points:
   - Work handed in: "Hand in the next 2 homework tasks to reach 80%."
@@ -330,7 +331,9 @@ Beside the factors, the support report shows: weekly total hours by category; ea
   - On track to pass: "Average 62 or more over the next 2 weeks to pass the 60 mark."
   - Steady progress: "Aim to beat last week's score of 68 this week."
   - Records complete: "Check with your instructor that this week's work has been recorded."
-  - Manageable workload: "Talk to an adviser about bringing your week under 50 hours."
+  - Manageable workload: "Talk with your instructor about bringing your week under 50 hours." (advisors are cut from the MVP)
+- **Goal numbers (MVP):** N, the count of homework tasks or sessions, is the smallest count that reaches the cut point if every item is done, but never more than two weeks of items (homework: twice the criterion's weekly possible; sessions: twice the weekly possible). When the cap applies, the goal says "toward": "Hand in the next 10 homework tasks to move work handed in toward 80%." For on track to pass, A is the smallest whole number so that (sum of weekly scores + 2A) / (scored weeks + 2) reaches the pass mark; if A is above 100 the goal reads "Talk to your instructor about a plan to reach the pass mark." For steady progress, X is the selected week's weekly score to one decimal.
+- **Other MVP decisions (issue #181):** cut points are fixed at the §9.1 defaults, with the pass mark taken from the class bands; there are no settings or active switches yet. Records complete counts consecutive weeks ending at the selected week with no entries for the student; weeks before the student joined stop the count, and a week in which no student in the class has entries is skipped. A `not_reported` factor (no approved baseline, or no criterion for it in the class) counts in neither column of the level. Digest status: new is above On track now and On track the week before (or week 1, or joined after last week); still is above On track both weeks; back on track is above On track last week and On track now. A back-on-track row names last week's focus area and how it reads now ("Back on track: attendance now 78%." for a percentage; "Back on track: weekly score no longer falling.", "Back on track: this week's work is recorded.", "Back on track: this week is under 50 hours." and "Back on track: term score now 64.2, at or above the pass mark." for the others) or, with none, reads "Back on track this week." The digest header counts students with a focus area among the active students who have joined by the selected week. Class view sorting and filtering run in the browser over the full list. The digest is for instructors only (advisors get 403 until #132).
 - Goals never name a trait. They are shown to the student only when My focus is on (§6.3).
 
 ### 9.5 Individual support report (instructor)
@@ -339,8 +342,9 @@ Beside the factors, the support report shows: weekly total hours by category; ea
 - **Factor table:** label (opposite), band chip (colour and text), exact value with unit, class baseline ("Attendance: needs support · 3 of 24 students"), and the last 6 weeks as values. No bar charts.
 - **Context:** §9.3.
 - **History:** weekly support level and focus area for the term.
-- **Notes:** timestamped outreach notes, written by the instructor or an assigned advisor. Each shows its author and role and is visible to the instructor and the student's advisors, never to the student. Each can have an optional **goal agreed** (up to 140 characters) that can be marked met. The prompt reads "What was discussed and what support was offered".
-- **Referrals:** referred resources and when (§10.4).
+- **Notes:** timestamped outreach notes, written by the instructor or an assigned advisor. Each shows its author and role and is visible to the instructor and the student's advisors, never to the student. **MVP (issue #180):** notes are written and read by the instructor only (the author role column accepts `advisor` for #132, but no advisor path exists), only the note's author can mark its goal met, and there is no way to edit, delete or un-mark. The change log records "Note added" and "Goal marked met" without the note or goal text. Each can have an optional **goal agreed** (up to 140 characters) that can be marked met. The prompt reads "What was discussed and what support was offered".
+- **Referrals:** referred resources and when (§10.4). **MVP:** the report carries `referrals: []` and an empty labelled section; referrals arrive in Slice C (#179).
+- **What would move it up a level (MVP):** the one factor change that lifts the level most (the factor nearest its cut point, then the §9.1 order), worded "Attendance back to 70% would move this to Check-in could help"; "More than one change is needed" when no single change lifts the level; none for On track.
 - **Caption:** "These factors are rules applied to this class's data, not a prediction about the student. Use them to start a conversation."
 
 ### 9.6 Digest
@@ -519,11 +523,11 @@ Advisors have no access to approvals, reversals, settings, resource editing or e
 
 Unchanged from League Table except as noted: `DataSource` (Google Sheet or toy scores, read-only) and `AppStore` (Postgres or memory), chosen by configuration and covered by the same contract suites; the sheet cache, retries, data check and refresh limit; and the `IdentityProvider` with access codes for demo only. New: a `Forecaster` interface with the simple projection as its first implementation. Advisor assignments are read through a read-only `AdvisorDirectory` interface, with the same toy and real adapter pattern as `DataSource`. The toy adapter reads an **Advisors** tab (advisor_id, display_name) and an **Advisor assignments** tab (student_id, advisor_id, label) in the sheet, or the seeded dataset in toy mode; the data check lists unknown IDs. A real adapter would read the university's student information system, with no change to scoring, support or UI code. The service resolves an advisor's access from the directory on each refresh.
 
-**Toy seed** additions: an academic advisor and a support-centre advisor, a student with two advisors, an advisor with students in two classes, a student with no advisor, notes from both roles, an advisor referral; students with each band and band movement; a forecast spanning one band and one spanning two; fewer than 3 scored weeks; each factor in each band; a three-way focus-area tie; all on track; a class-wide missing week; baselines with activities of several types, other classes, study plans at and above the minimum, and weeks below 50, between 50 and 59.5, and 60 or more hours; a pending baseline, a rejected one with a message, and a reversed weekly update; resources with placeholders and filled-in details; notes with goals met and not met; referrals.
+**Toy seed** additions: an academic advisor and a support-centre advisor, a student with two advisors, an advisor with students in two classes, a student with no advisor, notes from both roles, an advisor referral; students with each band and band movement; a forecast spanning one band and one spanning two; fewer than 3 scored weeks; each factor in each band; a three-way focus-area tie; all on track; a class-wide missing week; baselines with activities of several types, the registrar's other classes (3 hours a credit on top of class and study), study plans at the minimum, and weeks below 50, between 50 and 59.5, and 60 or more hours; a pending baseline, a rejected one with a message, and a reversed weekly update; resources with placeholders and filled-in details; notes with goals met and not met; referrals.
 
 ## 18. Non-functional requirements
 
-- **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. Present mode shows only band counts. The only free text a student enters is other-class names.
+- **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. The only free text a student enters is other-class names.
 - **Small classes:** distributions use coarse ranges with no minimum count. In small classes a range may contain one student, so the instructor is told this in settings.
 - **Retention:** commitments, messages, notes, referrals and the change log are deleted a set number of days after the term ends, or sooner on request. Students can export their own data. The term archive keeps only pseudonymous scores and bands.
 - **Real use:** access codes are for demo data only. Before real students enter real data, switch to university sign-in, replace the sheet-based advisor assignments with the university's student information system, and have the institution's data-protection contact review the design. This spec is not legal advice.
@@ -543,7 +547,7 @@ The work is a refactor of the existing repository, not a new project.
 | --- | --- | --- |
 | 0. Prepare | Tag `v1-league-table`; rename the repo to `forecast-report`; update Render services, badges and README; replace `_docs/spec.md` with this spec | Old version recoverable by tag; CI green under the new name |
 | 1. Remove | Delete ranking, podium, animations, adjustment and their tests and endpoints | `make check` passes with no ranking or adjustment code left |
-| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution, Present mode | Bands and gaps match hand calculations for the seed |
+| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution | Bands and gaps match hand calculations for the seed |
 | 3. Forecast | `Forecaster` interface and simple projection | Forecast ranges match hand calculations for the seed |
 | 4. Commitments | Activities, other classes, study plan with minimums, approval messages, time distributions | A plan below the minimum is refused by form and API; distributions never expose one student's exact hours |
 | 5. Support | Factors, levels, focus area, goals, report, digest, group summary, My focus switch | Bands, levels and focus areas match hand calculations for the seed |
@@ -557,7 +561,7 @@ Each phase is broken into GitHub issues groomed with `_docs/task_template.md` an
 ## 21. Acceptance checklist
 
 - [ ] No response to a student contains another student's score, band, forecast, hours, activities, classes, notes or support data.
-- [ ] Present mode shows only anonymous band counts.
+- [ ] The class view shows the band distribution as anonymous counts per band.
 - [ ] Bands, gaps, movement and the breakdown match hand calculations, and the breakdown adds up to the score.
 - [ ] Students see bands as ranges only, never letters.
 - [ ] The forecast is always a band range with its caption, and is unavailable before 3 scored weeks.
@@ -580,7 +584,6 @@ Each phase is broken into GitHub issues groomed with `_docs/task_template.md` an
 - [ ] Notes show their author and role, are visible to the instructor and assigned advisors, and never reach a student.
 - [ ] Students can see who their advisors are, and a referral from an advisor is labelled "Suggested by your advisor".
 - [ ] Students are told at first use that instructors and advisors can see their reports.
-- [ ] Present mode never shows advisor views.
 - [ ] WCAG 2.2 AA checks pass.
 
 ## 22. Defaults to confirm

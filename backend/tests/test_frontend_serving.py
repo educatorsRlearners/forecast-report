@@ -48,3 +48,13 @@ def test_missing_static_file_is_404_not_index_html(client):
 
 def test_no_frontend_dir_serves_no_page():
     assert TestClient(create_app(frontend_dir=None)).get("/").status_code == 404
+
+
+def test_index_html_is_always_revalidated(client):
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/app/student").headers["cache-control"] == "no-cache"
+
+
+def test_hashed_assets_are_cached_for_a_year(client):
+    assert "immutable" in client.get("/assets/app.js").headers["cache-control"]
+    assert "max-age=31536000" in client.get("/assets/app.js").headers["cache-control"]

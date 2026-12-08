@@ -51,7 +51,12 @@ describe("shell wording", () => {
   it.each([
     ["s01", "/app/student", "My progress"],
     ["i1", "/app/instructor", "Instructor home"],
+    ["i1", "/app/instructor/class", "Class view"],
+    ["i1", "/app/instructor/digest", "Digest"],
     ["adv1", "/app/advisor", "Advisor home"],
+    ["s01", "/app/student/resources", "Resources"],
+    ["s01", "/app/student/focus", "My focus"],
+    ["i1", "/app/instructor/students/s04/support?class=c1&week=11", "Support report"],
     ["s01", "/app/instructor", "You do not have access to this page"],
     ["s01", "/app/nowhere", "Page not found"],
   ])("%s at %s", async (token, path, heading) => {

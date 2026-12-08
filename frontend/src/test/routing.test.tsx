@@ -52,6 +52,15 @@ describe("role routes", () => {
     expect(window.location.pathname).toBe("/app/instructor");
   });
 
+  it("keeps the query string of the requested route through sign-in", async () => {
+    const user = userEvent.setup();
+    renderApp("/app/instructor/class?class=c2&week=7");
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Access code"), "i1{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: "Class view" })).toBeInTheDocument();
+    expect(window.location.pathname + window.location.search).toBe("/app/instructor/class?class=c2&week=7");
+  });
+
   it("shows a 404 screen for an unknown route", async () => {
     renderApp("/app/nowhere", { token: "s01" });
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();

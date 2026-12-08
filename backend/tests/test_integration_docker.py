@@ -94,7 +94,9 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         # Student submits a baseline.
         r = client.put(
             "/me/commitments/baseline", params={"classId": "c1", "studentId": "s01"},
-            json={"work": 10, "childcare": 2, "eldercare": 0}, headers=_auth("s01"),
+            json={"work": 10, "childcare": 2, "eldercare": 0, "study_this": 6, "study_other": 18,
+                  "activities": [{"type": "club_sport", "hours": 4}]},  # s01's registrar schedule: 9 other credits
+            headers=_auth("s01"),
         )
         assert r.status_code == 200, r.text
         baseline_id = r.json()["baseline"]["id"]
@@ -102,14 +104,18 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         # It landed in Postgres, not just the response body.
         row = _row("baselines", id=baseline_id)
         assert row is not None and row["status"] == "pending" and row["work_hours"] == 10
+        assert row["activities"] == [{"type": "club_sport", "hours": 4}]
+        assert [c["credits"] for c in row["other_classes"]] == [3, 3, 3]  # from the registrar, not the student
+        assert row["study_this_hours"] == 6 and row["study_other_hours"] == 18
 
         # Instructor approves it.
         r = client.post(
             f"/classes/c1/commitments/baselines/{baseline_id}/decide",
-            json={"decision": "approved", "effectiveFromWeek": 1}, headers=_auth("i1"),
+            json={"decision": "approved", "effectiveFromWeek": 1, "message": "Looks right."}, headers=_auth("i1"),
         )
         assert r.status_code == 200, r.text
         assert _row("baselines", id=baseline_id)["status"] == "approved"
+        assert _row("baselines", id=baseline_id)["message"] == "Looks right."
 
         # Student logs a weekly update for an editable week.
         editable = client.get(
@@ -124,6 +130,12 @@ def test_baseline_and_weekly_update_flow_persists_to_postgres(stack):
         update_id = next(u["id"] for u in r.json()["weeklyUpdates"] if u["week_number"] == week)
 
         assert _row("weekly_updates", id=update_id)["work_hours"] == 12
+
+        # The distribution counts the student without naming them.
+        r = client.get("/classes/c1/distribution/time", params={"week": week}, headers=_auth("s01"))
+        assert r.status_code == 200, r.text
+        assert r.json()["you_reported"] is True
+        assert "s01" not in r.text
 
 
 def test_league_settings_json_columns_round_trip(stack):
@@ -165,6 +177,56 @@ def test_v1_league_settings_columns_are_dropped_on_startup(stack):
         r = client.put("/classes/c2/settings", json={"weights": weights}, headers=_auth("i1"))
         assert r.status_code == 200, r.text
     assert _row("league_settings", class_id="c2")["weights"] == weights
+
+
+def test_stored_risk_settings_are_ignored_on_startup(stack):
+    """A Postgres database made before risk settings were removed still holds the table and starts fine."""
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS risk_settings "
+                     "(class_id VARCHAR NOT NULL PRIMARY KEY, thresholds JSON, active JSON)")
+        conn.execute("INSERT INTO risk_settings VALUES ('c1', '{}', '{}') ON CONFLICT DO NOTHING")
+    restart = _compose("restart", "backend")
+    assert restart.returncode == 0, restart.stderr
+    _wait_until_healthy()
+    with httpx.Client(base_url=BASE_URL, timeout=5.0) as client:
+        r = client.get("/classes/c1/students", params={"week": 11}, headers=_auth("i1"))
+        assert r.status_code == 200 and len(r.json()["students"]) == 24
+
+
+def test_support_reports_hand_calculated_on_postgres(stack):
+    expected = {"s04": ("Support recommended", "Work handed in"), "s10": ("Priority support", "Steady progress"),
+                "s02": ("Support recommended", "Manageable workload"), "s11": ("On track", None)}
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        for sid, (level, focus) in expected.items():
+            r = client.get(f"/classes/c1/students/{sid}/support", params={"week": 11}, headers=_auth("i1"))
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body["level"]["label"] == level and (body["focusArea"] or {}).get("label") == focus
+            assert body["referrals"] == []
+        assert client.get("/classes/c1/students/s04/support", headers=_auth("s01")).status_code == 403
+
+
+def test_notes_with_goal_persist_and_old_notes_table_is_upgraded(stack):
+    with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+        r = client.post("/classes/c1/students/s04/notes", json={"body": "Talked", "goalAgreed": "Hand in 2 tasks"},
+                        headers=_auth("i1"))
+        assert r.status_code == 201, r.text
+        note_id = r.json()["id"]
+        assert client.patch(f"/classes/c1/students/s04/notes/{note_id}", json={"goalMet": True},
+                            headers=_auth("i1")).status_code == 200
+    row = _row("notes", id=note_id)
+    assert row["author_role"] == "instructor" and row["goal_agreed"] == "Hand in 2 tasks" and row["goal_met_at"]
+    assert _row("change_log", action="note.goal_met", student_id="s04") is not None
+
+    # A database made before this slice has no goal or role columns; the next start adds them, keeping rows.
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        for column in ("author_role", "goal_agreed", "goal_met_at"):
+            conn.execute(f"ALTER TABLE notes DROP COLUMN {column}")
+    restart = _compose("restart", "backend")
+    assert restart.returncode == 0, restart.stderr
+    _wait_until_healthy()
+    old = _row("notes", id="n1")
+    assert old["author_role"] == "instructor" and old["goal_agreed"] is None and old["goal_met_at"] is None
 
 
 def _active_baseline_id(client: httpx.Client) -> str:
