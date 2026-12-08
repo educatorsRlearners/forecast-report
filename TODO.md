@@ -26,10 +26,10 @@ All of these were checked by hand on 2026-12-08.
 
 - [x] Merge PR #163. The deployed services follow `main`.
 - [x] Delete the branches with nothing worth keeping (`feat/180-support-report`, `orchestrator`, and `feat/157-route-axe-check` on GitHub). Issue #179 is closed.
-- [ ] Decide on PR #168 (`feat/69-make-help-e2e`): merge it or close it. It fixes `make help` so it lists targets with digits, such as `e2e`.
-- [ ] Delete `origin/refactor/forecast-report`, now that its PR is merged.
+- [x] Merge PR #168, so `make help` lists targets with digits, such as `e2e`.
+- [x] Delete `origin/refactor/forecast-report` and `origin/feat/69-make-help-e2e`, now that their PRs are merged.
 - [ ] Kept on purpose until their issues are picked up: `feat/165-route-state-axe` (a work-in-progress commit for #165) and `feat/68-ci-independent-checks` (splits the CI check into independent steps, #68).
-- [ ] Confirm the deployed dev service picked up the merge, and that a normal reload shows the new build.
+- [x] Confirm the deployed dev service picked up the merge. It sends `no-cache` for `index.html` and a one-year cache for hashed assets (checked 2026-12-08).
 
 ## Before real students use it
 
@@ -42,8 +42,8 @@ All of these were checked by hand on 2026-12-08.
 ## Small fixes noted along the way
 
 - [x] Bump ESLint to 10 (`eslint-plugin-jsx-a11y` needs an npm override until it declares ESLint 10 support; remove the override then).
-- [ ] Install `@napi-rs/canvas`, or silence the canvas warning in the frontend tests.
-- [ ] Decide whether the `VIRTUAL_ENV` warning from `uv` needs a fix in the Makefile.
+- [x] Silence the canvas warning in the frontend tests (the test setup stubs `getContext`).
+- [x] Fix the `VIRTUAL_ENV` warning from `uv` (the Makefile unexports it).
 
 ## Later (labelled `post-mvp`)
 
