@@ -9,30 +9,32 @@ All endpoints take a Bearer token (see [Auth](#auth) below). The full contract i
 | Endpoint | Who | Purpose |
 | --- | --- | --- |
 | `GET /login/options` | public (no token) | Classes and student rosters (id + display name only) for the login picker |
+| `GET /me` | signed in | The caller's role, display name, student ID (students only), and class IDs |
 | `GET /classes` | instructor | Classes the instructor teaches |
 | `GET /classes/{id}/bootstrap` | signed in (students: own class) | Weeks, criteria, weights, settings, accounts, source, and issues in one call |
-| `GET /classes/{id}/ranking?week=&criteria=&window=` | signed in (students: own class; rows scoped) | Ranked adjusted scores for a week, cumulative or rolling window |
-| `GET /classes/{id}/students/{sid}/explanation` | instructor, or the student themselves | The full breakdown, including hours, factor, and cap |
-| `GET /classes/{id}/explainer` | signed in | The formula and current parameters, with no personal data |
-| `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours/factor/source by week, and which weeks are editable |
-| `PUT /me/commitments/baseline?classId=&studentId=` | the student themselves | Submit/change the semester baseline (0-80h per type, half-hour steps, ≤120 total); pending until an instructor decides |
-| `PUT /me/commitments/weeks/{weekNumber}?classId=&studentId=` | the student themselves | Replace one week's hours; only the current or previous calendar week is editable |
-| `GET /classes/{id}/commitments/pending` | instructor | Queue of pending baselines awaiting a decision |
-| `POST /classes/{id}/commitments/baselines/{baselineId}/decide` | instructor | Approve (picking the effective week) or reject a pending baseline |
+| `GET /me/commitments?classId=&studentId=` | instructor, or the student themselves | Active + pending baseline, weekly updates, hours and source by week, and which weeks are editable |
+| `PUT /me/commitments/baseline?classId=&studentId=` | the student themselves | Submit the full baseline: work, care, up to 10 activities (a type from the class list), up to 10 other classes, and the study plan. 422 names the broken limit (range, unknown type, study below ratio x credits, week over 120 h); 409 when the class's credits and class time are not set ("not ready yet"). Pending until an instructor decides; a new submission replaces one still waiting |
+| `PUT /me/commitments/weeks/{weekNumber}?classId=&studentId=` | the student themselves | Replace one week's work, care, activity or other-class hours; no study plan (422). Current or previous week only (422), 409 with no approved baseline for the week. Takes effect at once |
+| `GET /classes/{id}/commitments/settings`, `PATCH` | instructor or a student in the class (PATCH: instructor) | Class credits, class time, study ratio (1-4, half steps) and activity types (add, rename, hide; none removed). `ready` is false until credits and class time are set |
+| `GET /classes/{id}/commitments/pending` | instructor | Queue of pending baselines with hours by section, activities, other classes, study plan, weekly total and workload band (under 50 h on track, 50-59.5 h could help, 60 h or more needs support) |
+| `POST /classes/{id}/commitments/baselines/{baselineId}/decide` | instructor | Approve (picking the effective week) or reject a pending baseline, with an optional message of up to 500 characters; 409 if already decided. A replaced baseline still covers earlier weeks |
 | `GET /classes/{id}/commitments/weekly-updates` | instructor | Every weekly update for the class, most recent first |
-| `POST /classes/{id}/commitments/weekly-updates/{updateId}/reverse` | instructor | Reverse a weekly update |
-| `GET /classes/{id}/commitments/change-log?studentId=` | instructor | Every commitment change (submit, approve, reject, weekly set, reversal) with actor, time, and old/new hours (`work_hours`, `childcare_hours`, `eldercare_hours`), newest first; reversing a weekly update restores the value it replaced |
-| `GET /instructor/digest?week=` | instructor | New/still/cleared flags across every class, for a chosen week (default: each class's latest complete week) compared against the week before it |
-| `GET /classes/{id}/students/{sid}/risk` | instructor (with notes), or the student themselves (notes hidden) | Level, five signals with evidence, metrics, thresholds, history |
-| `POST /classes/{id}/students/{sid}/notes` | instructor | Log private outreach (body trimmed, empty rejected) |
-| `GET`/`PUT /classes/{id}/risk-settings` | instructor | Per-class risk thresholds and active signals |
-| `GET /me/standing?classId=&studentId=` | the student themselves | Own level, active signals, and help — nothing else |
-| `PUT /classes/{id}/settings` | instructor | Criterion weights and adjustment parameters (weights normalised to 100) |
+| `POST /classes/{id}/commitments/weekly-updates/{updateId}/reverse` | instructor | Reverse a weekly update; the week falls back to the baseline |
+| `GET /classes/{id}/commitments/change-log?studentId=` | instructor | Every submission, decision (with message), weekly set and reversal with actor, role, time, and old/new values, newest first |
+| `GET /classes/{id}/distribution/time?week=` | instructor, or a student in the class | Counts per range for study (this class, other classes), class time in other classes, work, care and activities, plus a separate "not reported" count. Counts only; a student's own range is marked |
+| `GET /staff/digest?week=` | instructor (advisors get 403 until #132) | Digest across every class the instructor teaches: the week against the week before, rows ordered Priority support, Support recommended, Check-in could help, then back on track, each with level, focus area, status (new, still, back on track), and note and referral counts. The header sentence gives the per class baseline; `message` is set when no one needs a check-in |
+| `GET /classes/{id}/students?week=` | instructor of the class | Class view: every active student who has joined by the week, with exact term-to-date score, band range, movement, forecast label and state, support level with text code, focus area and goal, weekly total hours with workload band, and baseline status. Derived on each request; student 403, unknown class 404, week outside 1 to 16 422 |
+| `GET /classes/{id}/students/{sid}/support?week=` | instructor of the class | Individual support report (spec 9.5): header, factor table with class baseline and last 6 weeks, context, history, notes newest first, `referrals: []`. Week above the evaluation week 422; student 403; unknown class or student 404 |
+| `POST /classes/{id}/students/{sid}/notes` | instructor | Add a private note (body 1 to 1000 characters, optional `goalAgreed` up to 140); 201, empty or too long 422 |
+| `PATCH /classes/{id}/students/{sid}/notes/{nid}` | the note's author | `{goalMet: true}` sets `goalMetAt`; 409 with no goal or already met, 403 for anyone else |
+| `PUT /classes/{id}/settings` | instructor | Criterion weights (normalised to 100) and band boundaries (`bands`, 3 to 7 `{lower, upper}` ranges covering 0 to 100; 422 names the rule broken); other fields are ignored |
+| `GET /classes/{id}/students/{studentId}/progress?week=` | instructor; a student for their own id | Term-to-date band, gap, movement and breakdown, derived on request |
+| `GET /classes/{id}/distribution/bands?week=` | instructor, student of the class | Anonymous band counts plus `noScore`; a student also gets `yourBand` |
 | `GET /classes/{id}/status`, `POST /classes/{id}/refresh` | signed in | Data freshness and cache refresh (rate-limited, stale fallback) |
 
 ## Auth
 
-Every endpoint needs `Authorization: Bearer <token>`; the server derives the role (instructor/student), student ID, and class membership from it and enforces ownership with 403s. The app has no real sign-in yet (university sign-in comes later). The frontend's login screen is a demo picker: choose Instructor, Student, or Admin and, for Student, a class and a name from the roster. The choice sets the Bearer token client-side. Admin opens the same view as Instructor; it is a role stub, because the spec makes Admin a server-configuration role, not a browser screen. The roster comes from `GET /login/options`, the one endpoint that doesn't require a token. The nav is scoped to the signed-in role, and the choice lasts for the session only; a reload clears it.
+Every endpoint except `GET /login/options` needs `Authorization: Bearer <token>`; the server derives the role (instructor/student), student ID, and class membership from it and enforces ownership with 403s. The app has no real sign-in yet (university sign-in comes later). The sign-in screen takes an access code and lists the demo codes, labelled demo only: `i1` (the instructor), `s01` (a student in class `c1`), and `t01` (a student in class `c2`). The code is the Bearer token. The browser calls `GET /me` with it, which returns `{role, displayName, studentId?, classIds}` for any signed-in caller, so the browser never parses the token to learn the role; an unknown code gets a 401, and the screen shows "That access code was not recognised". The role is `student`, `instructor`, or `advisor`; the backend has no advisor yet (#132). The code lives in memory and `sessionStorage`, so a reload keeps the session and closing the tab ends it. There is no Admin choice: the spec makes Admin a server-configuration role, not a browser screen. The nav shows only the signed-in role's links, and the client-side role routes are a courtesy; the server enforces every role.
 
 The demo accepts opaque tokens:
 
@@ -43,5 +45,5 @@ The demo accepts opaque tokens:
 For example:
 
 ```sh
-curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/ranking?week=w5"
+curl -H "Authorization: Bearer i1" "http://localhost:8000/classes/c1/bootstrap"
 ```

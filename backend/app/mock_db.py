@@ -1,4 +1,4 @@
-"""In-memory toy DataSource. Ported from frontend/services/mockSource.js."""
+"""In-memory toy DataSource."""
 
 from __future__ import annotations
 

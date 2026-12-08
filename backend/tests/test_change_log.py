@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import registrar_other_classes, study_other
+
 LOG = "/classes/c1/commitments/change-log"
 
 
@@ -13,8 +15,18 @@ def hours(work=0, childcare=0, eldercare=0):
     return {"work": work, "childcare": childcare, "eldercare": eldercare}
 
 
-def log_hours(work=0, childcare=0, eldercare=0):
-    return {"work_hours": work, "childcare_hours": childcare, "eldercare_hours": eldercare}
+def log_hours(work=0, childcare=0, eldercare=0, baseline=False, sid="s10"):
+    values = {"work_hours": work, "childcare_hours": childcare, "eldercare_hours": eldercare,
+              "activities": [], "other_classes": registrar_other_classes(sid)}
+    if baseline:  # the study plan belongs to the baseline, never to a weekly update
+        values.update(study_this_hours=6, study_other_hours=study_other(sid))
+    return values
+
+
+def week_hours(work=0, childcare=0, eldercare=0, sid="s10"):
+    """The hours a week resolves to: the weekly entry plus the baseline's study plan and other classes."""
+    return {**hours(work, childcare, eldercare), "activities": [], "other_classes": registrar_other_classes(sid),
+            "study_this": 6, "study_other": study_other(sid)}
 
 
 def client(app, token):
@@ -34,7 +46,7 @@ def log(instructor, **q):
 
 
 def put_baseline(student, sid, **h):
-    r = student.put("/me/commitments/baseline", params=params(sid), json=hours(**h))
+    r = student.put("/me/commitments/baseline", params=params(sid), json={**hours(**h), "study_this": 6, "study_other": study_other(sid)})
     assert r.status_code == 200
     return r.json()["baseline"]["id"]
 
@@ -76,7 +88,7 @@ def test_baseline_submit_approve_reject_entries(app, instructor, clock, s10):
     assert entry["action"] == "baseline.submit"
     assert entry["actor_id"] == "s10" and entry["student_id"] == "s10"
     assert entry["week_id"] is None and entry["old_values"] is None
-    assert entry["new_values"] == log_hours(10, 2, 0)
+    assert entry["new_values"] == log_hours(10, 2, 0, baseline=True)
     assert entry["id"]
     assert entry["at"] == datetime.fromtimestamp(clock(), tz=UTC).isoformat()
 
@@ -100,17 +112,14 @@ def test_resubmitted_baseline_records_previous_hours(s10, instructor):
     put_baseline(s10, "s10", work=10)
     put_baseline(s10, "s10", work=15)
     newest = log(instructor)[0]
-    assert newest["old_values"] == log_hours(10, 0, 0) and newest["new_values"] == log_hours(15, 0, 0)
+    assert newest["old_values"] == log_hours(10, 0, 0, baseline=True) and newest["new_values"] == log_hours(15, 0, 0, baseline=True)
 
 
 def test_weekly_set_old_values_and_chain(app, instructor):
-    # no baseline applies: old_values is null
+    # no baseline applies: the update is refused and nothing is logged
     s13 = client(app, "s13")
-    assert put_week(s13, "s13", work=4).status_code == 200
-    entry = log(instructor, studentId="s13")[0]
-    assert entry["action"] == "weekly.set" and entry["old_values"] is None
-    assert entry["new_values"] == log_hours(4, 0, 0) and entry["week_id"]
-    assert entry["actor_id"] == "s13"
+    assert put_week(s13, "s13", work=4).status_code == 409
+    assert log(instructor, studentId="s13") == []
 
     s10 = approved_baseline(app, instructor)
     put_week(s10, "s10", work=20)
@@ -139,7 +148,7 @@ def test_reverse_entry_and_restores_earlier_weekly_value(app, instructor):
     assert entry["new_values"] == log_hours(20, 0, 0)
 
     wk, comm = week16(s10, "s10")
-    assert wk["hours"] == hours(20, 0, 0) and wk["source"] == "weekly"
+    assert wk["hours"] == week_hours(20, 0, 0) and wk["source"] == "weekly"
     live = [u for u in comm["weeklyUpdates"] if u["week_number"] == 16 and u["reversed_at"] is None]
     assert [u["work_hours"] for u in live] == [20]
 
@@ -157,16 +166,15 @@ def test_reversing_a_superseded_update_is_409_and_not_logged(app, instructor):
     assert "replaced by a later edit" in resp.text
     assert log(instructor) == before
     wk, _ = week16(s10, "s10")
-    assert wk["hours"] == hours(30, 0, 0)
+    assert wk["hours"] == week_hours(30, 0, 0)
 
 
-def test_reverse_falls_back_to_baseline_and_ranking_is_restored(app, instructor):
+def test_reverse_falls_back_to_baseline_and_hours_are_restored(app, instructor):
     s10 = approved_baseline(app, instructor)
-    ranking = {"week": "w16"}
-    before = instructor.get("/classes/c1/ranking", params=ranking).json()
+    before, _ = week16(s10, "s10")
     put_week(s10, "s10", work=30)
-    during = instructor.get("/classes/c1/ranking", params=ranking).json()
-    assert during != before
+    during, _ = week16(s10, "s10")
+    assert during["hours"] == week_hours(30, 0, 0) and during != before
     upd = next(u for u in s10.get("/me/commitments", params=params("s10")).json()["weeklyUpdates"]
                if u["week_number"] == 16)
     instructor.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse")
@@ -174,36 +182,8 @@ def test_reverse_falls_back_to_baseline_and_ranking_is_restored(app, instructor)
     entry = log(instructor)[0]
     assert entry["old_values"] == log_hours(30, 0, 0) and entry["new_values"] == log_hours(10, 0, 0)
     wk, _ = week16(s10, "s10")
-    assert wk["hours"] == hours(10, 0, 0) and wk["source"] == "baseline"
-    after = instructor.get("/classes/c1/ranking", params=ranking).json()
-    assert after == before
-
-
-def test_ranking_factor_matches_restored_weekly_value(app, instructor):
-    s10 = approved_baseline(app, instructor)
-    put_week(s10, "s10", work=20)
-    ranking = {"week": "w16"}
-    at_20 = instructor.get("/classes/c1/ranking", params=ranking).json()
-    put_week(s10, "s10", work=30)
-    upd = next(u for u in s10.get("/me/commitments", params=params("s10")).json()["weeklyUpdates"]
-               if u["week_number"] == 16)
-    instructor.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse")
-    assert instructor.get("/classes/c1/ranking", params=ranking).json() == at_20
-    wk, _ = week16(s10, "s10")
-    row = next(r for r in at_20["rows"] if r["student_id"] == "s10")
-    assert wk["factor"] == row["factor"]
-
-
-def test_reverse_without_approved_baseline_gives_zero_hours(app, instructor):
-    s13 = client(app, "s13")
-    put_week(s13, "s13", work=6)
-    upd = s13.get("/me/commitments", params=params("s13")).json()["weeklyUpdates"][0]
-    instructor.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse")
-    entry = log(instructor)[0]
-    assert entry["action"] == "weekly.reverse"
-    assert entry["new_values"] == log_hours(0, 0, 0)
-    wk, _ = week16(s13, "s13")
-    assert wk["hours"] == hours(0, 0, 0) and wk["source"] == "none"
+    assert wk["hours"] == week_hours(10, 0, 0) and wk["source"] == "baseline"
+    assert wk == before
 
 
 def test_edit_after_reversal_creates_new_update(app, instructor):
@@ -246,9 +226,9 @@ def test_failures_leave_no_trace(app, instructor, s10):
     p = params("s10")
     assert s10.put("/me/commitments/baseline", params=p, json=hours(work=81)).status_code == 422
     assert s10.put("/me/commitments/baseline", params=p, json=hours(work=10.25)).status_code == 422
-    assert s10.put("/me/commitments/baseline", params=p, json=hours(80, 40, 1)).status_code == 422
+    assert s10.put("/me/commitments/baseline", params=p, json={**hours(80, 40, 1), "study_this": 6}).status_code == 422
     assert s10.put("/me/commitments/weeks/16", params=p, json=hours(work=81)).status_code == 422
-    assert s10.put("/me/commitments/weeks/1", params=p, json=hours(work=3)).status_code == 400  # not editable
+    assert s10.put("/me/commitments/weeks/1", params=p, json=hours(work=3)).status_code == 422  # not editable
     assert s10.put("/me/commitments/weeks/99", params=p, json=hours(work=3)).status_code == 404
     assert s10.put("/me/commitments/weeks/16", params=params("s13"), json=hours(work=3)).status_code == 403
     assert instructor.put("/me/commitments/baseline", params=p, json=hours(work=3)).status_code == 403
@@ -291,7 +271,7 @@ def test_log_write_failure_rolls_back_the_change(app, instructor, monkeypatch):
     inst = TestClient(app, raise_server_exceptions=False)
     inst.headers.update({"Authorization": "Bearer i1"})
 
-    assert safe.put("/me/commitments/baseline", params=params("s10"), json=hours(work=7)).status_code == 500
+    assert safe.put("/me/commitments/baseline", params=params("s10"), json={**hours(work=7), "study_this": 6, "study_other": study_other("s10")}).status_code == 500
     assert safe.put("/me/commitments/weeks/16", params=params("s10"), json=hours(work=40)).status_code == 500
     assert inst.post(f"/classes/c1/commitments/weekly-updates/{upd['id']}/reverse").status_code == 500
 
@@ -328,15 +308,7 @@ def test_students_cannot_see_other_students_hours(app, instructor, ada):
         text = json.dumps(payload)
         assert "old_values" not in text and "new_values" not in text and "s02" not in text
 
-    ranking = ada.get("/classes/c1/ranking", params={"week": "w16"}).json()
-    for row in ranking["rows"]:
-        text = json.dumps(row)
-        assert "old_values" not in text and "new_values" not in text
-        if row["student_id"] != "s01":
-            assert not {"weighted_hours", "factor", "raw", "capped", "hours_source"} & set(row)
-    assert ada.get("/classes/c1/students/s02/explanation", params={"week": "w16"}).status_code == 403
-    own_expl = ada.get("/classes/c1/students/s01/explanation", params={"week": "w16"}).json()
-    assert "old_values" not in json.dumps(own_expl)
+    assert ada.get("/classes/c1/students/s02/progress").status_code == 403
     assert ada.post("/classes/c1/commitments/weekly-updates/c1-u1/reverse").status_code == 403
 
 

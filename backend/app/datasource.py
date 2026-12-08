@@ -13,6 +13,15 @@ class SourceUnavailable(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class Course:
+    """One course on a student's term schedule, with its credit value."""
+
+    name: str
+    credits: float
+    class_id: str | None = None  # set on the course that is this class in the app
+
+
+@dataclass(frozen=True, slots=True)
 class Student:
     id: str
     external_id: str
@@ -22,6 +31,7 @@ class Student:
     avatar_url: str | None = None
     active: bool = True
     joined_week: int = 1
+    schedule: tuple[Course, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
