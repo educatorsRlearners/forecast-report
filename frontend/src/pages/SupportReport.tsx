@@ -26,8 +26,9 @@ type Hours = Report["context"]["categories"][number];
 const dateOf = (iso: string) => iso.slice(0, 10);
 const timeOf = (iso: string) => iso.replace("T", " ").slice(0, 16);
 const hours = (value: number) => `${value} h`;
-const valueText = (f: Factor) => (f.value === null || f.value === undefined ? "Not reported" : f.unit === "%" ? `${f.value}%` : `${f.value} ${f.unit}`);
-const recentText = (f: Factor) => f.recent.map((r) => `Week ${r.week}: ${r.value ?? "no entry"}`).join("; ");
+const withUnit = (value: number, unit: string) => (unit === "%" ? `${value}%` : `${value} ${unit}`);
+const valueText = (f: Factor) => (f.value === null || f.value === undefined ? "Not reported" : withUnit(f.value, f.unit));
+const recentText = (f: Factor) => f.recent.map((r) => `Week ${r.week}: ${r.value === null || r.value === undefined ? "no entry" : withUnit(r.value, f.unit)}`).join("; ");
 
 const FACTOR_COLUMNS: Column<Factor>[] = [
   {
@@ -118,41 +119,46 @@ interface NoteFormProps {
 function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormProps) {
   const [body, setBody] = useState("");
   const [goal, setGoal] = useState("");
-  const [error, setError] = useState<{ field: "body" | "goal"; message: string } | null>(null);
+  const [errors, setErrors] = useState<{ body?: string; goal?: string }>({});
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const goalRef = useRef<HTMLInputElement>(null);
+
+  // The dialog opens with focus on its container; move it to the first field, a frame later so it is not undone.
+  useEffect(() => {
+    if (!isOpen) return;
+    const frame = requestAnimationFrame(() => bodyRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen]);
+
+  const focusFirst = (next: { body?: string; goal?: string }) => (next.body ? bodyRef : goalRef).current?.focus();
 
   const save = useMutation({
     mutationFn: () => addNote(classId, studentId, { body: body.trim(), goalAgreed: goal.trim() === "" ? undefined : goal.trim() }),
     onSuccess: (note) => {
       setBody("");
       setGoal("");
-      setError(null);
+      setErrors({});
       onSaved(note);
     },
     onError: (err) => {
       const fields = err instanceof ApiError ? err.fields : {};
-      const field = "goalAgreed" in fields ? "goal" : "body";
-      setError({ field, message: err instanceof ApiError ? err.message : "The note could not be saved." });
-      (field === "goal" ? goalRef : bodyRef).current?.focus();
+      const message = err instanceof ApiError ? err.message : "The note could not be saved.";
+      const next = "goalAgreed" in fields ? { goal: message } : { body: message };
+      setErrors(next);
+      focusFirst(next);
     },
   });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (body.trim() === "") {
-      setError({ field: "body", message: "Write what was discussed before you save." });
-      bodyRef.current?.focus();
-    } else if (body.trim().length > BODY_MAX) {
-      setError({ field: "body", message: `The note can have at most ${BODY_MAX} characters.` });
-      bodyRef.current?.focus();
-    } else if (goal.trim().length > GOAL_MAX) {
-      setError({ field: "goal", message: `The goal can have at most ${GOAL_MAX} characters.` });
-      goalRef.current?.focus();
-    } else {
-      setError(null);
-      save.mutate();
-    }
+    // Check both fields, so a student of two mistakes sees both messages.
+    const next: { body?: string; goal?: string } = {};
+    if (body.trim() === "") next.body = "Write what was discussed before you save.";
+    else if (body.trim().length > BODY_MAX) next.body = `The note can have at most ${BODY_MAX} characters.`;
+    if (goal.trim().length > GOAL_MAX) next.goal = `The goal can have at most ${GOAL_MAX} characters.`;
+    setErrors(next);
+    if (next.body || next.goal) focusFirst(next);
+    else save.mutate();
   };
 
   return (
@@ -181,12 +187,12 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
             rows={5}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            aria-invalid={error?.field === "body"}
-            aria-describedby={error?.field === "body" ? "note-error" : undefined}
+            aria-invalid={errors.body ? true : undefined}
+            aria-describedby={errors.body ? "note-body-error" : undefined}
           />
-          {error?.field === "body" && (
-            <p id="note-error" role="alert" className="field-error">
-              {error.message}
+          {errors.body && (
+            <p id="note-body-error" role="alert" className="field-error">
+              {errors.body}
             </p>
           )}
         </div>
@@ -198,15 +204,15 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
             className="input"
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
-            aria-invalid={error?.field === "goal"}
-            aria-describedby={error?.field === "goal" ? "note-error note-goal-count" : "note-goal-count"}
+            aria-invalid={errors.goal ? true : undefined}
+            aria-describedby={errors.goal ? "note-goal-error note-goal-count" : "note-goal-count"}
           />
           <span id="note-goal-count">
             {goal.length} of {GOAL_MAX} characters
           </span>
-          {error?.field === "goal" && (
-            <p id="note-error" role="alert" className="field-error">
-              {error.message}
+          {errors.goal && (
+            <p id="note-goal-error" role="alert" className="field-error">
+              {errors.goal}
             </p>
           )}
         </div>

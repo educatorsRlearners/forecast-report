@@ -76,7 +76,8 @@ test("the report works from the keyboard and refuses a student", async ({ page, 
   await add.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
-  await expect(page.getByRole("dialog")).toBeFocused();
+  // Focus opens on the first field, so the instructor can type straight away.
+  await expect(page.getByLabel("What was discussed and what support was offered")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();

@@ -44,7 +44,7 @@ export function Resources() {
         ) : (
           <ul className="resource-list">
             {suggestedByInstructor.map((r) => (
-              <ResourceCard key={r.id} resource={r} note={r.message && `Message from your instructor: ${r.message}`} />
+              <ResourceCard key={r.id} resource={r} headingLevel={3} note={r.message && `Message from your instructor: ${r.message}`} />
             ))}
           </ul>
         )}

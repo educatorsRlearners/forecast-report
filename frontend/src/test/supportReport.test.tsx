@@ -118,6 +118,38 @@ describe("support report", () => {
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Goal agreed (optional)"));
   });
 
+  it("puts a unit on every value in the last six weeks", async () => {
+    api();
+    renderApp(URL_, { token: "i1" });
+    const table = await screen.findByRole("table", { name: /Factors for Dara/ });
+    expect(within(table).getByText("Week 10: 70%; Week 11: 70.9%")).toBeVisible();
+    expect(within(table).getByText("Week 11: no entry")).toBeVisible();
+  });
+
+  it("opens the note dialog with focus on the first field", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+    await waitFor(() => expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus());
+  });
+
+  it("shows both note errors at once and focuses the first", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByLabelText("Goal agreed (optional)"));
+    await user.paste("g".repeat(141));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
+    expect(within(dialog).getByText("The goal can have at most 140 characters.")).toBeVisible();
+    expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus();
+    expect(await axeViolations()).toEqual([]);
+  });
+
   it("marks a goal met for the author only", async () => {
     const user = userEvent.setup();
     api({ notes: [note("n3", { goalAgreed: "Hand in 2 tasks" }), note("n4", { authorName: "Instructor", goalAgreed: "Other goal" })] });

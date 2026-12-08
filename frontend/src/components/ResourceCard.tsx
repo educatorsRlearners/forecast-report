@@ -1,7 +1,19 @@
 import type { ResourceView } from "../api/resources";
 
 /** One resource: name, description and the practical details. A detail that is empty is left out. */
-export function ResourceCard({ resource, note, date }: { resource: ResourceView; note?: string | null; date?: string }) {
+export function ResourceCard({
+  resource,
+  note,
+  date,
+  headingLevel = 4,
+}: {
+  resource: ResourceView;
+  note?: string | null;
+  date?: string;
+  /** The card name is one level below the heading above it: 3 under an h2, 4 under an h3. */
+  headingLevel?: 3 | 4;
+}) {
+  const Name = headingLevel === 3 ? "h3" : "h4";
   const details: [string, string][] = [
     ["Where", resource.location],
     ["Hours", resource.hours],
@@ -11,7 +23,7 @@ export function ResourceCard({ resource, note, date }: { resource: ResourceView;
   ];
   return (
     <li className="card stack resource-card">
-      <h4 className="card-title">{resource.name}</h4>
+      <Name className="card-title">{resource.name}</Name>
       {date && <p className="text-note">Referred on {date}</p>}
       {note && <p>{note}</p>}
       <p>{resource.description}</p>
