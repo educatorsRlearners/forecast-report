@@ -1,12 +1,23 @@
 import type { SupportLevel } from "../api/support";
+import { Tooltip } from "../ui";
 
 // A level is never conveyed by colour alone: the chip always carries its text and its code.
-export function LevelChip({ level }: { level: SupportLevel | null }) {
+// The tooltip repeats the legend rule. Chips in tables are not tab stops (30 students would add 30), so only
+// a chip outside a table passes `focusable`. The legend itself shows the rule beside each chip, so it passes `tooltip={false}`.
+export function LevelChip({ level, focusable = false, tooltip = true }: { level: SupportLevel | null; focusable?: boolean; tooltip?: boolean }) {
   if (level === null) return <span>No level</span>;
-  return (
-    <span className={`tag level-chip level-${level.key}`}>
+  const className = `tag level-chip level-${level.key}`;
+  const body = (
+    <>
       {level.label} <span className="level-code">({level.code})</span>
-    </span>
+    </>
+  );
+  const text = LEVEL_LEGEND.find((entry) => entry.level.key === level.key)?.text;
+  if (!tooltip || !text) return <span className={className}>{body}</span>;
+  return (
+    <Tooltip content={text} className={className} focusable={focusable}>
+      {body}
+    </Tooltip>
   );
 }
 
@@ -48,7 +59,7 @@ export function LevelLegend() {
       <ul className="plain-list">
         {LEVEL_LEGEND.map(({ level, text }) => (
           <li key={level.key}>
-            <LevelChip level={level} /> {text}
+            <LevelChip level={level} tooltip={false} /> {text}
           </li>
         ))}
       </ul>
