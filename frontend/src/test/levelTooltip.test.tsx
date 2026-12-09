@@ -53,6 +53,7 @@ describe("level tooltip", () => {
     const user = userEvent.setup();
     const outer = vi.fn();
     render(
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions
       <div onKeyDown={outer}>
         <button type="button">Before</button>
         <LevelChip level={LEVEL_LEGEND[0].level} />

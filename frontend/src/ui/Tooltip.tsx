@@ -23,7 +23,10 @@ const MARGIN = 8;
  */
 export function Tooltip({ content, className, focusable = false, children }: TooltipProps) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  // The tooltip is open for one text; a changed text (the chip re-rendered for another level) leaves it closed.
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const open = openFor === content;
+  const setOpen = useCallback((next: boolean) => setOpenFor(next ? content : null), [content]);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
@@ -58,8 +61,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [open]);
-  useEffect(() => setOpen(false), [content]);
+  }, [open, setOpen]);
 
   // Place below the trigger, flip above when there is no room, and keep inside the viewport.
   const place = useCallback(() => {
@@ -76,7 +78,6 @@ export function Tooltip({ content, className, focusable = false, children }: Too
   }, []);
   useLayoutEffect(() => {
     if (open) place();
-    else setPos(null);
   }, [open, place]);
 
   return (
@@ -84,6 +85,8 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       ref={triggerRef}
       className={className}
       aria-describedby={open ? id : undefined}
+      // A focusable trigger is a deliberate single tab stop: it opens the tooltip for keyboard users.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={focusable ? 0 : undefined}
       onMouseEnter={() => show(SHOW_DELAY_MS)}
       onMouseLeave={() => hide(HIDE_DELAY_MS)}
@@ -98,7 +101,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
             id={id}
             role="tooltip"
             className="tooltip"
-            style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? "visible" : "hidden" }}
+            style={{ top: pos?.top ?? 0, left: pos?.left ?? 0 }}
             onMouseEnter={clear}
             onMouseLeave={() => hide(HIDE_DELAY_MS)}
           >
