@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { addNote, getSupportReport, markGoalMet } from "../api/support";
 import type { ReportNote, SupportReport as Report } from "../api/support";
 import { useAuth } from "../auth/AuthContext";
-import { LevelChip, WorkloadChip } from "../components/LevelChip";
+import { LevelChip, LevelLegend, LevelLegendLink, WorkloadChip } from "../components/LevelChip";
 import { PageHeading } from "../components/PageHeading";
 import { FocusToggle } from "../components/FocusToggle";
 import { ReferralPanel } from "../components/ReferralPanel";
@@ -312,6 +312,7 @@ export function SupportReport({ studentId }: { studentId: string }) {
             <p>
               Support level: <LevelChip level={data.level ?? null} focusable />
             </p>
+            <LevelLegendLink />
             <p>Focus area: {data.focusText}</p>
             {data.focusArea && <p>Goal: {data.focusArea.goal}</p>}
             {data.moveUp && <p>What would move it up a level: {data.moveUp}</p>}
@@ -362,6 +363,8 @@ export function SupportReport({ studentId }: { studentId: string }) {
           </section>
 
           <ReferralPanel classId={classId} studentId={studentId} />
+
+          <LevelLegend />
 
           <p className="text-note">{CAPTION}</p>
 

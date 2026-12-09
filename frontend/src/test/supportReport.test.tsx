@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LEVEL_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
 import { json, mockApi, renderApp } from "./harness";
@@ -51,7 +52,7 @@ describe("support report", () => {
     renderApp(URL_, { token: "i1" });
     await screen.findByRole("heading", { level: 1, name: "Support report: Dara Whitfield" });
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Summary, week 11", "Factors", "Context", "History", "Notes", "Referrals"]);
+    expect(headings).toEqual(["Summary, week 11", "Factors", "Context", "History", "Notes", "Referrals", "Support levels"]);
     expect(screen.getByText("Focus area: Work handed in")).toBeVisible();
     expect(screen.getByText(/Attendance back to 70% would move this/)).toBeVisible();
     const table = screen.getByRole("table", { name: /Factors for Dara/ });
@@ -149,5 +150,103 @@ describe("support report", () => {
     api();
     renderApp(URL_, { token: "s01" });
     await screen.findByRole("heading", { level: 1, name: "My progress" });
+  });
+
+  describe("legend link", () => {
+    const LINK = "What the support levels mean";
+    const expectOne = () => {
+      expect(screen.getAllByRole("link", { name: LINK })).toHaveLength(1);
+      expect(screen.getAllByRole("heading", { level: 2, name: "Support levels" })).toHaveLength(1);
+      const legend = screen.getByRole("region", { name: "Support levels" });
+      expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+        LEVEL_LEGEND.map(({ level, text }) => `${level.label} (${level.code}) ${text}`),
+      );
+    };
+    const expectNone = () => {
+      expect(screen.queryByRole("link", { name: LINK })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Support levels" })).toBeNull();
+    };
+
+    it("sits after the Support level line, with the legend after referrals and before the caption", async () => {
+      api();
+      renderApp(URL_, { token: "i1" });
+      await screen.findByText("No referrals yet");
+      expectOne();
+      const link = screen.getByRole("link", { name: LINK });
+      const levelLine = screen.getByText(/^Support level:/);
+      expect(levelLine.nextElementSibling).toBe(link.parentElement);
+      expect(link.parentElement?.tagName).toBe("P");
+      const legend = screen.getByRole("region", { name: "Support levels" });
+      const referrals = screen.getByRole("heading", { level: 2, name: "Referrals" }).closest("section") as HTMLElement;
+      expect(referrals.nextElementSibling).toBe(legend);
+      expect(legend.nextElementSibling).toHaveTextContent(/not a prediction about the student/);
+      expect(await axeViolations()).toEqual([]);
+    });
+
+    it("orders the header chip then the link, and focuses the heading on Enter without touching the URL", async () => {
+      const user = userEvent.setup();
+      api();
+      renderApp(URL_, { token: "i1" });
+      await screen.findByText("No referrals yet");
+      const chip = screen.getByText(/^Support level:/).querySelector(".level-chip") as HTMLElement;
+      chip.focus();
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(LEVEL_LEGEND[2].text);
+      await user.tab();
+      const link = screen.getByRole("link", { name: LINK });
+      expect(link).toHaveFocus();
+      const before = { href: window.location.href, length: window.history.length };
+      await user.keyboard("{Enter}");
+      const heading = screen.getByRole("heading", { level: 2, name: "Support levels" });
+      expect(document.activeElement).toBe(heading);
+      expect(window.location.href).toBe(before.href);
+      expect(window.history.length).toBe(before.length);
+      await user.tab();
+      expect(document.getElementById("main")?.contains(document.activeElement)).toBe(false);
+    });
+
+    it("keeps History chips and the legend heading out of the tab order", async () => {
+      const user = userEvent.setup();
+      api();
+      renderApp(URL_, { token: "i1" });
+      await screen.findByText("No referrals yet");
+      const history = screen.getByRole("table", { name: /week by week/ });
+      const chip = within(history).getAllByText("Support recommended")[0].closest(".level-chip") as HTMLElement;
+      expect(chip).not.toHaveAttribute("tabindex");
+      await user.hover(chip);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(LEVEL_LEGEND[2].text);
+      const heading = screen.getByRole("heading", { level: 2, name: "Support levels" });
+      expect(heading).toHaveAttribute("tabindex", "-1");
+      for (let i = 0; i < 40; i++) {
+        await user.tab();
+        expect(document.activeElement).not.toBe(heading);
+      }
+    });
+
+    it("shows for a null level", async () => {
+      api({ report: () => json({ ...REPORT, level: null, notes: [] }) });
+      renderApp(URL_, { token: "i1" });
+      expect(await screen.findByText("No level")).toBeVisible();
+      expectOne();
+    });
+
+    it("is absent while loading, on a load error and on the 403 state", async () => {
+      api({ report: () => new Promise<Response>(() => {}) as unknown as Response });
+      renderApp(URL_, { token: "i1" });
+      await screen.findByRole("heading", { level: 1, name: "Support report" });
+      expect(screen.getByRole("status")).toHaveTextContent("Loading");
+      expectNone();
+      cleanup();
+      vi.unstubAllGlobals();
+      api({ report: () => json({ message: "boom" }, 500) });
+      renderApp(URL_, { token: "i1" });
+      await screen.findByText("The support report could not be loaded.");
+      expectNone();
+      cleanup();
+      vi.unstubAllGlobals();
+      api({ report: () => json({ message: "Instructor only." }, 403) });
+      renderApp(URL_, { token: "i1" });
+      await screen.findByText("This page is for instructors.");
+      expectNone();
+    });
   });
 });
