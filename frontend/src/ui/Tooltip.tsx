@@ -15,6 +15,7 @@ const SHOW_DELAY_MS = 300;
 const HIDE_DELAY_MS = 150;
 const GAP = 4;
 const MARGIN = 8;
+const MAX_WIDTH = 320;
 
 /**
  * A hover tooltip that meets WCAG 1.4.13: hoverable (the pointer can move onto it), persistent
@@ -27,7 +28,6 @@ export function Tooltip({ content, className, focusable = false, children }: Too
   const [openFor, setOpenFor] = useState<string | null>(null);
   const open = openFor === content;
   const setOpen = useCallback((next: boolean) => setOpenFor(next ? content : null), [content]);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -63,18 +63,41 @@ export function Tooltip({ content, className, focusable = false, children }: Too
     };
   }, [open, setOpen]);
 
-  // Place below the trigger, flip above when there is no room, and keep inside the viewport.
+  // Place to the side of the trigger's cell (right, else left) and clear of its row: above the row, or below
+  // it when there is no room above. Then the pointer moving down a column never lands on the tooltip, a
+  // chip in the next row is not covered, and the trigger's own row text stays readable. Only when neither
+  // side has room (a narrow screen) does it sit above or below the chip itself. The width is measured once
+  // at the left edge and then fixed, so the text cannot re-wrap after the move.
   const place = useCallback(() => {
     const trigger = triggerRef.current;
     const tip = tipRef.current;
     if (!trigger || !tip) return;
     const t = trigger.getBoundingClientRect();
-    const w = tip.offsetWidth;
+    const cell = trigger.closest("td, th")?.getBoundingClientRect();
+    const row = trigger.closest("tr")?.getBoundingClientRect() ?? t;
+    const rightEdge = Math.max(t.right, cell?.right ?? t.right);
+    const leftEdge = Math.min(t.left, cell?.left ?? t.left);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    tip.style.width = "";
+    tip.style.left = "0";
+    tip.style.maxWidth = `${Math.min(MAX_WIDTH, vw - 2 * MARGIN)}px`;
+    const w = Math.ceil(tip.getBoundingClientRect().width);
     const h = tip.offsetHeight;
-    const below = t.bottom + GAP;
-    const top = below + h + MARGIN > window.innerHeight && t.top - GAP - h >= MARGIN ? t.top - GAP - h : below;
-    const left = Math.max(MARGIN, Math.min(t.left, window.innerWidth - w - MARGIN));
-    setPos({ top, left });
+    const clampTop = (y: number) => Math.max(MARGIN, Math.min(y, vh - h - MARGIN));
+    const clampLeft = (x: number) => Math.max(MARGIN, Math.min(x, vw - w - MARGIN));
+    const apply = (top: number, left: number) => {
+      tip.style.width = `${w}px`;
+      tip.style.top = `${top}px`;
+      tip.style.left = `${left}px`;
+    };
+    const sideTop = row.top - GAP - h >= MARGIN ? row.top - GAP - h : clampTop(row.bottom + GAP);
+    if (rightEdge + GAP + w + MARGIN <= vw) apply(sideTop, rightEdge + GAP);
+    else if (leftEdge - GAP - w >= MARGIN) apply(sideTop, leftEdge - GAP - w);
+    else {
+      const above = t.top - GAP - h >= MARGIN;
+      apply(above ? t.top - GAP - h : t.bottom + GAP, clampLeft(t.left));
+    }
   }, []);
   useLayoutEffect(() => {
     if (open) place();
@@ -86,7 +109,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       className={className}
       aria-describedby={open ? id : undefined}
       // A focusable trigger is a deliberate single tab stop: it opens the tooltip for keyboard users.
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      role={focusable ? "note" : undefined}
       tabIndex={focusable ? 0 : undefined}
       onMouseEnter={() => show(SHOW_DELAY_MS)}
       onMouseLeave={() => hide(HIDE_DELAY_MS)}
@@ -101,7 +124,6 @@ export function Tooltip({ content, className, focusable = false, children }: Too
             id={id}
             role="tooltip"
             className="tooltip"
-            style={{ top: pos?.top ?? 0, left: pos?.left ?? 0 }}
             onMouseEnter={clear}
             onMouseLeave={() => hide(HIDE_DELAY_MS)}
           >

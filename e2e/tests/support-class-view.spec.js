@@ -138,3 +138,39 @@ test("a level chip explains its rule on hover; table chips are not tab stops; th
   await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect(header).toBeFocused();
 });
+
+test("the level tooltip never covers a chip in an adjacent row, and stays 8 px inside a 360 px screen", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  const rows = page.getByRole("table", { name: /every student/ }).locator("tbody tr");
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const index of [0, 5, 23]) {
+    const row = rows.nth(index);
+    await row.scrollIntoViewIfNeeded();
+    await row.locator(".level-chip").first().hover();
+    const tip = page.getByRole("tooltip");
+    await expect(tip).toBeVisible();
+    const tipBox = await tip.boundingBox();
+    // Every level chip (the Support level column; the workload chips are a different column) and the hovered row.
+    const boxes = await page.getByRole("table", { name: /every student/ }).evaluate((table) => {
+      const col = [...table.querySelectorAll("thead th")].findIndex((th) => /Support level/.test(th.textContent));
+      return [...table.querySelectorAll("tbody tr")].map((tr) => {
+        const r = tr.children[col].querySelector(".level-chip").getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      });
+    });
+    for (const chip of boxes) expect(overlaps(tipBox, chip), `row ${index}: tooltip overlaps a level chip`).toBe(false);
+    const rowBox = await row.boundingBox();
+    expect(overlaps(tipBox, rowBox), `row ${index}: tooltip covers its own row`).toBe(false);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.reload();
+  await expect(rowHeaders(page)).toHaveCount(24);
+  await rows.nth(2).locator(".level-chip").first().hover();
+  const box = await page.getByRole("tooltip").boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(360 - 8);
+});
