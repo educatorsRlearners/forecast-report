@@ -2,7 +2,7 @@ import axe from "axe-core";
 
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-const describe = (violations: axe.Result[]) => violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`);
+const listViolations = (violations: axe.Result[]) => violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`);
 
 /**
  * Run axe-core over the container with the WCAG 2.0, 2.1 and 2.2 A and AA rules.
@@ -15,7 +15,7 @@ export async function axeViolations(root: Element = document.body) {
     runOnly: { type: "tag", values: WCAG_TAGS },
     rules: { "color-contrast": { enabled: false } },
   });
-  return describe(results.violations);
+  return listViolations(results.violations);
 }
 
 /**
@@ -23,5 +23,5 @@ export async function axeViolations(root: Element = document.body) {
  * use this where a page's heading outline is under test (#198). #201 makes it part of the default run.
  */
 export async function headingOrderViolations(root: Element = document.body) {
-  return describe((await axe.run(root, { runOnly: { type: "rule", values: ["heading-order"] } })).violations);
+  return listViolations((await axe.run(root, { runOnly: { type: "rule", values: ["heading-order"] } })).violations);
 }

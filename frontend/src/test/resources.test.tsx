@@ -159,7 +159,7 @@ function renderComponent(ui: React.ReactElement) {
 }
 
 describe("referral panel (instructor)", () => {
-  function referralApi(opts: { referrals?: unknown[]; post?: (body: Record<string, unknown>) => Response } = {}) {
+  function referralApi(opts: { referrals?: unknown[]; post?: (body: Record<string, unknown>) => Response | Promise<Response> } = {}) {
     let list = opts.referrals ?? [];
     const posts: Record<string, unknown>[] = [];
     mockApi(undefined, (url, init) => {
@@ -256,7 +256,7 @@ describe("referral panel (instructor)", () => {
     ["a network failure", () => Promise.reject(new TypeError("Failed to fetch")), "The server could not be reached."],
   ])("shows %s beside the picker, announces it and focuses the first checkbox, sending once", async (_, post, text) => {
     const user = userEvent.setup();
-    const posts = referralApi({ post: post as () => Response });
+    const posts = referralApi({ post });
     renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
     await screen.findByText("No referrals yet");
     await user.click(screen.getByRole("checkbox", { name: "Library and research help" }));
