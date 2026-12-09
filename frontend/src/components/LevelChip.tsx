@@ -34,7 +34,7 @@ export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: 
 
 const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
 
-// Narrow enough to fit over the chip-free Focus area column beside the class view's Weekly hours column (#195).
+// Narrow enough to fit over the chip-free Focus area column beside the class view's Weekly hours column (issue 195).
 const WORKLOAD_TIP_WIDTH = 220;
 
 // An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
