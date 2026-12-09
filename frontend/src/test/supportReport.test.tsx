@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
-import { axeViolations } from "./axe";
+import { axeViolations, headingOrderViolations } from "./axe";
 import { LEGEND_LINK, expectLegend, expectNotTabbedTo, json, mockApi, renderApp } from "./harness";
 
 const LEVEL = { key: "support_recommended", label: "Support recommended", code: "-" };
@@ -31,10 +31,11 @@ const REPORT = {
   referrals: [],
 };
 
-function api(over: { notes?: unknown[]; report?: () => Response | Promise<Response>; post?: (body: Record<string, string>) => Response; patch?: () => Response } = {}) {
+function api(over: { notes?: unknown[]; referrals?: unknown[]; report?: () => Response | Promise<Response>; post?: (body: Record<string, string>) => Response; patch?: () => Response } = {}) {
   return mockApi(undefined, async (url, init) => {
     if (url.pathname === "/classes/c1/students/s04/support") return over.report?.() ?? json({ ...REPORT, notes: over.notes ?? [] });
-    if (url.pathname === "/classes/c1/resources" || url.pathname === "/classes/c1/students/s04/referrals") return json([]);
+    if (url.pathname === "/classes/c1/resources") return json([]);
+    if (url.pathname === "/classes/c1/students/s04/referrals") return json(over.referrals ?? []);
     if (url.pathname === "/classes/c1/settings") return json({ show_focus: false });
     if (url.pathname === "/classes/c1/students/s04/notes" && init?.method === "POST")
       return over.post?.(JSON.parse(String(init.body))) ?? json(note("n3", JSON.parse(String(init.body))), 201);
@@ -119,26 +120,43 @@ describe("support report", () => {
     expect(document.activeElement).toBe(within(dialog).getByLabelText("Goal agreed (optional)"));
   });
 
-  it("puts a unit on every value in the last six weeks", async () => {
-    api();
+  it("puts a unit on every value in the last six weeks, and 0 is a value, not a gap", async () => {
+    const factors = [
+      ...REPORT.factors,
+      factor("attendance", "Attendance", "missed classes", "needs_support", 0, "%", [{ week: 10, value: 0 }, { week: 11, value: null }]),
+      factor("on_time", "On time", "late work", "on_track", 3, "tasks on time", [{ week: 10, value: 3 }, { week: 11, value: 0 }]),
+    ];
+    api({ report: () => json({ ...REPORT, factors }) });
     renderApp(URL_, { token: "i1" });
     const table = await screen.findByRole("table", { name: /Factors for Dara/ });
     expect(within(table).getByText("Week 10: 70%; Week 11: 70.9%")).toBeVisible();
     expect(within(table).getByText("Week 11: no entry")).toBeVisible();
+    expect(within(table).getByText("Week 10: 0%; Week 11: no entry")).toBeVisible();
+    expect(within(table).getByText("Week 10: 3 tasks on time; Week 11: 0 tasks on time")).toBeVisible();
+    // The Value column reads as before.
+    expect(within(table).getByRole("row", { name: /^Work handed in/ })).toHaveTextContent("70.9%");
+    expect(within(table).getByRole("row", { name: /^Attendance/ })).toHaveTextContent("0%");
+    expect(within(table).getByRole("row", { name: /^On time/ })).toHaveTextContent("3 tasks on time");
+    expect(within(table).getByRole("row", { name: /^Manageable workload/ })).toHaveTextContent("Not reported");
   });
 
-  it("opens the note dialog with focus on the first field", async () => {
+  it("opens the note dialog with focus on the first field, every time", async () => {
     const user = userEvent.setup();
     api();
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
-    await waitFor(() => expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus());
+    const add = await screen.findByRole("button", { name: "Add a note" });
+    for (let i = 0; i < 2; i++) {
+      await user.click(add);
+      const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+      await waitFor(() => expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus());
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
   });
 
   it("shows both note errors at once and focuses the first", async () => {
     const user = userEvent.setup();
-    api();
+    const fetchMock = api();
     renderApp(URL_, { token: "i1" });
     await user.click(await screen.findByRole("button", { name: "Add a note" }));
     const dialog = await screen.findByRole("dialog");
@@ -147,8 +165,69 @@ describe("support report", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
     expect(within(dialog).getByText("The goal can have at most 140 characters.")).toBeVisible();
-    expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus();
+    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
+    const goal = within(dialog).getByLabelText("Goal agreed (optional)");
+    expect(body).toHaveFocus();
+    expect(body).toHaveAttribute("aria-invalid", "true");
+    expect(body).toHaveAccessibleDescription("Write what was discussed before you save.");
+    expect(goal).toHaveAttribute("aria-invalid", "true");
+    expect(goal).toHaveAccessibleDescription(/^The goal can have at most 140 characters\./);
     expect(await axeViolations()).toEqual([]);
+
+    // Fixing both fields clears both messages and saves the note.
+    await user.type(body, "Talked");
+    await user.clear(goal);
+    await user.type(goal, "Hand in 2 tasks");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body))).toEqual({ body: "Talked", goalAgreed: "Hand in 2 tasks" });
+  });
+
+  it("with a valid note and a long goal, shows only the goal message and focuses the goal", async () => {
+    const user = userEvent.setup();
+    const fetchMock = api();
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog");
+    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
+    const goal = within(dialog).getByLabelText("Goal agreed (optional)");
+    await user.type(body, "Talked");
+    await user.click(goal);
+    await user.paste("g".repeat(141));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("The goal can have at most 140 characters.")).toBeVisible();
+    expect(within(dialog).queryByText("Write what was discussed before you save.")).toBeNull();
+    expect(goal).toHaveFocus();
+    expect(goal).toHaveAttribute("aria-invalid", "true");
+    expect(body).not.toHaveAttribute("aria-invalid");
+    expect(body).not.toHaveAttribute("aria-describedby");
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("shows a server refusal that names no field under the note and focuses the note", async () => {
+    const user = userEvent.setup();
+    api({ post: () => json({ message: "The note could not be saved for this student." }, 422) });
+    renderApp(URL_, { token: "i1" });
+    await user.click(await screen.findByRole("button", { name: "Add a note" }));
+    const dialog = await screen.findByRole("dialog");
+    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
+    await user.type(body, "Talked");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("The note could not be saved for this student.")).toBeVisible();
+    expect(body).toHaveFocus();
+    expect(body).toHaveAccessibleDescription("The note could not be saved for this student.");
+    expect(within(dialog).getByLabelText("Goal agreed (optional)")).not.toHaveAttribute("aria-invalid");
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("keeps heading levels in order with a referral listed", async () => {
+    const resource = { id: "c1-r-tutoring", name: "Free tutoring centre", category: "Academic support", description: "Help.", location: "", link: "", hours: "", contact: "", cost: "", audience: "" };
+    api({ notes: [note("n2")], referrals: [{ id: "r1", class_id: "c1", student_id: "s04", resource, message: "Try it", created_at: "2026-02-02T09:00:00Z" }] });
+    renderApp(URL_, { token: "i1" });
+    const list = await screen.findByRole("list", { name: "Referrals so far" });
+    expect(within(list).getByRole("heading", { level: 3, name: "Free tutoring centre" })).toBeVisible();
+    expect(await headingOrderViolations()).toEqual([]);
   });
 
   it("marks a goal met for the author only", async () => {
