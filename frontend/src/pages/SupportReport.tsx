@@ -310,7 +310,7 @@ export function SupportReport({ studentId }: { studentId: string }) {
           <section aria-labelledby="summary-heading" className="stack">
             <h2 id="summary-heading">Summary, week {data.week}</h2>
             <p>
-              Support level: <LevelChip level={data.level ?? null} />
+              Support level: <LevelChip level={data.level ?? null} focusable />
             </p>
             <p>Focus area: {data.focusText}</p>
             {data.focusArea && <p>Goal: {data.focusArea.goal}</p>}

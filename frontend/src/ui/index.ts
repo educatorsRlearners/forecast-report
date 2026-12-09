@@ -6,3 +6,5 @@ export { Menu } from "./Menu";
 export type { MenuEntry, MenuProps } from "./Menu";
 export { Tabs } from "./Tabs";
 export type { TabItem, TabsProps } from "./Tabs";
+export { Tooltip } from "./Tooltip";
+export type { TooltipProps } from "./Tooltip";
