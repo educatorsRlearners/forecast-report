@@ -81,3 +81,28 @@ test("the report works from the keyboard and refuses a student", async ({ page, 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
 });
+
+// #194: keyboard-only, the header chip is one tab stop, the legend link the next, and Enter focuses the legend.
+test("the report links to the support levels legend from the keyboard alone", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto(DARA);
+  await expect(page.getByRole("heading", { level: 1, name: "Support report: Dara Whitfield" })).toBeVisible();
+  const link = page.getByRole("link", { name: "What the support levels mean" });
+  await expect(link).toHaveCount(1);
+  const heading = page.getByRole("heading", { level: 2, name: "Support levels" });
+  await expect(heading).toHaveCount(1);
+  const chip = page.locator("p", { hasText: /^Support level:/ }).locator(".level-chip");
+  const url = page.url();
+  const history = await page.evaluate(() => window.history.length);
+  for (let i = 0; i < 20 && !(await chip.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(chip).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  expect(page.url()).toBe(url);
+  expect(await page.evaluate(() => window.history.length)).toBe(history);
+  await expect(page.getByRole("region", { name: "Support levels" }).getByRole("listitem")).toHaveCount(4);
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report with the legend focused" });
+});
