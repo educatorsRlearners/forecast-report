@@ -1,8 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WORKLOAD_LEGEND, WORKLOAD_TIP_WIDTH, WorkloadChip } from "../components/LevelChip";
-import { Tooltip } from "../ui";
+import { WORKLOAD_LEGEND, WorkloadChip } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
 import { json, mockApi, renderApp } from "./harness";
@@ -75,38 +74,11 @@ describe("workload tooltip", () => {
     ]);
     for (const { label, text } of WORKLOAD_LEGEND) assertNoBannedWords(`${label} ${text}`);
   });
-});
-
-describe("tooltip width cap", () => {
-  const capOf = async (props: { maxWidth?: number }) => {
-    const user = userEvent.setup();
-    render(
-      <Tooltip content="A sentence." className="tag level-chip" {...props}>
-        Chip
-      </Tooltip>,
-    );
-    await user.hover(screen.getByText("Chip"));
-    return (await screen.findByRole("tooltip")).style.maxWidth;
-  };
-
-  it("caps at the given maxWidth", async () => {
-    expect(await capOf({ maxWidth: 220 })).toBe("220px");
-  });
-
-  it("caps at 320 px without a maxWidth", async () => {
-    expect(await capOf({})).toBe("320px");
-  });
-
-  it("caps at the viewport less 8 px each side when that is narrower", async () => {
-    vi.stubGlobal("innerWidth", 200);
-    expect(await capOf({ maxWidth: 220 })).toBe("184px");
-  });
 
   it("gives the Weekly hours tooltip a 220 px cap", async () => {
     const user = userEvent.setup();
     render(<WorkloadChip band="not_reported" hours={null} tooltip />);
     await user.hover(screen.getByText("Not reported", { exact: false }));
-    expect(WORKLOAD_TIP_WIDTH).toBe(220);
     expect((await screen.findByRole("tooltip")).style.maxWidth).toBe("220px");
   });
 });

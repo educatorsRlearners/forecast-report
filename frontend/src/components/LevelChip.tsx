@@ -34,9 +34,8 @@ export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: 
 
 const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
 
-// The Weekly hours column sits near the right edge, and only the Focus area column to its left is free of chips:
-// a tooltip this narrow fits over it, so it never covers a level chip in the rows around it.
-export const WORKLOAD_TIP_WIDTH = 220;
+// Narrow enough to fit over the chip-free Focus area column beside the class view's Weekly hours column (#195).
+const WORKLOAD_TIP_WIDTH = 220;
 
 // An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
 // report's Factors table reuses this chip for every factor's band, where the workload sentence would be wrong.
