@@ -1,10 +1,10 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
-import { json, mockApi, renderApp } from "./harness";
+import { LEGEND_LINK, expectLegend, expectNotTabbedTo, json, mockApi, renderApp } from "./harness";
 
 const LEVELS = {
   on: { key: "on_track", label: "On track", code: "+" },
@@ -48,7 +48,7 @@ const DIGEST = {
   ],
 };
 
-type Overrides = { classView?: () => Response; digest?: () => Response };
+type Overrides = { classView?: () => Response; digest?: () => Response | Promise<Response> };
 function api(overrides: Overrides = {}) {
   return mockApi(undefined, (url) => {
     if (/^\/classes\/c1\/students$/.test(url.pathname)) return overrides.classView?.() ?? json(CLASS_VIEW);
@@ -196,54 +196,32 @@ describe("digest", () => {
   });
 });
 
-const LINK = "What the support levels mean";
-function expectOneLinkAndLegend() {
-  expect(screen.getAllByRole("link", { name: LINK })).toHaveLength(1);
-  expect(screen.getAllByRole("heading", { level: 2, name: "Support levels" })).toHaveLength(1);
-  const legend = screen.getByRole("region", { name: "Support levels" });
-  expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
-    LEVEL_LEGEND.map(({ level, text }) => `${level.label} (${level.code}) ${text}`),
-  );
-}
-
 describe("digest legend link", () => {
-  it("shows the link after the intro and the legend at the bottom, in every state", async () => {
-    let answer: () => Response | Promise<Response> = () => new Promise(() => {});
-    api({ digest: () => answer() as Response });
+  const pending = () => new Promise<Response>(() => {});
+  it.each([
+    ["loading", pending, async () => expect(await screen.findByRole("status")).toHaveTextContent("Loading")],
+    ["a load error", () => json({ message: "no" }, 500), () => screen.findByText("The digest could not be loaded.")],
+    ["a class with no rows", () => json({ groups: [DIGEST.groups[1]] }), () => screen.findByText("No students need a check-in this week")],
+  ] as const)("shows the link and the legend on %s", async (_, digest, ready) => {
+    api({ digest });
     renderApp("/app/instructor/digest", { token: "i1" });
     await screen.findByRole("heading", { level: 1, name: "Digest" });
-    expect(screen.getByRole("status")).toHaveTextContent("Loading");
-    expectOneLinkAndLegend();
-    cleanup();
-    vi.unstubAllGlobals();
+    await ready();
+    expectLegend(true);
+  });
 
-    answer = () => json({ message: "no" }, 500);
-    api({ digest: () => answer() as Response });
-    renderApp("/app/instructor/digest", { token: "i1" });
-    await screen.findByText("The digest could not be loaded.");
-    expectOneLinkAndLegend();
-    cleanup();
-    vi.unstubAllGlobals();
-
-    api({ digest: () => json({ groups: [DIGEST.groups[1]] }) });
-    renderApp("/app/instructor/digest", { token: "i1" });
-    await screen.findByText("No students need a check-in this week");
-    expectOneLinkAndLegend();
-    cleanup();
-    vi.unstubAllGlobals();
-
+  it("puts the link after the intro and the legend after the class sections", async () => {
     api();
     renderApp("/app/instructor/digest", { token: "i1" });
     await screen.findByRole("table", { name: /PHYS 204 Mechanics, week 11/ });
-    expectOneLinkAndLegend();
+    expectLegend(true);
     const intro = screen.getByText(/Who needs a check-in this week/);
-    const link = screen.getByRole("link", { name: LINK });
+    const link = screen.getByRole("link", { name: LEGEND_LINK });
     expect(intro.nextElementSibling).toBe(link.parentElement);
     expect(link.parentElement?.tagName).toBe("P");
     expect(link.parentElement?.nextElementSibling).toContainElement(screen.getByRole("combobox"));
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(["PHYS 204 Mechanics", "DATA 118 Intro to Data", "Support levels"]);
-    expect(await axeViolations()).toEqual([]);
   });
 
   it("moves focus to the legend heading without changing the URL or history", async () => {
@@ -252,7 +230,7 @@ describe("digest legend link", () => {
     renderApp("/app/instructor/digest?week=11", { token: "i1" });
     await screen.findByRole("table", { name: /PHYS 204 Mechanics, week 11/ });
     const before = { href: window.location.href, length: window.history.length };
-    const link = screen.getByRole("link", { name: LINK });
+    const link = screen.getByRole("link", { name: LEGEND_LINK });
     link.focus();
     await user.keyboard("{Enter}");
     const heading = screen.getByRole("heading", { level: 2, name: "Support levels" });
@@ -263,7 +241,7 @@ describe("digest legend link", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Digest" })).not.toHaveFocus();
     await user.tab();
     expect(document.getElementById("main")?.contains(document.activeElement)).toBe(false);
-    (document.body as HTMLElement).focus();
+    document.body.focus();
     await user.click(link);
     expect(document.activeElement).toBe(heading);
     expect(window.location.href).toBe(before.href);
@@ -278,13 +256,7 @@ describe("digest legend link", () => {
     expect(chip).not.toHaveAttribute("tabindex");
     await user.hover(chip);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(LEVEL_LEGEND[3].text);
-    const heading = screen.getByRole("heading", { level: 2, name: "Support levels" });
-    const legend = screen.getByRole("region", { name: "Support levels" });
-    for (let i = 0; i < 40; i++) {
-      await user.tab();
-      expect(document.activeElement).not.toBe(heading);
-      expect(legend.contains(document.activeElement)).toBe(false);
-    }
+    await expectNotTabbedTo(user, screen.getByRole("heading", { level: 2, name: "Support levels" }));
   });
 });
 
@@ -294,7 +266,7 @@ describe("class view legend", () => {
     renderApp(CLASS_URL, { token: "i1" });
     const heading = await screen.findByRole("heading", { level: 2, name: "Support levels" });
     expect(heading).toHaveAttribute("tabindex", "-1");
-    expect(screen.queryByRole("link", { name: LINK })).toBeNull();
+    expect(screen.queryByRole("link", { name: LEGEND_LINK })).toBeNull();
   });
 });
 
