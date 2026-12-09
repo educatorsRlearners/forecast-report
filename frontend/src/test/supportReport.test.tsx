@@ -121,11 +121,11 @@ describe("support report", () => {
     const { dialog, body, goal } = await openNoteDialog(user);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
-    expect(document.activeElement).toBe(body);
+    expect(body).toHaveFocus();
     await user.type(body, "x");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Goal agreed can have at most 140 characters.")).toBeVisible();
-    expect(document.activeElement).toBe(goal);
+    expect(goal).toHaveFocus();
   });
 
   it("puts a unit on every value in the last six weeks, and 0 is a value, not a gap", async () => {
@@ -153,7 +153,8 @@ describe("support report", () => {
     api();
     renderApp(URL_, { token: "i1" });
     for (let i = 0; i < 2; i++) {
-      const { dialog } = await openNoteDialog(user);
+      const { dialog, body } = await openNoteDialog(user);
+      expect(body).toHaveFocus();
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     }
