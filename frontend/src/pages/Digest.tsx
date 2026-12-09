@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LevelChip } from "../components/LevelChip";
+import { LevelChip, LevelLegend, LevelLegendLink } from "../components/LevelChip";
 import { PageHeading } from "../components/PageHeading";
 import { StatusChip } from "../components/StatusChip";
 import { WeekSelect } from "../components/WeekSelect";
@@ -76,6 +76,7 @@ export function Digest() {
     <div className="stack">
       <PageHeading title="Digest" />
       <p className="text-note">Who needs a check-in this week, compared with the week before. Private to you.</p>
+      <LevelLegendLink />
       {week !== null && <WeekSelect id="digest-week" value={week} onChange={setChosen} />}
       {digest.isError ? (
         <div role="alert">
@@ -100,6 +101,7 @@ export function Digest() {
       ) : (
         <Loading />
       )}
+      <LevelLegend />
     </div>
   );
 }

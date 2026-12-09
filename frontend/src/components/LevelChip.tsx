@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import type { SupportLevel } from "../api/support";
 import { Tooltip } from "../ui";
 
@@ -52,10 +53,14 @@ export const LEVEL_LEGEND: { level: SupportLevel; text: string }[] = [
   { level: { key: "priority_support", label: "Priority support", code: "- -" }, text: "Three or more factors need support." },
 ];
 
+const LEGEND_HEADING_ID = "level-legend-heading";
+
 export function LevelLegend() {
   return (
-    <section aria-labelledby="level-legend-heading" className="stack">
-      <h2 id="level-legend-heading">Support levels</h2>
+    <section aria-labelledby={LEGEND_HEADING_ID} className="stack">
+      <h2 id={LEGEND_HEADING_ID} tabIndex={-1}>
+        Support levels
+      </h2>
       <ul className="plain-list">
         {LEVEL_LEGEND.map(({ level, text }) => (
           <li key={level.key}>
@@ -67,5 +72,23 @@ export function LevelLegend() {
         These levels are rules applied to this class&apos;s data, not a prediction about a student. Use them to start a conversation.
       </p>
     </section>
+  );
+}
+
+// An in-page anchor to the legend, for keyboard and touch users who cannot hover a chip. A plain anchor, not the
+// router `Link`, so the fragment is not treated as a route; the click handler (Enter fires it too) focuses the heading
+// without changing the URL or adding a history entry, like the skip link in App.tsx.
+function focusLegend(event: MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+  document.getElementById(LEGEND_HEADING_ID)?.focus();
+}
+
+export function LevelLegendLink() {
+  return (
+    <p>
+      <a href={`#${LEGEND_HEADING_ID}`} onClick={focusLegend}>
+        What the support levels mean
+      </a>
+    </p>
   );
 }

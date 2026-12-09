@@ -203,3 +203,25 @@ test("the level tooltip covers no chip on the digest or the report history table
     }
   }
 });
+
+// #194: keyboard-only, the Digest's legend link moves focus to the support levels legend on the same page.
+test("the digest links to the support levels legend from the keyboard alone", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto("/app/instructor/digest?week=11");
+  await expect(page.getByText("14 of 24 students have a focus area this week.")).toBeVisible();
+  const link = page.getByRole("link", { name: "What the support levels mean" });
+  await expect(link).toHaveCount(1);
+  const heading = page.getByRole("heading", { level: 2, name: "Support levels" });
+  await expect(heading).toHaveCount(1);
+  const url = page.url();
+  const history = await page.evaluate(() => window.history.length);
+  for (let i = 0; i < 20 && !(await link.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  expect(page.url()).toBe(url);
+  expect(await page.evaluate(() => window.history.length)).toBe(history);
+  await expect(page.getByRole("region", { name: "Support levels" }).getByRole("listitem")).toHaveCount(4);
+  await expectAccessible(page, { goto: false, label: "digest with the legend focused" });
+});
