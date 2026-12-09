@@ -8,6 +8,13 @@ import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations, headingOrderViolations } from "./axe";
 import { json, mockApi, renderApp } from "./harness";
 
+/** The picker's error sits before its first checkbox, where a failed Send puts focus. */
+function expectBeforeFirstCheckbox(error: HTMLElement) {
+  const first = screen.getAllByRole("checkbox")[0];
+  expect(error.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(error.closest("fieldset")).toBe(screen.getByRole("group", { name: "Resources to suggest" }));
+}
+
 const res = (id: string, name: string, category: string, over: Record<string, string> = {}) => ({
   id, name, category, description: `${name} helps with study.`, location: "Room 1", link: "", hours: "Mon to Fri", contact: `${id}@campus.example`,
   cost: "Free", audience: "All students", ...over,
@@ -206,7 +213,9 @@ describe("referral panel (instructor)", () => {
     renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
     await screen.findByText("No referrals yet");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Choose at least one resource.")).toBeVisible();
+    const error = await screen.findByText("Choose at least one resource.");
+    expect(error).toBeVisible();
+    expectBeforeFirstCheckbox(error);
     // A failed Send moves focus to the first invalid field.
     expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus();
     expect(await axeViolations()).toEqual([]);
@@ -264,7 +273,7 @@ describe("referral panel (instructor)", () => {
     await user.click(send);
     const error = await screen.findByText(text);
     expect(error).toHaveAttribute("role", "alert");
-    expect(error.closest("fieldset")).not.toBeNull();
+    expectBeforeFirstCheckbox(error);
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus());
     expect(send).not.toHaveFocus();
     expect(screen.getByLabelText("Message to the student (optional)")).not.toHaveAttribute("aria-invalid");

@@ -142,3 +142,22 @@ test("the report links to the support levels legend from the keyboard alone", as
   await expect(page.getByRole("region", { name: "Support levels" }).getByRole("listitem")).toHaveCount(4);
   await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report with the legend focused" });
 });
+
+// The picker is long: its error shows at the top, so it is on screen beside the checkbox that takes focus (#198).
+for (const width of [1280, 360]) {
+  test(`at ${width}x780, Send with nothing chosen shows the error beside the focused checkbox`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await loginAsInstructor(page);
+    await page.goto(DARA);
+    const form = page.getByRole("form", { name: "Refer to resources" });
+    await form.getByRole("button", { name: "Send" }).focus();
+    await page.keyboard.press("Enter");
+    const error = form.getByText("Choose at least one resource.");
+    const first = form.getByRole("checkbox").first();
+    await expect(first).toBeFocused();
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(first).toBeInViewport({ ratio: 1 });
+    const [errorBox, firstBox] = [await error.boundingBox(), await first.boundingBox()];
+    expect(errorBox.y).toBeLessThan(firstBox.y);
+  });
+}

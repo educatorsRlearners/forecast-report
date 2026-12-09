@@ -85,6 +85,12 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
         {catalogue.data && (
           <fieldset ref={picker} className="stack" aria-describedby={pickerError ? "referral-resources-error" : undefined}>
             <legend>Resources to suggest</legend>
+            {/* At the top, beside the first checkbox, where a failed Send puts focus: the picker is long. */}
+            {pickerError && (
+              <p id="referral-resources-error" role="alert" className="field-error">
+                {pickerError}
+              </p>
+            )}
             {byCategory(catalogue.data).map(([category, items]) => (
               <fieldset key={category} className="stack">
                 <legend>{category}</legend>
@@ -95,11 +101,6 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
                 ))}
               </fieldset>
             ))}
-            {pickerError && (
-              <p id="referral-resources-error" role="alert" className="field-error">
-                {pickerError}
-              </p>
-            )}
           </fieldset>
         )}
         <div className="field">
