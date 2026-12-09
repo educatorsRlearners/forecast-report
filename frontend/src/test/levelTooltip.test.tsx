@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LEVEL_LEGEND, LevelChip } from "../components/LevelChip";
+import { LEVEL_LEGEND, LevelChip, WORKLOAD_LEGEND, WorkloadChip } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
 import { json, mockApi, renderApp } from "./harness";
@@ -103,6 +103,73 @@ describe("level tooltip", () => {
   });
 });
 
+describe("workload tooltip", () => {
+  const chipFor = (label: string) => screen.getByText(label, { exact: false }).closest(".level-chip") as HTMLElement;
+
+  it.each(WORKLOAD_LEGEND)("shows the band's sentence on hover for $label, and closes on Escape", async ({ key, label, code, text }) => {
+    const user = userEvent.setup();
+    render(<WorkloadChip band={key} hours={null} />);
+    const chip = chipFor(label);
+    expect(chip).toHaveTextContent(`${label} (${code})`);
+    expect(chip).toHaveClass("tag", "level-chip");
+    expect(chip).not.toHaveAttribute("tabindex");
+    expect(chip).not.toHaveAttribute("role");
+    await user.hover(chip);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip.textContent).toBe(text);
+    expect(chip).toHaveAttribute("aria-describedby", tip.id);
+    expect(await axeViolations()).toEqual([]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(chip).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("gives the same sentence with or without hours", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <WorkloadChip band="could_help" hours={52} />
+        <WorkloadChip band="could_help" hours={null} />
+      </>,
+    );
+    const [withHours, without] = screen.getAllByText(/Could help/).map((el) => el.closest(".level-chip") as HTMLElement);
+    expect(withHours).toHaveTextContent("52 h, Could help (avg)");
+    for (const chip of [withHours, without]) {
+      await user.hover(chip);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[1].text);
+      await user.keyboard("{Escape}");
+    }
+  });
+
+  it("falls back to Not reported, with its tone and sentence, for an unknown band", async () => {
+    const user = userEvent.setup();
+    render(<WorkloadChip band="something_else" hours={null} />);
+    const chip = chipFor("Not reported");
+    expect(chip).toHaveTextContent("Not reported (n/a)");
+    expect(chip).toHaveClass("level-none");
+    await user.hover(chip);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[3].text);
+  });
+
+  it("shows no tooltip when tooltip is false", async () => {
+    const user = userEvent.setup();
+    render(<WorkloadChip band="needs_support" hours={null} tooltip={false} />);
+    await user.hover(chipFor("Needs support"));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("keeps the labels and codes, in order, and uses no banned wording", () => {
+    expect(WORKLOAD_LEGEND.map((e) => `${e.key} ${e.label} (${e.code}): ${e.text}`)).toEqual([
+      "on_track On track (+): Under 50 hours in the week.",
+      "could_help Could help (avg): 50 hours or more in the week, but under 60.",
+      "needs_support Needs support (-): 60 hours or more in the week.",
+      "not_reported Not reported (n/a): No approved baseline for this week, so there are no hours to count.",
+    ]);
+    for (const { label, text } of WORKLOAD_LEGEND) assertNoBannedWords(`${label} ${text}`);
+  });
+});
+
 describe("level tooltip in the screens", () => {
   const LEVEL = { key: "priority_support", label: "Priority support", code: "- -" };
   const student = (id: string, name: string, score: number) => ({
@@ -127,4 +194,35 @@ describe("level tooltip in the screens", () => {
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
     expect(within(table).queryByRole("tooltip")).toBeNull();
   });
+
+  it.each(["name", "score", "band", "level", "workload"])(
+    "adds no workload tab stops, opens a Weekly hours tooltip on hover, and closes it after sorting by %s",
+    async (column) => {
+      const rows = [
+        { ...student("a", "Ann", 50), workload: { hours: 52, band: "could_help" } },
+        { ...student("b", "Bo", 40), workload: { hours: 61, band: "needs_support" } },
+        student("c", "Cy", 30),
+      ];
+      mockApi(undefined, async (url) => {
+        if (/^\/classes\/c1\/students$/.test(url.pathname)) return json({ classId: "c1", week: 11, students: rows });
+        return undefined;
+      });
+      const user = userEvent.setup();
+      renderApp("/app/instructor/class?class=c1&week=11", { token: "i1" });
+      const table = await screen.findByRole("table", { name: /every student/ });
+      const workload = within(table).getAllByText(/Could help|Needs support|Not reported/).map((el) => el.closest(".level-chip") as HTMLElement);
+      expect(workload).toHaveLength(3);
+      for (const chip of workload) {
+        expect(chip).not.toHaveAttribute("tabindex");
+        expect(chip).not.toHaveAttribute("role");
+      }
+      const ann = within(screen.getByRole("row", { name: /Ann/ })).getByText(/52 h, Could help/).closest(".level-chip") as HTMLElement;
+      await user.hover(ann);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[1].text);
+      expect(ann).toHaveAttribute("aria-describedby");
+      const header = { name: "Student", score: "Score", band: "Band", level: "Support level", workload: "Weekly hours" }[column] as string;
+      await user.click(within(table).getByRole("button", { name: new RegExp(`^${header}`) }));
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    },
+  );
 });

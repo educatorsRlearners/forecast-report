@@ -184,6 +184,26 @@ describe("support report", () => {
     await screen.findByRole("heading", { level: 1, name: "My progress" });
   });
 
+  it("shows no tooltip on the Factors band chips, which stay out of the tab order, and has no Weekly hours legend", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    const table = await screen.findByRole("table", { name: /Factors for Dara/ });
+    const chips = Array.from(table.querySelectorAll<HTMLElement>(".level-chip"));
+    expect(chips.map((c) => `${c.className}: ${c.textContent}`)).toEqual([
+      "tag level-chip level-support_recommended: Needs support (-)",
+      "tag level-chip level-none: Not reported (n/a)",
+    ]);
+    for (const chip of chips) {
+      expect(chip).not.toHaveAttribute("tabindex");
+      await user.hover(chip);
+      await new Promise((r) => setTimeout(r, 500));
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      expect(chip).not.toHaveAttribute("aria-describedby");
+    }
+    expect(screen.queryByRole("heading", { name: "Weekly hours" })).toBeNull();
+  });
+
   describe("legend link", () => {
     it("sits after the Support level line, with the legend after referrals and before the caption", async () => {
       api();
