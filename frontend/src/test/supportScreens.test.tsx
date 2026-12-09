@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LEVEL_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
-import { json, mockApi, renderApp } from "./harness";
+import { LEGEND_LINK, expectLegend, expectNotTabbedTo, json, mockApi, renderApp } from "./harness";
 
 const LEVELS = {
   on: { key: "on_track", label: "On track", code: "+" },
@@ -47,7 +48,7 @@ const DIGEST = {
   ],
 };
 
-type Overrides = { classView?: () => Response; digest?: () => Response };
+type Overrides = { classView?: () => Response; digest?: () => Response | Promise<Response> };
 function api(overrides: Overrides = {}) {
   return mockApi(undefined, (url) => {
     if (/^\/classes\/c1\/students$/.test(url.pathname)) return overrides.classView?.() ?? json(CLASS_VIEW);
@@ -192,6 +193,80 @@ describe("digest", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText("3 of 4 students have a focus area this week.");
+  });
+});
+
+describe("digest legend link", () => {
+  const pending = () => new Promise<Response>(() => {});
+  it.each([
+    ["loading", pending, async () => expect(await screen.findByRole("status")).toHaveTextContent("Loading")],
+    ["a load error", () => json({ message: "no" }, 500), () => screen.findByText("The digest could not be loaded.")],
+    ["a class with no rows", () => json({ groups: [DIGEST.groups[1]] }), () => screen.findByText("No students need a check-in this week")],
+  ] as const)("shows the link and the legend on %s", async (_, digest, ready) => {
+    api({ digest });
+    renderApp("/app/instructor/digest", { token: "i1" });
+    await screen.findByRole("heading", { level: 1, name: "Digest" });
+    await ready();
+    expectLegend(true);
+  });
+
+  it("puts the link after the intro and the legend after the class sections", async () => {
+    api();
+    renderApp("/app/instructor/digest", { token: "i1" });
+    await screen.findByRole("table", { name: /PHYS 204 Mechanics, week 11/ });
+    expectLegend(true);
+    const intro = screen.getByText(/Who needs a check-in this week/);
+    const link = screen.getByRole("link", { name: LEGEND_LINK });
+    expect(intro.nextElementSibling).toBe(link.parentElement);
+    expect(link.parentElement?.tagName).toBe("P");
+    expect(link.parentElement?.nextElementSibling).toContainElement(screen.getByRole("combobox"));
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["PHYS 204 Mechanics", "DATA 118 Intro to Data", "Support levels"]);
+  });
+
+  it("moves focus to the legend heading without changing the URL or history", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp("/app/instructor/digest?week=11", { token: "i1" });
+    await screen.findByRole("table", { name: /PHYS 204 Mechanics, week 11/ });
+    const before = { href: window.location.href, length: window.history.length };
+    const link = screen.getByRole("link", { name: LEGEND_LINK });
+    link.focus();
+    await user.keyboard("{Enter}");
+    const heading = screen.getByRole("heading", { level: 2, name: "Support levels" });
+    expect(document.activeElement).toBe(heading);
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    expect(window.location.href).toBe(before.href);
+    expect(window.history.length).toBe(before.length);
+    expect(screen.getByRole("heading", { level: 1, name: "Digest" })).not.toHaveFocus();
+    await user.tab();
+    expect(document.getElementById("main")?.contains(document.activeElement)).toBe(false);
+    document.body.focus();
+    await user.click(link);
+    expect(document.activeElement).toBe(heading);
+    expect(window.location.href).toBe(before.href);
+  });
+
+  it("keeps table chips out of the tab order and the legend heading too", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp("/app/instructor/digest?week=11", { token: "i1" });
+    const table = await screen.findByRole("table", { name: /PHYS 204 Mechanics, week 11/ });
+    const chip = within(table).getByText("Priority support").closest(".level-chip") as HTMLElement;
+    expect(chip).not.toHaveAttribute("tabindex");
+    await user.hover(chip);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(LEVEL_LEGEND[3].text);
+    await expectNotTabbedTo(user, screen.getByRole("heading", { level: 2, name: "Support levels" }));
+  });
+});
+
+describe("class view legend", () => {
+  it("has a heading that takes focus but is not a tab stop", async () => {
+    api();
+    renderApp(CLASS_URL, { token: "i1" });
+    const heading = await screen.findByRole("heading", { level: 2, name: "Support levels" });
+    expect(heading).toHaveAttribute("tabindex", "-1");
+    expect(screen.queryByRole("link", { name: LEGEND_LINK })).toBeNull();
   });
 });
 

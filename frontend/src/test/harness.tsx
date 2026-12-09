@@ -1,9 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
-import { vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { expect, vi } from "vitest";
 import type { Me } from "../api/client";
 import { App } from "../App";
 import { AppProviders } from "../AppProviders";
+import { LEVEL_LEGEND } from "../components/LevelChip";
 
 export const ACCOUNTS: Record<string, Me> = {
   i1: { role: "instructor", displayName: "Demo instructor", classIds: ["c1", "c2"] },
@@ -61,4 +62,35 @@ export function renderApp(path = "/app/sign-in", options: { token?: string } = {
     </AppProviders>,
   );
   return { queryClient, ...utils };
+}
+
+export const LEGEND_LINK = "What the support levels mean";
+
+/** Exactly one legend link and one "Support levels" legend listing LEVEL_LEGEND in order, or neither. */
+export function expectLegend(present: boolean) {
+  if (!present) {
+    expect(screen.queryByRole("link", { name: LEGEND_LINK })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Support levels" })).toBeNull();
+    return;
+  }
+  expect(screen.getAllByRole("link", { name: LEGEND_LINK })).toHaveLength(1);
+  expect(screen.getAllByRole("heading", { level: 2, name: "Support levels" })).toHaveLength(1);
+  const legend = screen.getByRole("region", { name: "Support levels" });
+  expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+    LEVEL_LEGEND.map(({ level, text }) => `${level.label} (${level.code}) ${text}`),
+  );
+}
+
+/** Tab until focus leaves #main, failing if `heading` ever takes focus. */
+export async function expectNotTabbedTo(user: { tab: () => Promise<void> }, heading: HTMLElement) {
+  const main = document.getElementById("main");
+  let entered = false;
+  for (let i = 0; i < 60; i++) {
+    await user.tab();
+    expect(document.activeElement).not.toBe(heading);
+    const inside = main?.contains(document.activeElement) ?? false;
+    if (entered && !inside) return;
+    entered ||= inside;
+  }
+  throw new Error("focus never left the page content");
 }
