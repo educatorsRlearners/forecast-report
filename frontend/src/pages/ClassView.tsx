@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
 import { BandCounts } from "../components/BandCounts";
-import { LevelChip, LevelLegend, LEVEL_LEGEND, WorkloadChip } from "../components/LevelChip";
+import { LevelChip, LevelLegend, LEVEL_LEGEND, WorkloadChip, WorkloadLegend } from "../components/LevelChip";
 import { PageHeading } from "../components/PageHeading";
 import { StudentLink } from "../components/StudentLink";
 import { WeekSelect } from "../components/WeekSelect";
@@ -197,6 +197,7 @@ export function ClassView() {
         <Loading />
       )}
       <LevelLegend />
+      <WorkloadLegend />
     </div>
   );
 }

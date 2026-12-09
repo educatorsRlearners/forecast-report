@@ -22,12 +22,17 @@ export function LevelChip({ level, focusable = false, tooltip = true }: { level:
   );
 }
 
-const WORKLOAD_LABELS: Record<string, { label: string; code: string }> = {
-  on_track: { label: "On track", code: "+" },
-  could_help: { label: "Could help", code: "avg" },
-  needs_support: { label: "Needs support", code: "-" },
-  not_reported: { label: "Not reported", code: "n/a" },
-};
+// Workload bands, as the class view's Weekly hours column shows them. The cut points in the sentences, 50 and 60
+// hours, are COULD_HELP_FROM and NEEDS_SUPPORT_FROM in backend/app/commitments.py: change both together.
+// The sentences describe the week, never the student (spec §15).
+export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: string }[] = [
+  { key: "on_track", label: "On track", code: "+", text: "Under 50 hours in the week." },
+  { key: "could_help", label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60." },
+  { key: "needs_support", label: "Needs support", code: "-", text: "60 hours or more in the week." },
+  { key: "not_reported", label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count." },
+];
+
+const NOT_REPORTED = WORKLOAD_LEGEND[3];
 
 const WORKLOAD_TONE: Record<string, string> = {
   on_track: "level-on_track",
@@ -36,13 +41,22 @@ const WORKLOAD_TONE: Record<string, string> = {
   not_reported: "level-none",
 };
 
-export function WorkloadChip({ band, hours }: { band: string; hours: number | null | undefined }) {
-  const { label, code } = WORKLOAD_LABELS[band] ?? WORKLOAD_LABELS.not_reported;
-  return (
-    <span className={`tag level-chip ${WORKLOAD_TONE[band] ?? "level-none"}`}>
+// An unknown band reads as Not reported. The support report's Factors table reuses this chip for every factor's
+// band, where the workload sentence would be wrong, so it passes `tooltip={false}`, as does the Weekly hours legend.
+export function WorkloadChip({ band, hours, tooltip = true }: { band: string; hours: number | null | undefined; tooltip?: boolean }) {
+  const entry = WORKLOAD_LEGEND.find((e) => e.key === band) ?? NOT_REPORTED;
+  const className = `tag level-chip ${WORKLOAD_TONE[entry.key]}`;
+  const body = (
+    <>
       {hours != null && <>{hours} h, </>}
-      {label} <span className="level-code">({code})</span>
-    </span>
+      {entry.label} <span className="level-code">({entry.code})</span>
+    </>
+  );
+  if (!tooltip) return <span className={className}>{body}</span>;
+  return (
+    <Tooltip content={entry.text} className={className}>
+      {body}
+    </Tooltip>
   );
 }
 
@@ -70,6 +84,29 @@ export function LevelLegend() {
       </ul>
       <p className="text-note">
         These levels are rules applied to this class&apos;s data, not a prediction about a student. Use them to start a conversation.
+      </p>
+    </section>
+  );
+}
+
+const WORKLOAD_HEADING_ID = "workload-legend-heading";
+
+// The keyboard and screen reader route to the workload sentences, since table chips open their tooltips on hover
+// only. Nothing here is focusable.
+export function WorkloadLegend() {
+  return (
+    <section aria-labelledby={WORKLOAD_HEADING_ID} className="stack">
+      <h2 id={WORKLOAD_HEADING_ID}>Weekly hours</h2>
+      <ul className="plain-list">
+        {WORKLOAD_LEGEND.map(({ key, text }) => (
+          <li key={key}>
+            <WorkloadChip band={key} hours={null} tooltip={false} /> {text}
+          </li>
+        ))}
+      </ul>
+      <p className="text-note">
+        Weekly hours add up class time and study for this class and the student&apos;s other classes, work, child care, elder care
+        and activities, from the approved baseline and that week&apos;s updates.
       </p>
     </section>
   );

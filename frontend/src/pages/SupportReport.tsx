@@ -41,7 +41,7 @@ const FACTOR_COLUMNS: Column<Factor>[] = [
       </>
     ),
   },
-  { id: "band", header: "Band", cell: (f) => <WorkloadChip band={f.band} hours={null} /> },
+  { id: "band", header: "Band", cell: (f) => <WorkloadChip band={f.band} hours={null} tooltip={false} /> },
   { id: "value", header: "Value", cell: valueText },
   { id: "baseline", header: "Class baseline", cell: (f) => f.baseline },
   { id: "recent", header: "Last 6 weeks", cell: recentText },
