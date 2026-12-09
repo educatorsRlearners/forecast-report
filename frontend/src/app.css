@@ -142,3 +142,7 @@ th[aria-sort="descending"] .sort-button::after { content: " (descending)"; font-
 /* A caret that opens and closes a section; the heading stays inside the summary. */
 .disclosure > summary { cursor: pointer; }
 .disclosure > summary > h2 { display: inline; }
+
+/* Level tooltip: inverted ink on paper, so contrast holds in both themes. */
+.level-chip[tabindex]:focus-visible { outline: 2px solid var(--color-accent-700); outline-offset: 2px; }
+.tooltip { position: fixed; z-index: 100; max-width: 20rem; padding: var(--space-1) var(--space-2); background: var(--color-text); color: var(--color-bg); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: 0.875rem; white-space: normal; }
