@@ -35,7 +35,9 @@ export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: 
 const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
 
 // Narrow enough to fit over the chip-free Focus area column beside the class view's Weekly hours column (issue 195).
+// That column narrows to about 150 px at 1024 px wide, so the tooltip may shrink to 160 px to stay beside it.
 const WORKLOAD_TIP_WIDTH = 220;
+const WORKLOAD_TIP_MIN_WIDTH = 160;
 
 // An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
 // report's Factors table reuses this chip for every factor's band, where the workload sentence would be wrong.
@@ -50,7 +52,7 @@ export function WorkloadChip({ band, hours, tooltip = false }: { band: string; h
   );
   if (!tooltip) return <span className={className}>{body}</span>;
   return (
-    <Tooltip content={entry.text} className={className} maxWidth={WORKLOAD_TIP_WIDTH}>
+    <Tooltip content={entry.text} className={className} maxWidth={WORKLOAD_TIP_WIDTH} minWidth={WORKLOAD_TIP_MIN_WIDTH}>
       {body}
     </Tooltip>
   );

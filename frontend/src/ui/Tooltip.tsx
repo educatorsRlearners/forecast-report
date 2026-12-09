@@ -10,6 +10,8 @@ export interface TooltipProps {
   focusable?: boolean;
   /** The widest the tooltip may be, in px; default 320. It is capped to the viewport less its 8 px margins either way. */
   maxWidth?: number;
+  /** When set, a spot beside the cell that is too cramped is retried 20 px narrower at a time, down to this width, before the next spot. Unset, the width never shrinks. */
+  minWidth?: number;
   children: ReactNode;
 }
 
@@ -18,13 +20,14 @@ const HIDE_DELAY_MS = 150;
 const GAP = 4;
 const MARGIN = 8;
 const MAX_WIDTH = 320;
+const SHRINK_STEP = 20;
 
 /**
  * A hover tooltip that meets WCAG 1.4.13: hoverable (the pointer can move onto it), persistent
  * (it stays until the pointer leaves both parts, focus leaves, or Escape) and dismissible (Escape
  * closes it without moving focus). While open the trigger carries `aria-describedby`.
  */
-export function Tooltip({ content, className, focusable = false, maxWidth = MAX_WIDTH, children }: TooltipProps) {
+export function Tooltip({ content, className, focusable = false, maxWidth = MAX_WIDTH, minWidth, children }: TooltipProps) {
   const id = useId();
   // The tooltip is open for one text; a changed text (the chip re-rendered for another level) leaves it closed.
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -96,37 +99,61 @@ export function Tooltip({ content, className, focusable = false, maxWidth = MAX_
     const vh = window.innerHeight;
     tip.style.width = "";
     tip.style.left = "0";
-    tip.style.maxWidth = `${Math.min(maxWidth, vw - 2 * MARGIN)}px`;
+    const cap = Math.min(maxWidth, vw - 2 * MARGIN);
+    tip.style.maxWidth = `${cap}px`;
     const w = Math.ceil(tip.getBoundingClientRect().width);
     const h = tip.offsetHeight;
     const clampTop = (y: number) => Math.max(MARGIN, Math.min(y, vh - h - MARGIN));
     const clampLeft = (x: number) => Math.max(MARGIN, Math.min(x, vw - w - MARGIN));
-    const apply = (top: number, left: number) => {
-      tip.style.width = `${w}px`;
+    const apply = (top: number, left: number, width = w) => {
+      tip.style.width = `${width}px`;
       tip.style.top = `${top}px`;
       tip.style.left = `${left}px`;
     };
     // Candidates in order of preference. A candidate is rejected when it leaves the viewport or covers any
     // level chip other than the trigger, so the pointer can always reach the chips in the rows around it.
-    const aboveRow = row.top - GAP - h;
-    const belowRow = row.bottom + GAP;
     const aboveChip = t.top - GAP - h;
     const belowChip = t.bottom + GAP;
     const right = rightEdge + GAP;
-    const left = leftEdge - GAP - w;
-    const candidates: [number, number][] = [
-      [aboveRow, right], [belowRow, right], [aboveRow, left], [belowRow, left],
-      [aboveChip, clampLeft(t.left)], [belowChip, clampLeft(t.left)],
-    ];
     const chips = Array.from(document.querySelectorAll(".level-chip"))
       .filter((chip) => chip !== trigger && !trigger.contains(chip))
       .map((chip) => chip.getBoundingClientRect());
-    const fits = ([top, x]: [number, number]) =>
-      top >= MARGIN && top + h <= vh - MARGIN && x >= MARGIN && x + w <= vw - MARGIN &&
-      !chips.some((c) => x < c.right && c.left < x + w && top < c.bottom && c.top < top + h);
-    const [top, x] = candidates.find(fits) ?? [clampTop(belowChip), clampLeft(t.left)];
-    apply(top, x);
-  }, [maxWidth]);
+    const fits = (top: number, x: number, width: number, height: number) =>
+      top >= MARGIN && top + height <= vh - MARGIN && x >= MARGIN && x + width <= vw - MARGIN &&
+      !chips.some((c) => x < c.right && c.left < x + width && top < c.bottom && c.top < top + height);
+    // Beside the cell, at a given width and height: above the row on the right, below it, then the same on the left.
+    // With `minWidth`, each is retried 20 px narrower at a time, down to `minWidth`, before the next is tried; the
+    // height is re-measured at each width, since the text wraps to more lines.
+    const beside: ((width: number, height: number) => [number, number])[] = [
+      (_, height) => [row.top - GAP - height, right],
+      () => [row.bottom + GAP, right],
+      (width, height) => [row.top - GAP - height, leftEdge - GAP - width],
+      (width) => [row.bottom + GAP, leftEdge - GAP - width],
+    ];
+    const widths = [w];
+    if (minWidth !== undefined) {
+      const floor = Math.min(minWidth, cap);
+      for (let width = w - SHRINK_STEP; width > floor; width -= SHRINK_STEP) widths.push(width);
+      if (floor < w) widths.push(floor);
+    }
+    const heights = new Map([[w, h]]);
+    const heightAt = (width: number) => {
+      if (!heights.has(width)) {
+        tip.style.width = `${width}px`;
+        heights.set(width, tip.offsetHeight);
+      }
+      return heights.get(width) as number;
+    };
+    for (const at of beside) {
+      for (const width of widths) {
+        const height = heightAt(width);
+        const [top, x] = at(width, height);
+        if (fits(top, x, width, height)) return apply(top, x, width);
+      }
+    }
+    for (const top of [aboveChip, belowChip]) if (fits(top, clampLeft(t.left), w, h)) return apply(top, clampLeft(t.left));
+    apply(clampTop(belowChip), clampLeft(t.left));
+  }, [maxWidth, minWidth]);
   useLayoutEffect(() => {
     if (open) place();
   }, [open, place]);
