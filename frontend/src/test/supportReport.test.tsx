@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
@@ -47,6 +47,16 @@ function api(over: { notes?: unknown[]; referrals?: unknown[]; report?: () => Re
 const URL_ = "/app/instructor/students/s04/support?class=c1&week=11&back=%2Fapp%2Finstructor%2Fdigest%3Fweek%3D11";
 afterEach(() => vi.unstubAllGlobals());
 
+/** Open Add a note and wait for its opening focus to land on the note field. The dialog moves
+ * focus one animation frame after it opens, so a click made before then loses focus to it. */
+async function openNoteDialog(user: UserEvent) {
+  await user.click(await screen.findByRole("button", { name: "Add a note" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+  const body = within(dialog).getByLabelText("What was discussed and what support was offered");
+  await waitFor(() => expect(body).toHaveFocus());
+  return { dialog, body, goal: within(dialog).getByLabelText("Goal agreed (optional)") };
+}
+
 describe("support report", () => {
   it("shows the sections in order with text for every colour, and passes axe", async () => {
     api({ notes: [note("n2")] });
@@ -89,11 +99,10 @@ describe("support report", () => {
     const user = userEvent.setup();
     const fetchMock = api({ notes: [note("n2")] });
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a note" });
+    const { dialog, body, goal } = await openNoteDialog(user);
     expect(await axeViolations()).toEqual([]);
-    await user.type(within(dialog).getByLabelText("What was discussed and what support was offered"), "Talked");
-    await user.type(within(dialog).getByLabelText("Goal agreed (optional)"), "Hand in 2 tasks");
+    await user.type(body, "Talked");
+    await user.type(goal, "Hand in 2 tasks");
     expect(within(dialog).getByText("15 of 140 characters")).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -109,15 +118,14 @@ describe("support report", () => {
     const user = userEvent.setup();
     api({ post: () => json({ message: "Goal agreed can have at most 140 characters.", errors: [{ field: "goalAgreed", message: "Goal agreed can have at most 140 characters." }] }, 422) });
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog");
+    const { dialog, body, goal } = await openNoteDialog(user);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
-    expect(document.activeElement).toBe(within(dialog).getByLabelText("What was discussed and what support was offered"));
-    await user.type(within(dialog).getByLabelText("What was discussed and what support was offered"), "x");
+    expect(document.activeElement).toBe(body);
+    await user.type(body, "x");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Goal agreed can have at most 140 characters.")).toBeVisible();
-    expect(document.activeElement).toBe(within(dialog).getByLabelText("Goal agreed (optional)"));
+    expect(document.activeElement).toBe(goal);
   });
 
   it("puts a unit on every value in the last six weeks, and 0 is a value, not a gap", async () => {
@@ -144,11 +152,8 @@ describe("support report", () => {
     const user = userEvent.setup();
     api();
     renderApp(URL_, { token: "i1" });
-    const add = await screen.findByRole("button", { name: "Add a note" });
     for (let i = 0; i < 2; i++) {
-      await user.click(add);
-      const dialog = await screen.findByRole("dialog", { name: "Add a note" });
-      await waitFor(() => expect(within(dialog).getByLabelText("What was discussed and what support was offered")).toHaveFocus());
+      const { dialog } = await openNoteDialog(user);
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     }
@@ -158,15 +163,12 @@ describe("support report", () => {
     const user = userEvent.setup();
     const fetchMock = api();
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByLabelText("Goal agreed (optional)"));
+    const { dialog, body, goal } = await openNoteDialog(user);
+    await user.click(goal);
     await user.paste("g".repeat(141));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
     expect(within(dialog).getByText("The goal can have at most 140 characters.")).toBeVisible();
-    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
-    const goal = within(dialog).getByLabelText("Goal agreed (optional)");
     expect(body).toHaveFocus();
     expect(body).toHaveAttribute("aria-invalid", "true");
     expect(body).toHaveAccessibleDescription("Write what was discussed before you save.");
@@ -187,10 +189,7 @@ describe("support report", () => {
     const user = userEvent.setup();
     const fetchMock = api();
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog");
-    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
-    const goal = within(dialog).getByLabelText("Goal agreed (optional)");
+    const { dialog, body, goal } = await openNoteDialog(user);
     await user.type(body, "Talked");
     await user.click(goal);
     await user.paste("g".repeat(141));
@@ -209,15 +208,13 @@ describe("support report", () => {
     const user = userEvent.setup();
     api({ post: () => json({ message: "The note could not be saved for this student." }, 422) });
     renderApp(URL_, { token: "i1" });
-    await user.click(await screen.findByRole("button", { name: "Add a note" }));
-    const dialog = await screen.findByRole("dialog");
-    const body = within(dialog).getByLabelText("What was discussed and what support was offered");
+    const { dialog, body, goal } = await openNoteDialog(user);
     await user.type(body, "Talked");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("The note could not be saved for this student.")).toBeVisible();
     expect(body).toHaveFocus();
     expect(body).toHaveAccessibleDescription("The note could not be saved for this student.");
-    expect(within(dialog).getByLabelText("Goal agreed (optional)")).not.toHaveAttribute("aria-invalid");
+    expect(goal).not.toHaveAttribute("aria-invalid");
     expect(await axeViolations()).toEqual([]);
   });
 
