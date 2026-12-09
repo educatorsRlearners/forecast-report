@@ -228,16 +228,21 @@ test("the digest links to the support levels legend from the keyboard alone", as
 
 // #195: a Weekly hours chip explains its band on hover; the Weekly hours legend is the keyboard route.
 // Copied from WORKLOAD_LEGEND in frontend/src/components/LevelChip.tsx, so a changed sentence fails here too.
-const WORKLOAD_SENTENCES = {
-  "On track": "Under 50 hours in the week.",
-  "Could help": "50 hours or more in the week, but under 60.",
-  "Needs support": "60 hours or more in the week.",
-  "Not reported": "No approved baseline for this week, so there are no hours to count.",
-};
-// The Weekly hours column is the seventh td, after the Student row header.
-const WORKLOAD_CELL = "td:nth-of-type(7)";
-const workloadChip = (row) => row.locator(`${WORKLOAD_CELL} .level-chip`);
-const bandOf = (text) => Object.keys(WORKLOAD_SENTENCES).find((label) => text.includes(label));
+const WORKLOAD_LEGEND = [
+  { label: "On track", code: "+", text: "Under 50 hours in the week." },
+  { label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60." },
+  { label: "Needs support", code: "-", text: "60 hours or more in the week." },
+  { label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count." },
+];
+const sentenceOf = (chipText) => WORKLOAD_LEGEND.find(({ label }) => chipText.includes(label)).text;
+const boxOverlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+// Every chip on the page except the open tooltip's trigger.
+const otherChipBoxes = (page) =>
+  page.locator(".level-chip").evaluateAll((els) =>
+    els.filter((e) => e.getAttribute("aria-describedby") === null).map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    }));
 
 test("a Weekly hours chip explains its band on hover, covers no other chip, and passes axe", async ({ page }) => {
   await loginAsInstructor(page);
@@ -245,8 +250,11 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   await expect(rowHeaders(page)).toHaveCount(24);
   const table = page.getByRole("table", { name: /every student/ });
   const rows = table.locator("tbody tr");
-  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const tip = page.getByRole("tooltip");
+  // Find the Weekly hours column by its header; the Student row header is cell 0, so the column index is its td position.
+  const column = (await table.getByRole("columnheader").allTextContents()).findIndex((t) => t.startsWith("Weekly hours"));
+  expect(column).toBeGreaterThan(0);
+  const workloadChip = (row) => row.locator(`td:nth-of-type(${column}) .level-chip`);
 
   // No workload chip in the table is a tab stop or a note.
   const all = workloadChip(rows);
@@ -254,13 +262,14 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   expect(await all.evaluateAll((els) => els.filter((e) => e.tabIndex >= 0 || e.hasAttribute("role")).length)).toBe(0);
 
   // Every band shown this week gives its own sentence.
-  const bands = new Set((await all.allTextContents()).map(bandOf));
-  expect(bands.size).toBeGreaterThan(1);
-  for (const band of bands) {
-    const chip = all.filter({ hasText: band }).first();
+  const texts = await all.allTextContents();
+  const shown = WORKLOAD_LEGEND.filter(({ label }) => texts.some((t) => t.includes(label)));
+  expect(shown.length).toBeGreaterThan(1);
+  for (const { label, text } of shown) {
+    const chip = all.filter({ hasText: label }).first();
     await chip.scrollIntoViewIfNeeded();
     await chip.hover();
-    await expect(tip).toHaveText(WORKLOAD_SENTENCES[band]);
+    await expect(tip).toHaveText(text);
     await expect(chip).toHaveAttribute("aria-describedby", /.+/);
     await page.mouse.move(0, 0);
     await expect(tip).toHaveCount(0);
@@ -272,15 +281,11 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
     await row.scrollIntoViewIfNeeded();
     const chip = workloadChip(row);
     await chip.hover();
-    await expect(tip).toHaveText(WORKLOAD_SENTENCES[bandOf(await chip.textContent())]);
+    await expect(tip).toHaveText(sentenceOf(await chip.textContent()));
     const tipBox = await tip.boundingBox();
-    const boxes = await page.locator(".level-chip").evaluateAll((els) =>
-      els.filter((e) => e.getAttribute("aria-describedby") === null).map((e) => {
-        const r = e.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height };
-      }));
+    const boxes = await otherChipBoxes(page);
     expect(boxes.length).toBeGreaterThan(40);
-    for (const other of boxes) expect(overlaps(tipBox, other), `row ${index}: workload tooltip overlaps a chip`).toBe(false);
+    for (const other of boxes) expect(boxOverlaps(tipBox, other), `row ${index}: workload tooltip overlaps a chip`).toBe(false);
     if (index === 12) await expectAccessible(page, { goto: false, label: "class view with a workload tooltip open" });
     await page.mouse.move(0, 0);
     await expect(tip).toHaveCount(0);
@@ -311,7 +316,7 @@ test("the Weekly hours legend follows the Support levels legend on the class vie
   await expect(heading).not.toHaveAttribute("tabindex");
   const legend = page.getByRole("region", { name: "Weekly hours" });
   await expect(legend.getByRole("listitem")).toHaveText(
-    Object.entries(WORKLOAD_SENTENCES).map(([label, text]) => `${label} (${{ "On track": "+", "Could help": "avg", "Needs support": "-", "Not reported": "n/a" }[label]}) ${text}`),
+    WORKLOAD_LEGEND.map(({ label, code, text }) => `${label} (${code}) ${text}`),
   );
   expect((await page.locator("main h1, main h2").allTextContents()).slice(-2)).toEqual(["Support levels", "Weekly hours"]);
   await heading.scrollIntoViewIfNeeded();

@@ -25,27 +25,20 @@ export function LevelChip({ level, focusable = false, tooltip = true }: { level:
 // Workload bands, as the class view's Weekly hours column shows them. The cut points in the sentences, 50 and 60
 // hours, are COULD_HELP_FROM and NEEDS_SUPPORT_FROM in backend/app/commitments.py: change both together.
 // The sentences describe the week, never the student (spec §15).
-export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: string }[] = [
-  { key: "on_track", label: "On track", code: "+", text: "Under 50 hours in the week." },
-  { key: "could_help", label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60." },
-  { key: "needs_support", label: "Needs support", code: "-", text: "60 hours or more in the week." },
-  { key: "not_reported", label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count." },
+export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: string; tone: string }[] = [
+  { key: "on_track", label: "On track", code: "+", text: "Under 50 hours in the week.", tone: "level-on_track" },
+  { key: "could_help", label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60.", tone: "level-check_in" },
+  { key: "needs_support", label: "Needs support", code: "-", text: "60 hours or more in the week.", tone: "level-support_recommended" },
+  { key: "not_reported", label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count.", tone: "level-none" },
 ];
 
-const NOT_REPORTED = WORKLOAD_LEGEND[3];
+const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
 
-const WORKLOAD_TONE: Record<string, string> = {
-  on_track: "level-on_track",
-  could_help: "level-check_in",
-  needs_support: "level-support_recommended",
-  not_reported: "level-none",
-};
-
-// An unknown band reads as Not reported. The support report's Factors table reuses this chip for every factor's
-// band, where the workload sentence would be wrong, so it passes `tooltip={false}`, as does the Weekly hours legend.
-export function WorkloadChip({ band, hours, tooltip = true }: { band: string; hours: number | null | undefined; tooltip?: boolean }) {
+// An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
+// report's Factors table reuses this chip for every factor's band, where the workload sentence would be wrong.
+export function WorkloadChip({ band, hours, tooltip = false }: { band: string; hours: number | null | undefined; tooltip?: boolean }) {
   const entry = WORKLOAD_LEGEND.find((e) => e.key === band) ?? NOT_REPORTED;
-  const className = `tag level-chip ${WORKLOAD_TONE[entry.key]}`;
+  const className = `tag level-chip ${entry.tone}`;
   const body = (
     <>
       {hours != null && <>{hours} h, </>}
@@ -100,7 +93,7 @@ export function WorkloadLegend() {
       <ul className="plain-list">
         {WORKLOAD_LEGEND.map(({ key, text }) => (
           <li key={key}>
-            <WorkloadChip band={key} hours={null} tooltip={false} /> {text}
+            <WorkloadChip band={key} hours={null} /> {text}
           </li>
         ))}
       </ul>

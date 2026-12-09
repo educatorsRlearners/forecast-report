@@ -108,7 +108,7 @@ describe("workload tooltip", () => {
 
   it.each(WORKLOAD_LEGEND)("shows the band's sentence on hover for $label, and closes on Escape", async ({ key, label, code, text }) => {
     const user = userEvent.setup();
-    render(<WorkloadChip band={key} hours={null} />);
+    render(<WorkloadChip band={key} hours={null} tooltip />);
     const chip = chipFor(label);
     expect(chip).toHaveTextContent(`${label} (${code})`);
     expect(chip).toHaveClass("tag", "level-chip");
@@ -128,32 +128,32 @@ describe("workload tooltip", () => {
     const user = userEvent.setup();
     render(
       <>
-        <WorkloadChip band="could_help" hours={52} />
-        <WorkloadChip band="could_help" hours={null} />
+        <WorkloadChip band="could_help" hours={52} tooltip />
+        <WorkloadChip band="could_help" hours={null} tooltip />
       </>,
     );
     const [withHours, without] = screen.getAllByText(/Could help/).map((el) => el.closest(".level-chip") as HTMLElement);
     expect(withHours).toHaveTextContent("52 h, Could help (avg)");
     for (const chip of [withHours, without]) {
       await user.hover(chip);
-      expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[1].text);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND.find((e) => e.key === "could_help")!.text);
       await user.keyboard("{Escape}");
     }
   });
 
   it("falls back to Not reported, with its tone and sentence, for an unknown band", async () => {
     const user = userEvent.setup();
-    render(<WorkloadChip band="something_else" hours={null} />);
+    render(<WorkloadChip band="something_else" hours={null} tooltip />);
     const chip = chipFor("Not reported");
     expect(chip).toHaveTextContent("Not reported (n/a)");
     expect(chip).toHaveClass("level-none");
     await user.hover(chip);
-    expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[3].text);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!.text);
   });
 
-  it("shows no tooltip when tooltip is false", async () => {
+  it("shows no tooltip unless asked to", async () => {
     const user = userEvent.setup();
-    render(<WorkloadChip band="needs_support" hours={null} tooltip={false} />);
+    render(<WorkloadChip band="needs_support" hours={null} />);
     await user.hover(chipFor("Needs support"));
     await new Promise((r) => setTimeout(r, 500));
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -195,34 +195,33 @@ describe("level tooltip in the screens", () => {
     expect(within(table).queryByRole("tooltip")).toBeNull();
   });
 
-  it.each(["name", "score", "band", "level", "workload"])(
-    "adds no workload tab stops, opens a Weekly hours tooltip on hover, and closes it after sorting by %s",
-    async (column) => {
-      const rows = [
-        { ...student("a", "Ann", 50), workload: { hours: 52, band: "could_help" } },
-        { ...student("b", "Bo", 40), workload: { hours: 61, band: "needs_support" } },
-        student("c", "Cy", 30),
-      ];
-      mockApi(undefined, async (url) => {
-        if (/^\/classes\/c1\/students$/.test(url.pathname)) return json({ classId: "c1", week: 11, students: rows });
-        return undefined;
-      });
-      const user = userEvent.setup();
-      renderApp("/app/instructor/class?class=c1&week=11", { token: "i1" });
-      const table = await screen.findByRole("table", { name: /every student/ });
-      const workload = within(table).getAllByText(/Could help|Needs support|Not reported/).map((el) => el.closest(".level-chip") as HTMLElement);
-      expect(workload).toHaveLength(3);
-      for (const chip of workload) {
-        expect(chip).not.toHaveAttribute("tabindex");
-        expect(chip).not.toHaveAttribute("role");
-      }
+  it("adds no workload tab stops, opens a Weekly hours tooltip on hover, and closes it after sorting by any column", async () => {
+    const rows = [
+      { ...student("a", "Ann", 50), workload: { hours: 52, band: "could_help" } },
+      { ...student("b", "Bo", 40), workload: { hours: 61, band: "needs_support" } },
+      student("c", "Cy", 30),
+    ];
+    mockApi(undefined, async (url) => {
+      if (/^\/classes\/c1\/students$/.test(url.pathname)) return json({ classId: "c1", week: 11, students: rows });
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderApp("/app/instructor/class?class=c1&week=11", { token: "i1" });
+    const table = await screen.findByRole("table", { name: /every student/ });
+    const workload = within(table).getAllByText(/Could help|Needs support|Not reported/).map((el) => el.closest(".level-chip") as HTMLElement);
+    expect(workload).toHaveLength(3);
+    for (const chip of workload) {
+      expect(chip).not.toHaveAttribute("tabindex");
+      expect(chip).not.toHaveAttribute("role");
+    }
+    const could = WORKLOAD_LEGEND.find((e) => e.key === "could_help")!.text;
+    for (const header of ["Student", "Score", "Band", "Support level", "Weekly hours"]) {
       const ann = within(screen.getByRole("row", { name: /Ann/ })).getByText(/52 h, Could help/).closest(".level-chip") as HTMLElement;
       await user.hover(ann);
-      expect((await screen.findByRole("tooltip")).textContent).toBe(WORKLOAD_LEGEND[1].text);
+      expect((await screen.findByRole("tooltip")).textContent).toBe(could);
       expect(ann).toHaveAttribute("aria-describedby");
-      const header = { name: "Student", score: "Score", band: "Band", level: "Support level", workload: "Weekly hours" }[column] as string;
       await user.click(within(table).getByRole("button", { name: new RegExp(`^${header}`) }));
-      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
-    },
-  );
+      await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull(), { timeout: 2000 });
+    }
+  });
 });

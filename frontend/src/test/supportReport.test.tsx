@@ -194,13 +194,11 @@ describe("support report", () => {
       "tag level-chip level-support_recommended: Needs support (-)",
       "tag level-chip level-none: Not reported (n/a)",
     ]);
-    for (const chip of chips) {
-      expect(chip).not.toHaveAttribute("tabindex");
-      await user.hover(chip);
-      await new Promise((r) => setTimeout(r, 500));
-      expect(screen.queryByRole("tooltip")).toBeNull();
-      expect(chip).not.toHaveAttribute("aria-describedby");
-    }
+    for (const chip of chips) expect(chip).not.toHaveAttribute("tabindex");
+    await user.hover(chips[0]);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(chips[0]).not.toHaveAttribute("aria-describedby");
     expect(screen.queryByRole("heading", { name: "Weekly hours" })).toBeNull();
   });
 

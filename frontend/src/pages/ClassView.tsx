@@ -53,7 +53,7 @@ const columnsFor = (classId: string, week: number): Column<ClassViewRow>[] => [
   { id: "forecast", header: "Forecast", cell: (r) => r.forecast.label ?? r.forecast.message ?? "None" },
   { id: "level", header: "Support level", sortable: true, cell: (r) => <LevelChip level={r.level ?? null} /> },
   { id: "focus", header: "Focus area", cell: (r) => r.focusArea?.label ?? NO_FOCUS },
-  { id: "workload", header: "Weekly hours", sortable: true, cell: (r) => <WorkloadChip band={r.workload.band} hours={r.workload.hours} /> },
+  { id: "workload", header: "Weekly hours", sortable: true, cell: (r) => <WorkloadChip band={r.workload.band} hours={r.workload.hours} tooltip /> },
   { id: "approval", header: "Baseline", cell: (r) => APPROVAL_LABELS[r.approval] },
 ];
 
