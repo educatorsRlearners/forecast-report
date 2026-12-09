@@ -232,7 +232,7 @@ const WORKLOAD_LEGEND = [
   { label: "On track", code: "+", text: "Under 50 hours in the week." },
   { label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60." },
   { label: "Needs support", code: "-", text: "60 hours or more in the week." },
-  { label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count." },
+  { label: "Not reported", code: "n/a", text: "No approved baseline this week, so no hours to count." },
 ];
 const sentenceOf = (chipText) => WORKLOAD_LEGEND.find(({ label }) => chipText.includes(label)).text;
 const boxOverlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -245,6 +245,7 @@ const otherChipBoxes = (page) =>
     }));
 
 test("a Weekly hours chip explains its band on hover, covers no other chip, and passes axe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await loginAsInstructor(page);
   await page.goto(CLASS_C1_WEEK_11);
   await expect(rowHeaders(page)).toHaveCount(24);
@@ -275,14 +276,22 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
     await expect(tip).toHaveCount(0);
   }
 
-  // First, middle and last rows: every other chip on the page, level or workload, stays uncovered.
-  for (const index of [0, 12, 23]) {
+  // First, middle and last rows, and a Not reported chip (the longest sentence): at most 220 px wide, 8 px inside
+  // the 1280 x 720 viewport, and every other chip on the page, level or workload, stays uncovered.
+  const notReported = texts.findIndex((t) => t.includes("Not reported"));
+  expect(notReported).toBeGreaterThanOrEqual(0);
+  for (const index of new Set([0, 12, 23, notReported])) {
     const row = rows.nth(index);
     await row.scrollIntoViewIfNeeded();
     const chip = workloadChip(row);
     await chip.hover();
     await expect(tip).toHaveText(sentenceOf(await chip.textContent()));
     const tipBox = await tip.boundingBox();
+    expect(tipBox.width, `row ${index}: tooltip width`).toBeLessThanOrEqual(220);
+    expect(tipBox.x).toBeGreaterThanOrEqual(8);
+    expect(tipBox.y).toBeGreaterThanOrEqual(8);
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(1280 - 8);
+    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(720 - 8);
     const boxes = await otherChipBoxes(page);
     expect(boxes.length).toBeGreaterThan(40);
     for (const other of boxes) expect(boxOverlaps(tipBox, other), `row ${index}: workload tooltip overlaps a chip`).toBe(false);

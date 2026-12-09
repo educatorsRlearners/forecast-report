@@ -29,10 +29,14 @@ export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: 
   { key: "on_track", label: "On track", code: "+", text: "Under 50 hours in the week.", tone: "level-on_track" },
   { key: "could_help", label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60.", tone: "level-check_in" },
   { key: "needs_support", label: "Needs support", code: "-", text: "60 hours or more in the week.", tone: "level-support_recommended" },
-  { key: "not_reported", label: "Not reported", code: "n/a", text: "No approved baseline for this week, so there are no hours to count.", tone: "level-none" },
+  { key: "not_reported", label: "Not reported", code: "n/a", text: "No approved baseline this week, so no hours to count.", tone: "level-none" },
 ];
 
 const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
+
+// The Weekly hours column sits near the right edge, and only the Focus area column to its left is free of chips:
+// a tooltip this narrow fits over it, so it never covers a level chip in the rows around it.
+export const WORKLOAD_TIP_WIDTH = 220;
 
 // An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
 // report's Factors table reuses this chip for every factor's band, where the workload sentence would be wrong.
@@ -47,7 +51,7 @@ export function WorkloadChip({ band, hours, tooltip = false }: { band: string; h
   );
   if (!tooltip) return <span className={className}>{body}</span>;
   return (
-    <Tooltip content={entry.text} className={className}>
+    <Tooltip content={entry.text} className={className} maxWidth={WORKLOAD_TIP_WIDTH}>
       {body}
     </Tooltip>
   );

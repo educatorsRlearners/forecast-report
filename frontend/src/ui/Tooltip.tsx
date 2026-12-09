@@ -8,6 +8,8 @@ export interface TooltipProps {
   className?: string;
   /** True when the trigger is one tab stop that opens the tooltip on focus. Leave false inside tables, where the same text is reachable another way. */
   focusable?: boolean;
+  /** The widest the tooltip may be, in px; default 320. It is capped to the viewport less its 8 px margins either way. */
+  maxWidth?: number;
   children: ReactNode;
 }
 
@@ -22,7 +24,7 @@ const MAX_WIDTH = 320;
  * (it stays until the pointer leaves both parts, focus leaves, or Escape) and dismissible (Escape
  * closes it without moving focus). While open the trigger carries `aria-describedby`.
  */
-export function Tooltip({ content, className, focusable = false, children }: TooltipProps) {
+export function Tooltip({ content, className, focusable = false, maxWidth = MAX_WIDTH, children }: TooltipProps) {
   const id = useId();
   // The tooltip is open for one text; a changed text (the chip re-rendered for another level) leaves it closed.
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
     const vh = window.innerHeight;
     tip.style.width = "";
     tip.style.left = "0";
-    tip.style.maxWidth = `${Math.min(MAX_WIDTH, vw - 2 * MARGIN)}px`;
+    tip.style.maxWidth = `${Math.min(maxWidth, vw - 2 * MARGIN)}px`;
     const w = Math.ceil(tip.getBoundingClientRect().width);
     const h = tip.offsetHeight;
     const clampTop = (y: number) => Math.max(MARGIN, Math.min(y, vh - h - MARGIN));
@@ -124,7 +126,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       !chips.some((c) => x < c.right && c.left < x + w && top < c.bottom && c.top < top + h);
     const [top, x] = candidates.find(fits) ?? [clampTop(belowChip), clampLeft(t.left)];
     apply(top, x);
-  }, []);
+  }, [maxWidth]);
   useLayoutEffect(() => {
     if (open) place();
   }, [open, place]);
