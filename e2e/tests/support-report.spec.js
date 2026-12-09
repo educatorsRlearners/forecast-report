@@ -77,8 +77,43 @@ test("the report works from the keyboard and refuses a student", async ({ page, 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
   // Focus opens on the first field, so the instructor can type straight away.
-  await expect(page.getByLabel("What was discussed and what support was offered")).toBeFocused();
+  const body = page.getByLabel("What was discussed and what support was offered");
+  await expect(body).toBeFocused();
+
+  // Keyboard only: leave the note empty, type a goal over 140 characters, Tab to Save and press Enter.
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Goal agreed (optional)")).toBeFocused();
+  await page.keyboard.type("g".repeat(141));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Save" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Write what was discussed before you save.")).toBeVisible();
+  await expect(page.getByText("The goal can have at most 140 characters.")).toBeVisible();
+  await expect(body).toBeFocused();
+  await expectAccessible(page, { goto: false, label: "support report, both note errors" });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
+
+  // Keyboard only: Send with nothing chosen lands on the first resource checkbox. Nothing is sent.
+  const form = page.getByRole("form", { name: "Refer to resources" });
+  const messageBox = form.getByLabel("Message to the student (optional)");
+  await messageBox.focus();
+  await page.keyboard.press("Tab");
+  const send = form.getByRole("button", { name: "Send" });
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(form.getByText("Choose at least one resource.")).toBeVisible();
+  await expect(form.getByRole("checkbox").first()).toBeFocused();
+  await expectAccessible(page, { goto: false, label: "support report, no resource chosen" });
+
+  // Both referral errors: focus still goes to the first checkbox.
+  await messageBox.fill("x".repeat(501));
+  await send.focus();
+  await page.keyboard.press("Enter");
+  await expect(form.getByText("The message can be at most 500 characters.")).toBeVisible();
+  await expect(form.getByText("Choose at least one resource.")).toBeVisible();
+  await expect(form.getByRole("checkbox").first()).toBeFocused();
+  await expectAccessible(page, { goto: false, label: "support report, both referral errors" });
 });
