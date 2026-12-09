@@ -32,16 +32,19 @@ export function Tooltip({ content, className, focusable = false, children }: Too
   const tipRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
 
-  const clear = () => window.clearTimeout(timer.current);
+  const clear = useCallback(() => window.clearTimeout(timer.current), []);
   const show = (delay: number) => {
     clear();
     timer.current = window.setTimeout(() => setOpen(true), delay);
   };
-  const hide = (delay: number) => {
-    clear();
-    timer.current = window.setTimeout(() => setOpen(false), delay);
-  };
-  useEffect(() => clear, []);
+  const hide = useCallback(
+    (delay: number) => {
+      clear();
+      timer.current = window.setTimeout(() => setOpen(false), delay);
+    },
+    [clear, setOpen],
+  );
+  useEffect(() => clear, [clear]);
 
   // Close on Escape (capture phase, so a dialog or menu behind it does not also close),
   // on scroll, and when the content changes under a stale tooltip.
@@ -53,15 +56,25 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       setOpen(false);
     };
     const close = () => setOpen(false);
+    // A layout shift can move the trigger from under a still pointer, and then no mouseleave fires. A
+    // pointer move that lands outside both the trigger and the tooltip closes it, unless focus holds it open.
+    const onMove = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target || triggerRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      if (triggerRef.current === document.activeElement) return;
+      hide(HIDE_DELAY_MS);
+    };
+    document.addEventListener("mousemove", onMove);
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
     return () => {
+      document.removeEventListener("mousemove", onMove);
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [open, setOpen]);
+  }, [open, setOpen, hide]);
 
   // Place to the side of the trigger's cell (right, else left) and clear of its row: above the row, or below
   // it when there is no room above, and never over another level chip. Then the pointer moving down a column never lands on the tooltip, a

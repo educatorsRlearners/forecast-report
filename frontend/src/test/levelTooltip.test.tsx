@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_LEGEND, LevelChip } from "../components/LevelChip";
@@ -46,6 +46,15 @@ describe("level tooltip", () => {
     await new Promise((r) => setTimeout(r, 400));
     expect(screen.getByRole("tooltip")).toBeVisible();
     await user.unhover(tip);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("closes when the pointer moves elsewhere even if no leave event fired", async () => {
+    const user = userEvent.setup();
+    render(<LevelChip level={LEVEL_LEGEND[1].level} />);
+    await user.hover(screen.getByText("Check-in could help"));
+    await screen.findByRole("tooltip");
+    fireEvent.mouseMove(document.body);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 
