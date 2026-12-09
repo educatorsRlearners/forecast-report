@@ -38,6 +38,8 @@ describe("student Resources screen", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(["Suggested by your instructor", "Suggested for you", "Resource directory"]);
     expect(screen.getByText("Message from your instructor: Try the research desk")).toBeVisible();
+    // A card directly under an h2 is an h3, so heading levels never skip.
+    expect(screen.getByRole("heading", { level: 3, name: "Library and research help" })).toBeVisible();
     // Only the instructor's suggestions are open; the rest wait behind a toggle.
     expect(screen.getByRole("heading", { level: 3, name: "Academic support" })).not.toBeVisible();
     await userEvent.click(screen.getByText("Suggested for you"));
@@ -204,11 +206,14 @@ describe("referral panel (instructor)", () => {
     await screen.findByText("No referrals yet");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Choose at least one resource.")).toBeVisible();
+    // A failed Send moves focus to the first invalid field.
+    expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus();
     await user.click(screen.getByRole("checkbox", { name: "Free tutoring centre" }));
     await user.click(screen.getByLabelText("Message to the student (optional)"));
     await user.paste("x".repeat(501));
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("The message can be at most 500 characters.")).toBeVisible();
+    expect(screen.getByLabelText("Message to the student (optional)")).toHaveFocus();
     expect(posts).toEqual([]);
     expect(await axeViolations()).toEqual([]);
   });

@@ -22,6 +22,9 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
   const [serverError, setServerError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
+  const picker = useRef<HTMLFieldSetElement>(null);
+  const messageBox = useRef<HTMLTextAreaElement>(null);
+  const focusPicker = () => picker.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
 
   const send = useMutation({
     mutationFn: () => addReferrals(classId, studentId, { resource_ids: chosen, message: message.trim() === "" ? null : message }),
@@ -34,7 +37,13 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
       await queryClient.invalidateQueries({ queryKey: ["referrals", classId, studentId] });
       status.current?.focus();
     },
-    onError: (error) => setServerError(error instanceof ApiError ? error.message : "The referral could not be sent. Try again."),
+    onError: (error) => {
+      const message = error instanceof ApiError ? error.message : "The referral could not be sent. Try again.";
+      setServerError(message);
+      // Move focus to the field the message belongs to.
+      if (/message/i.test(message)) messageBox.current?.focus();
+      else focusPicker();
+    },
   });
 
   const resourceError = chosen.length === 0 ? "Choose at least one resource." : null;
@@ -49,7 +58,12 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
     setShown(true);
     setSent(null);
     setServerError(null);
-    if (resourceError || messageError) return;
+    if (resourceError || messageError) {
+      // Focus the first invalid field, in page order.
+      if (resourceError) focusPicker();
+      else messageBox.current?.focus();
+      return;
+    }
     send.mutate();
   };
 
@@ -69,7 +83,7 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
           </p>
         )}
         {catalogue.data && (
-          <fieldset className="stack" aria-describedby={pickerError ? "referral-resources-error" : undefined}>
+          <fieldset ref={picker} className="stack" aria-describedby={pickerError ? "referral-resources-error" : undefined}>
             <legend>Resources to suggest</legend>
             {byCategory(catalogue.data).map(([category, items]) => (
               <fieldset key={category} className="stack">
@@ -92,6 +106,7 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
           <label htmlFor="referral-message">Message to the student (optional)</label>
           <textarea
             id="referral-message"
+            ref={messageBox}
             className="input"
             rows={3}
             value={message}
@@ -128,7 +143,7 @@ export function ReferralPanel({ classId, studentId }: { classId: string; student
       ) : (
         <ul className="resource-list" aria-label="Referrals so far">
           {referrals.data.map((r) => (
-            <ResourceCard key={r.id} resource={r.resource} note={r.message && `Message: ${r.message}`} date={dateText(r.created_at)} />
+            <ResourceCard key={r.id} resource={r.resource} headingLevel={3} note={r.message && `Message: ${r.message}`} date={dateText(r.created_at)} />
           ))}
         </ul>
       )}
