@@ -152,15 +152,16 @@ test("the level tooltip never covers a chip in an adjacent row, and stays 8 px i
     const tip = page.getByRole("tooltip");
     await expect(tip).toBeVisible();
     const tipBox = await tip.boundingBox();
-    // Every level chip (the Support level column; the workload chips are a different column) and the hovered row.
-    const boxes = await page.getByRole("table", { name: /every student/ }).evaluate((table) => {
-      const col = [...table.querySelectorAll("thead th")].findIndex((th) => /Support level/.test(th.textContent));
-      return [...table.querySelectorAll("tbody tr")].map((tr) => {
-        const r = tr.children[col].querySelector(".level-chip").getBoundingClientRect();
+    // Every chip in the table (Support level and Weekly hours), except the one hovered, must stay uncovered.
+    const boxes = await page.getByRole("table", { name: /every student/ }).evaluate((table, i) => {
+      const hovered = table.querySelectorAll("tbody tr")[i].querySelector(".level-chip");
+      return [...table.querySelectorAll(".level-chip")].filter((c) => c !== hovered).map((c) => {
+        const r = c.getBoundingClientRect();
         return { x: r.x, y: r.y, width: r.width, height: r.height };
       });
-    });
-    for (const chip of boxes) expect(overlaps(tipBox, chip), `row ${index}: tooltip overlaps a level chip`).toBe(false);
+    }, index);
+    expect(boxes.length).toBeGreaterThan(40);
+    for (const chip of boxes) expect(overlaps(tipBox, chip), `row ${index}: tooltip overlaps a chip`).toBe(false);
     const rowBox = await row.boundingBox();
     expect(overlaps(tipBox, rowBox), `row ${index}: tooltip covers its own row`).toBe(false);
     await page.mouse.move(0, 0);
@@ -173,4 +174,32 @@ test("the level tooltip never covers a chip in an adjacent row, and stays 8 px i
   const box = await page.getByRole("tooltip").boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(8);
   expect(box.x + box.width).toBeLessThanOrEqual(360 - 8);
+});
+
+test("the level tooltip covers no chip on the digest or the report history table", async ({ page }) => {
+  await loginAsInstructor(page);
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const route of ["/app/instructor/digest?week=11", "/app/instructor/students/s04/support?class=c1&week=11"]) {
+    await page.goto(route);
+    const rows = page.locator(route.includes("/support") ? "section[aria-labelledby=history-heading] tbody tr" : "table tbody tr:has(.level-chip)");
+    await expect(rows.first()).toBeVisible();
+    const count = await rows.count();
+    for (const index of new Set([0, Math.floor(count / 2), count - 1])) {
+      const row = rows.nth(index);
+      await row.scrollIntoViewIfNeeded();
+      const chip = row.locator(".level-chip").first();
+      await chip.hover();
+      const tip = page.getByRole("tooltip");
+      await expect(tip, `${route} row ${index} of ${count}`).toBeVisible();
+      const tipBox = await tip.boundingBox();
+      const boxes = await page.locator("main .level-chip").evaluateAll((els) =>
+        els.filter((e) => e.getAttribute("aria-describedby") === null).map((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }));
+      for (const other of boxes) expect(overlaps(tipBox, other), `${route} row ${index}: tooltip overlaps a chip`).toBe(false);
+      await page.mouse.move(0, 0);
+      await expect(tip).toHaveCount(0);
+    }
+  }
 });

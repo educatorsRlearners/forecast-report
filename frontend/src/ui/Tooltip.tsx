@@ -64,7 +64,7 @@ export function Tooltip({ content, className, focusable = false, children }: Too
   }, [open, setOpen]);
 
   // Place to the side of the trigger's cell (right, else left) and clear of its row: above the row, or below
-  // it when there is no room above. Then the pointer moving down a column never lands on the tooltip, a
+  // it when there is no room above, and never over another level chip. Then the pointer moving down a column never lands on the tooltip, a
   // chip in the next row is not covered, and the trigger's own row text stays readable. Only when neither
   // side has room (a narrow screen) does it sit above or below the chip itself. The width is measured once
   // at the left edge and then fixed, so the text cannot re-wrap after the move.
@@ -91,13 +91,26 @@ export function Tooltip({ content, className, focusable = false, children }: Too
       tip.style.top = `${top}px`;
       tip.style.left = `${left}px`;
     };
-    const sideTop = row.top - GAP - h >= MARGIN ? row.top - GAP - h : clampTop(row.bottom + GAP);
-    if (rightEdge + GAP + w + MARGIN <= vw) apply(sideTop, rightEdge + GAP);
-    else if (leftEdge - GAP - w >= MARGIN) apply(sideTop, leftEdge - GAP - w);
-    else {
-      const above = t.top - GAP - h >= MARGIN;
-      apply(above ? t.top - GAP - h : t.bottom + GAP, clampLeft(t.left));
-    }
+    // Candidates in order of preference. A candidate is rejected when it leaves the viewport or covers any
+    // level chip other than the trigger, so the pointer can always reach the chips in the rows around it.
+    const aboveRow = row.top - GAP - h;
+    const belowRow = row.bottom + GAP;
+    const aboveChip = t.top - GAP - h;
+    const belowChip = t.bottom + GAP;
+    const right = rightEdge + GAP;
+    const left = leftEdge - GAP - w;
+    const candidates: [number, number][] = [
+      [aboveRow, right], [belowRow, right], [aboveRow, left], [belowRow, left],
+      [aboveChip, clampLeft(t.left)], [belowChip, clampLeft(t.left)],
+    ];
+    const chips = Array.from(document.querySelectorAll(".level-chip"))
+      .filter((chip) => chip !== trigger && !trigger.contains(chip))
+      .map((chip) => chip.getBoundingClientRect());
+    const fits = ([top, x]: [number, number]) =>
+      top >= MARGIN && top + h <= vh - MARGIN && x >= MARGIN && x + w <= vw - MARGIN &&
+      !chips.some((c) => x < c.right && c.left < x + w && top < c.bottom && c.top < top + h);
+    const [top, x] = candidates.find(fits) ?? [clampTop(belowChip), clampLeft(t.left)];
+    apply(top, x);
   }, []);
   useLayoutEffect(() => {
     if (open) place();
