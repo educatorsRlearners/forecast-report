@@ -2,7 +2,6 @@
   "title": "Guide",
   "intro": "This guide explains how study at a university works. It uses your own numbers where we have them.",
   "contentsLabel": "Guide contents",
-  "addCommitments": "Add your commitments to see your own numbers.",
   "error": "Your own numbers could not be loaded, so the guide shows examples instead.",
   "pages": [
     {
@@ -14,13 +13,13 @@
         { "type": "p", "text": "Study is the reading, homework, projects, and review you do outside of class." },
         {
           "type": "own",
-          "variants": [{ "needs": ["credits", "ratio", "hours"], "text": "This class: {credits} credits x {ratio} hours = {hours} hours a week." }],
-          "example": "For example: 3 credits x 2 hours = 6 hours a week."
+          "variants": [{ "needs": ["credits", "ratio", "hours"], "text": "This class: {credits} credits × {ratio} hours = {hours} hours a week." }],
+          "example": "For example: 3 credits × 2 hours = 6 hours a week."
         },
         {
           "type": "own",
-          "variants": [{ "needs": ["totalCredits", "ratio", "totalHours"], "text": "All your classes: {totalCredits} credits x {ratio} hours = {totalHours} hours a week." }],
-          "example": "With 15 credits in all: 15 credits x 2 hours = 30 hours a week."
+          "variants": [{ "needs": ["totalCredits", "ratio", "totalHours"], "text": "All your classes: {totalCredits} credits × {ratio} hours = {totalHours} hours a week." }],
+          "example": "With 15 credits in all: 15 credits × 2 hours = 30 hours a week."
         },
         { "type": "p", "text": "You are expected to study for all of your classes, not only this one. These hours are the least you should plan. Many students need more." }
       ]
@@ -35,9 +34,12 @@
         { "type": "p", "text": "That adds up to 57 hours. It still leaves time for sleep, meals, family, and rest." },
         {
           "type": "own",
-          "variants": [{ "needs": ["week", "weekHours"], "text": "Your latest week on My week, week {week}, adds up to {weekHours} hours." }],
-          "example": "In the example, the week adds up to 57 hours.",
-          "addCommitments": true
+          "variants": [
+            { "needs": ["week", "weekHours"], "text": "Your latest week on My week, week {week}, adds up to {weekHours} hours." },
+            { "needs": ["noCommitments"], "text": "Add your commitments to see your own numbers.", "link": "commitments" },
+            { "needs": ["commitmentsPending"], "text": "Your instructor has not approved your commitments yet. Your own numbers will show here once they do." },
+            { "needs": ["commitmentsRejected"], "text": "Send a new version of your commitments.", "link": "commitments" }
+          ]
         },
         { "type": "h3", "text": "When it does not add up" },
         {
@@ -85,7 +87,8 @@
           "type": "own",
           "variants": [
             { "needs": ["band", "gapPoints", "nextBand"], "text": "Your band is {band}. You need {gapPoints} points to reach {nextBand}." },
-            { "needs": ["band"], "text": "Your band is {band}. That is the top band." }
+            { "needs": ["band"], "text": "Your band is {band}. That is the top band." },
+            { "needs": ["finalBand"], "text": "The term is over. Your final band is {finalBand}." }
           ],
           "example": "For example, a score of 84 is in the band 80-89. It needs 6 more points to reach 90-100."
         },
@@ -93,9 +96,9 @@
           "type": "own",
           "variants": [
             { "needs": ["forecast"], "text": "Your forecast: {forecast}." },
-            { "needs": ["finalBand"], "text": "The term is over, so there is no forecast. {finalBand}." },
             { "needs": ["forecastMessage"], "text": "{forecastMessage}" }
           ],
+          "hiddenWhen": "finalBand",
           "example": "For example, a forecast of 70-89 likely means you may end the term in either of those bands."
         }
       ]

@@ -14,7 +14,9 @@ import { Loading } from "./Messages";
 import { useOwnClass } from "./Commitments";
 
 type Values = Record<string, string>;
-type OwnBlock = { type: "own"; variants: { needs: string[]; text: string }[]; example: string; addCommitments?: boolean };
+type Variant = { needs: string[]; text: string; link?: string };
+/** A card with the student's own numbers: the first variant whose values are all known, else the example, else nothing. */
+type OwnBlock = { type: "own"; variants: Variant[]; example?: string; hiddenWhen?: string };
 type Block =
   | { type: "p" | "h3"; text: string }
   | { type: "list"; items: string[] }
@@ -25,14 +27,13 @@ interface GuideContent {
   title: string;
   intro: string;
   contentsLabel: string;
-  addCommitments: string;
   error: string;
   pages: { id: string; heading: string; blocks: Block[] }[];
 }
 
 const content = guideContent as GuideContent;
 
-const LINKS: Record<string, string> = { resources: ROUTES.studentResources };
+const LINKS: Record<string, string> = { resources: ROUTES.studentResources, commitments: ROUTES.studentCommitments };
 
 /** Adds a value only when it is a real number or a non-empty string, so no page shows "NaN" or "null". */
 function put(values: Values, key: string, value: number | string | null | undefined) {
@@ -54,6 +55,13 @@ function ownValues(settings?: CommitmentSettings, commitments?: Commitments, pro
     put(values, "totalCredits", schedule.credits);
     put(values, "totalHours", schedule.credits * ratio);
   }
+  // With no approved commitments, the Planning a week card says why instead of showing a number.
+  if (commitments && !commitments.activeBaseline) {
+    const status = commitments.baseline?.status;
+    if (!commitments.baseline) values.noCommitments = "";
+    else if (status === "pending") values.commitmentsPending = "";
+    else if (status === "rejected") values.commitmentsRejected = "";
+  }
   if (commitments?.activeBaseline) {
     const current = Math.max(...commitments.editableWeeks, 0);
     const latest = commitments.byWeek.filter((w) => w.week_number <= current && w.total !== null && w.total !== undefined).at(-1);
@@ -62,12 +70,15 @@ function ownValues(settings?: CommitmentSettings, commitments?: Commitments, pro
       put(values, "weekHours", latest.total);
     }
   }
-  if (progress) {
+  if (progress?.forecast.state === "final") {
+    // The term is over: one card with the final band, which the backend takes from the band label.
+    put(values, "finalBand", progress.band?.label);
+  } else if (progress) {
     put(values, "band", progress.band?.label);
     put(values, "gapPoints", progress.gap?.points);
     put(values, "nextBand", progress.gap?.nextBand);
-    const { state, label, message } = progress.forecast;
-    put(values, state === "final" ? "finalBand" : "forecast", label);
+    const { label, message } = progress.forecast;
+    put(values, "forecast", label);
     if (!label) put(values, "forecastMessage", message);
   }
   return values;
@@ -76,22 +87,13 @@ function ownValues(settings?: CommitmentSettings, commitments?: Commitments, pro
 const fill = (text: string, values: Values) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key]);
 
 function Own({ block, values }: { block: OwnBlock; values: Values }) {
+  if (block.hiddenWhen && block.hiddenWhen in values) return null;
   const variant = block.variants.find((v) => v.needs.every((key) => key in values));
-  if (variant) {
-    return (
-      <div className="card stack">
-        <p>{fill(variant.text, values)}</p>
-      </div>
-    );
-  }
+  if (!variant && !block.example) return null;
+  const text = variant ? fill(variant.text, values) : block.example;
   return (
     <div className="card stack">
-      <p>{block.example}</p>
-      {block.addCommitments && (
-        <p>
-          <Link to={ROUTES.studentCommitments}>{content.addCommitments}</Link>
-        </p>
-      )}
+      <p>{variant?.link ? <Link to={LINKS[variant.link]}>{text}</Link> : text}</p>
     </div>
   );
 }

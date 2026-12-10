@@ -10,7 +10,11 @@ const PAGES = ["Credit hours", "Planning a week", "Office hours", "Reading your 
 const SETTINGS = { credits: 3, class_time: 3, study_ratio: 2.5, activity_types: [], ready: true };
 const NOT_READY = { credits: null, class_time: null, study_ratio: 2, activity_types: [], ready: false };
 const SCHEDULE = { credits: 16, courses: [{ name: "PHYS 204", credits: 4, thisClass: true }, { name: "MATH 101", credits: 12, thisClass: false }] };
-const UNAVAILABLE = "Forecast available after 3 weeks of scores";
+const UNAVAILABLE = "Forecast available after 3 more weeks of scores";
+const ADD = "Add your commitments to see your own numbers.";
+const PENDING = "Your instructor has not approved your commitments yet. Your own numbers will show here once they do.";
+const RESEND = "Send a new version of your commitments.";
+const FINAL = { state: "final", label: "Final band: 60-69", message: null, caption: null };
 
 const row = (n: number, total: number | null) => ({ week_number: n, source: total === null ? "none" : "baseline", total, hours: {} });
 
@@ -71,7 +75,7 @@ async function expectSoundGuide() {
   expect(contents.map((a) => a.textContent)).toEqual(PAGES);
   expect(contents.map((a) => a.getAttribute("href"))).toEqual(content.pages.map((p) => `#${p.id}`));
   expect(text()).not.toMatch(/\b(undefined|NaN|null)\b|\{\w+\}/);
-  expect(text()).not.toMatch(/= +hours|: +credits|x +hours/);
+  expect(text()).not.toMatch(/= +hours|: +credits|[x×] +hours|\bx\b/);
   expect(text()).not.toMatch(/first[- ]?gen/i);
   assertNoBannedWords(`${text()} ${document.title}`);
   expect(await axeViolations()).toEqual([]);
@@ -87,13 +91,13 @@ describe("student Guide", () => {
   it("shows six pages with the student's own numbers, using the class's study ratio", async () => {
     serve();
     await openGuide();
-    expect(screen.getByText("This class: 3 credits x 2.5 hours = 7.5 hours a week.")).toBeVisible();
-    expect(screen.getByText("All your classes: 16 credits x 2.5 hours = 40 hours a week.")).toBeVisible();
+    expect(screen.getByText("This class: 3 credits × 2.5 hours = 7.5 hours a week.")).toBeVisible();
+    expect(screen.getByText("All your classes: 16 credits × 2.5 hours = 40 hours a week.")).toBeVisible();
     // The latest reported week on My week is the current week, 12.
     expect(screen.getByText("Your latest week on My week, week 12, adds up to 50 hours.")).toBeVisible();
     expect(screen.getByText("Your band is 80-89. You need 5.2 points to reach 90-100.")).toBeVisible();
     expect(screen.getByText("Your forecast: 70-89 likely.")).toBeVisible();
-    expect(screen.queryByText(content.addCommitments)).toBeNull();
+    expect(screen.queryByText(ADD)).toBeNull();
     expect(screen.getByRole("link", { name: "See the services on the Resources screen" })).toHaveAttribute("href", "/app/student/resources");
     const terms = screen.getAllByRole("term").map((dt) => dt.textContent);
     expect(terms).toEqual(expect.arrayContaining(["Credit", "Syllabus", "Office hours", "Adviser", "Academic standing", "Term", "Prerequisite", "GPA"]));
@@ -101,25 +105,40 @@ describe("student Guide", () => {
     await expectSoundGuide();
   });
 
-  it("says when the student is in the top band, and shows the final band once the term is over", async () => {
-    serve({
-      progress: progress({
-        band: { label: "90-100", lower: 90, upper: 100 },
-        gap: null,
-        forecast: { state: "final", label: "Final band: 90-100", message: null, caption: null },
-      }),
-    });
+  it("says when the student is in the top band", async () => {
+    serve({ progress: progress({ band: { label: "90-100", lower: 90, upper: 100 }, gap: null }) });
     await openGuide();
     expect(screen.getByText("Your band is 90-100. That is the top band.")).toBeVisible();
-    expect(screen.getByText("The term is over, so there is no forecast. Final band: 90-100.")).toBeVisible();
+    expect(screen.getByText("Your forecast: 70-89 likely.")).toBeVisible();
+  });
+
+  it("shows one card with the final band once the term is over", async () => {
+    serve({ progress: progress({ band: { label: "60-69", lower: 60, upper: 69 }, gap: { points: 10, nextBand: "70-79" }, forecast: FINAL }) });
+    await openGuide();
+    const section = within(screen.getByRole("region", { name: "Reading your progress" }));
+    const card = section.getByText("The term is over. Your final band is 60-69.");
+    expect(card).toBeVisible();
+    expect(document.querySelectorAll("#reading-your-progress ~ .card")).toHaveLength(1);
+    expect(text()).not.toMatch(/You need|That is the top band|Final band:|Your forecast|no forecast|For example, a (score|forecast)/);
+    await expectSoundGuide();
+  });
+
+  it("shows the worked examples once the term is over if there is no band", async () => {
+    serve({ progress: progress({ score: null, band: null, gap: null, forecast: FINAL }) });
+    await openGuide();
+    expect(screen.getByText(/For example, a score of 84 is in the band 80-89/)).toBeVisible();
+    expect(screen.queryByText(/The term is over/)).toBeNull();
   });
 
   it("shows worked examples, the forecast message from the API, and the commitments line when numbers are missing", async () => {
     serve(NO_NUMBERS);
     await openGuide();
-    expect(screen.getByText("For example: 3 credits x 2 hours = 6 hours a week.")).toBeVisible();
-    expect(screen.getByText("With 15 credits in all: 15 credits x 2 hours = 30 hours a week.")).toBeVisible();
-    expect(screen.getByRole("link", { name: content.addCommitments })).toHaveAttribute("href", "/app/student/commitments");
+    expect(screen.getByText("For example: 3 credits × 2 hours = 6 hours a week.")).toBeVisible();
+    expect(screen.getByText("With 15 credits in all: 15 credits × 2 hours = 30 hours a week.")).toBeVisible();
+    const planning = within(screen.getByRole("region", { name: "Planning a week" }));
+    expect(planning.getByRole("link", { name: ADD })).toHaveAttribute("href", "/app/student/commitments");
+    expect(document.querySelector("#planning-a-week ~ .card")).toHaveTextContent(new RegExp(`^${ADD}$`));
+    expect(screen.queryByText(/In the example/)).toBeNull();
     expect(screen.getByText(/For example, a score of 84 is in the band 80-89/)).toBeVisible();
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
     expect(screen.queryByText(/^Your band is/)).toBeNull();
@@ -130,9 +149,38 @@ describe("student Guide", () => {
     serve({ status: 500, settings: { message: "boom" }, commitments: { message: "boom" }, progress: { message: "boom" } });
     await openGuide();
     expect(screen.getByRole("alert")).toHaveTextContent(content.error);
-    expect(screen.getByText("For example: 3 credits x 2 hours = 6 hours a week.")).toBeVisible();
-    expect(screen.getByText(content.addCommitments)).toBeVisible();
+    expect(screen.getByText("For example: 3 credits × 2 hours = 6 hours a week.")).toBeVisible();
+    // With no commitments loaded there is no number to show, so Planning a week has no card.
+    expect(document.querySelector("#planning-a-week ~ .card")).toBeNull();
+    expect(screen.getByText("Study: 30 hours")).toBeVisible();
+    expect(screen.queryByText(ADD)).toBeNull();
     await expectSoundGuide();
+  });
+
+  it("says the commitments await approval, with no link, while they are pending", async () => {
+    serve({ commitments: commitments({ baseline: { id: "c1-b1", status: "pending", effective_from_week: 1 }, activeBaseline: null }) });
+    await openGuide();
+    expect(document.querySelector("#planning-a-week ~ .card")).toHaveTextContent(new RegExp(`^${PENDING}$`));
+    expect(screen.queryByRole("link", { name: ADD })).toBeNull();
+    expect(screen.queryByText(/Your latest week/)).toBeNull();
+    await expectSoundGuide();
+  });
+
+  it("links to My commitments to send a new version when they were not approved", async () => {
+    serve({ commitments: commitments({ baseline: { id: "c1-b1", status: "rejected", effective_from_week: 1 }, activeBaseline: null }) });
+    await openGuide();
+    const card = document.querySelector("#planning-a-week ~ .card");
+    expect(card).toHaveTextContent(new RegExp(`^${RESEND}$`));
+    expect(screen.getByRole("link", { name: RESEND })).toHaveAttribute("href", "/app/student/commitments");
+    expect(screen.queryByText(ADD)).toBeNull();
+    await expectSoundGuide();
+  });
+
+  it("shows no planning card when approved commitments have no reported week yet", async () => {
+    serve({ commitments: commitments({ byWeek: [row(11, null), row(12, null)] }) });
+    await openGuide();
+    expect(document.querySelector("#planning-a-week ~ .card")).toBeNull();
+    expect(screen.getByText("Travel: 4 hours")).toBeVisible();
   });
 
   it("requests only the signed-in student's own data", async () => {
