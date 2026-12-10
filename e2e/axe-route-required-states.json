@@ -1,4 +1,14 @@
 {
   "/app/sign-in": ["error"],
-  "/app/instructor": ["403"]
+  "/app/student": ["loading", "error", "empty", "open"],
+  "/app/instructor": ["error", "403"],
+  "/app/student/commitments": ["loading", "error", "empty"],
+  "/app/student/week": ["loading", "error"],
+  "/app/student/resources": ["loading", "error", "empty", "open-suggested-for-you", "open-directory"],
+  "/app/student/focus": ["loading", "error", "empty"],
+  "/app/instructor/approvals": ["loading", "error", "empty", "open"],
+  "/app/instructor/settings": ["loading", "error"],
+  "/app/instructor/class": ["loading", "error", "empty"],
+  "/app/instructor/digest": ["loading", "error", "empty"],
+  "/app/instructor/students/:studentId/support": ["loading", "error", "empty", "403", "open"]
 }

@@ -19,11 +19,11 @@ test("the instructor reads Dara's report, adds a note with a goal, marks it met,
   await expect(page.getByText("Attendance back to 70% would move this to Check-in could help")).toBeVisible();
   await expect(page.getByText("Attendance: needs support · 7 of 24 students")).toBeVisible();
   await expect(page.getByText("No notes yet.")).toBeVisible();
-  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report, loaded" });
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", state: "empty", goto: false, label: "support report, loaded, no notes yet" });
 
   await page.getByRole("button", { name: "Add a note" }).click();
   await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
-  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: false, label: "support report, note dialog open" });
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", state: "open", goto: false, label: "support report, note dialog open" });
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Write what was discussed before you save.")).toBeVisible();
   await expect(page.getByLabel("What was discussed and what support was offered")).toBeFocused();
@@ -56,7 +56,9 @@ test("the instructor reads Dara's report, adds a note with a goal, marks it met,
 
 test("the report passes axe in its 403 and error states, and fits at 375 px", async ({ page }) => {
   await loginAsInstructor(page);
-  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", goto: "/app/instructor/students/nobody/support?class=c1&week=11", label: "report error state" });
+  await page.goto("/app/instructor/students/nobody/support?class=c1&week=11");
+  await expect(page.getByText("The support report could not be loaded.")).toBeVisible();
+  await expectAccessible(page, { route: "/app/instructor/students/:studentId/support", state: "error", goto: false, label: "report error state" });
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto(DARA);
   await expect(page.getByRole("table", { name: /Factors for Dara/ })).toBeVisible();
