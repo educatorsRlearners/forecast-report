@@ -277,13 +277,14 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   }
 
   // First, middle and last rows, and a Not reported chip (the longest sentence): at most 220 px wide (or the
-  // viewport less 16 px, if narrower) and 8 px inside the viewport on every edge. At 1280 px every other chip on
-  // the page, level or workload, also stays uncovered.
+  // viewport less 16 px, if narrower) and 8 px inside the viewport on every edge. From 1100 px up the tooltip is
+  // also at least 160 px wide (Tooltip's minWidth) and every other chip on the page, level or workload, stays
+  // uncovered.
   const notReported = texts.findIndex((t) => t.includes("Not reported"));
   expect(notReported).toBeGreaterThanOrEqual(0);
   const sampled = [...new Set([0, 12, 23, notReported])];
-  const expectPlaced = async (index, { width, height, chipsClear = true }, onOpen) => {
-    const where = `${width} px, row ${index}`;
+  const expectPlaced = async (index, { width, height, chipsClear }, onOpen) => {
+    const where = `${width} x ${height}, row ${index}`;
     const row = rows.nth(index);
     await row.scrollIntoViewIfNeeded();
     const chip = workloadChip(row);
@@ -296,18 +297,21 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
     expect(tipBox.x + tipBox.width, `${where}: right edge`).toBeLessThanOrEqual(width - 8);
     expect(tipBox.y + tipBox.height, `${where}: bottom edge`).toBeLessThanOrEqual(height - 8);
     if (chipsClear) {
+      expect(tipBox.width, `${where}: tooltip width`).toBeGreaterThanOrEqual(160);
       const boxes = await otherChipBoxes(page);
       expect(boxes.length).toBeGreaterThan(40);
       for (const other of boxes) expect(boxOverlaps(tipBox, other), `${where}: workload tooltip overlaps a chip`).toBe(false);
     }
-    await onOpen?.();
+    await onOpen?.(tipBox);
     await page.mouse.move(0, 0);
     await expect(tip).toHaveCount(0);
   };
   for (const index of sampled) {
-    await expectPlaced(index, { width: 1280, height: 720 }, index === 12
-      ? () => expectAccessible(page, { goto: false, label: "class view with a workload tooltip open" })
-      : undefined);
+    await expectPlaced(index, { width: 1280, height: 720, chipsClear: true }, async (tipBox) => {
+      // At 1280 px the longest sentence still fits at full width: the tooltip does not shrink without need.
+      if (index === notReported) expect(tipBox.width, "1280 px, Not reported: full width").toBeCloseTo(220, 0);
+      if (index === 12) await expectAccessible(page, { goto: false, label: "class view with a workload tooltip open" });
+    });
   }
 
   // Sorting closes an open workload tooltip.
@@ -316,14 +320,21 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   await page.getByRole("button", { name: "Weekly hours" }).click();
   await expect(tip).toHaveCount(0);
 
-  // The same rows on a 360 x 640 screen, where the table scrolls inside its own region; the reload restores the
-  // default sort, so they are the same students. Here the tooltip only has to stay inside the screen: any 220 px box
-  // spans the Weekly hours chips' x range, and two lines are taller than the gap between rows' chips, so it may
-  // cover a chip in the next row (Tooltip's fallback). Measured in Brave at 360 x 640: rows 2 and 12.
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.reload();
-  await expect(rowHeaders(page)).toHaveCount(24);
-  for (const index of sampled) await expectPlaced(index, { width: 360, height: 640, chipsClear: false });
+  // The same rows at other widths; each reload restores the default sort, so they are the same students. At
+  // 1100 x 800 the Focus area column is narrower than 220 px, and the tooltip shrinks (down to 160 px) to fit
+  // beside the cell, covering no chip. Below 1100 px it only has to keep its width cap and stay inside the screen:
+  // at 1024 x 768 the Focus area column (about 133 px) is narrower than 160 px, and at 360 x 640 any 220 px box
+  // spans the Weekly hours chips' x range, so there it may fall back below the chip and cover the next row's (#209).
+  for (const [viewport, chipsClear] of [
+    [{ width: 1100, height: 800 }, true],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 360, height: 640 }, false],
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.reload();
+    await expect(rowHeaders(page)).toHaveCount(24);
+    for (const index of sampled) await expectPlaced(index, { ...viewport, chipsClear });
+  }
 });
 
 test("the Weekly hours legend follows the Support levels legend on the class view only, and passes axe", async ({ page }) => {
