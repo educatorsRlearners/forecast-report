@@ -31,4 +31,11 @@ async function expectAccessible(page, { route, label, goto = route } = {}) {
   ).toEqual([]);
 }
 
-module.exports = { expectAccessible, WCAG_TAGS };
+// axe's `heading-order` rule is tagged best-practice, so expectAccessible leaves it out. Run it on its own
+// where a page's heading outline is under test (#198); #201 makes it part of the default run.
+async function expectHeadingOrder(page, label = page.url()) {
+  const results = await new AxeBuilder({ page }).withRules(["heading-order"]).analyze();
+  expect(results.violations, `heading-order on ${label}:\n${describeViolations(results.violations)}`).toEqual([]);
+}
+
+module.exports = { expectAccessible, expectHeadingOrder, WCAG_TAGS };

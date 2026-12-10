@@ -5,8 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FocusToggle } from "../components/FocusToggle";
 import { ReferralPanel } from "../components/ReferralPanel";
 import { assertNoBannedWords } from "../wording/bannedWords";
-import { axeViolations } from "./axe";
+import { axeViolations, headingOrderViolations } from "./axe";
 import { json, mockApi, renderApp } from "./harness";
+
+/** The picker's error sits before its first checkbox, where a failed Send puts focus. */
+function expectBeforeFirstCheckbox(error: HTMLElement) {
+  const first = screen.getAllByRole("checkbox")[0];
+  expect(error.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(error.closest("fieldset")).toBe(screen.getByRole("group", { name: "Resources to suggest" }));
+}
 
 const res = (id: string, name: string, category: string, over: Record<string, string> = {}) => ({
   id, name, category, description: `${name} helps with study.`, location: "Room 1", link: "", hours: "Mon to Fri", contact: `${id}@campus.example`,
@@ -52,6 +59,7 @@ describe("student Resources screen", () => {
     }
     assertNoBannedWords(pageText());
     expect(await axeViolations()).toEqual([]);
+    expect(await headingOrderViolations()).toEqual([]);
   });
 
   it("searches by name and description and says when nothing matches", async () => {
@@ -158,7 +166,7 @@ function renderComponent(ui: React.ReactElement) {
 }
 
 describe("referral panel (instructor)", () => {
-  function referralApi(opts: { referrals?: unknown[]; post?: (body: Record<string, unknown>) => Response } = {}) {
+  function referralApi(opts: { referrals?: unknown[]; post?: (body: Record<string, unknown>) => Response | Promise<Response> } = {}) {
     let list = opts.referrals ?? [];
     const posts: Record<string, unknown>[] = [];
     mockApi(undefined, (url, init) => {
@@ -205,9 +213,12 @@ describe("referral panel (instructor)", () => {
     renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
     await screen.findByText("No referrals yet");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Choose at least one resource.")).toBeVisible();
+    const error = await screen.findByText("Choose at least one resource.");
+    expect(error).toBeVisible();
+    expectBeforeFirstCheckbox(error);
     // A failed Send moves focus to the first invalid field.
     expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus();
+    expect(await axeViolations()).toEqual([]);
     await user.click(screen.getByRole("checkbox", { name: "Free tutoring centre" }));
     await user.click(screen.getByLabelText("Message to the student (optional)"));
     await user.paste("x".repeat(501));
@@ -218,15 +229,56 @@ describe("referral panel (instructor)", () => {
     expect(await axeViolations()).toEqual([]);
   });
 
-  it("shows a server 422 beside the field", async () => {
+  it("with no resource and a long message, shows both messages and focuses the first checkbox", async () => {
     const user = userEvent.setup();
-    referralApi({ post: () => json({ message: "Choose resources from this class's list." }, 422) });
+    const posts = referralApi();
+    renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
+    await screen.findByText("No referrals yet");
+    await user.click(screen.getByLabelText("Message to the student (optional)"));
+    await user.paste("x".repeat(501));
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Choose at least one resource.")).toBeVisible();
+    expect(screen.getByText("The message can be at most 500 characters.")).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus();
+    expect(posts).toEqual([]);
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("shows a server refusal about the message under the message box and focuses it", async () => {
+    const user = userEvent.setup();
+    const posts = referralApi({ post: () => json({ detail: "The message can be at most 500 characters." }, 422) });
     renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
     await screen.findByText("No referrals yet");
     await user.click(screen.getByRole("checkbox", { name: "Free tutoring centre" }));
     await user.click(screen.getByRole("button", { name: "Send" }));
-    const error = await screen.findByText("Choose resources from this class's list.");
-    expect(error.closest("fieldset")).not.toBeNull();
+    const box = screen.getByLabelText("Message to the student (optional)");
+    expect(await screen.findByText("The message can be at most 500 characters.")).toBeVisible();
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveAccessibleDescription(/The message can be at most 500 characters\./);
+    expect(posts).toHaveLength(1);
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it.each([
+    ["another server refusal", () => json({ message: "Choose resources from this class's list." }, 422), "Choose resources from this class's list."],
+    ["a network failure", () => Promise.reject(new TypeError("Failed to fetch")), "The server could not be reached."],
+  ])("shows %s beside the picker, announces it and focuses the first checkbox, sending once", async (_, post, text) => {
+    const user = userEvent.setup();
+    const posts = referralApi({ post });
+    renderComponent(<ReferralPanel classId="c1" studentId="s03" />);
+    await screen.findByText("No referrals yet");
+    await user.click(screen.getByRole("checkbox", { name: "Library and research help" }));
+    const send = screen.getByRole("button", { name: "Send" });
+    await user.click(send);
+    const error = await screen.findByText(text);
+    expect(error).toHaveAttribute("role", "alert");
+    expectBeforeFirstCheckbox(error);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Free tutoring centre" })).toHaveFocus());
+    expect(send).not.toHaveFocus();
+    expect(screen.getByLabelText("Message to the student (optional)")).not.toHaveAttribute("aria-invalid");
+    expect(posts).toHaveLength(1);
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("lists earlier referrals with resource, message and date", async () => {

@@ -9,7 +9,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { CODES, loginAsInstructor, loginAsStudent } = require("./support/auth");
-const { expectAccessible } = require("./support/axe");
+const { expectAccessible, expectHeadingOrder } = require("./support/axe");
 
 test.describe.configure({ mode: "serial" });
 
@@ -99,6 +99,9 @@ test("the instructor opens the class view, the digest and the support report, ad
   await expect(list.getByText(`Message: ${REFERRAL_MESSAGE}`).first()).toBeVisible();
   await expect(page.getByText("No referrals yet")).toHaveCount(0);
   await expectAccessible(page, { route: SUPPORT_ROUTE, goto: false, label: "support report with the referral form" });
+  // Each referral card is an h3 under the h2 "Referrals", so the outline skips no level.
+  await expect(list.getByRole("heading", { level: 3, name: TUTORING }).first()).toBeVisible();
+  await expectHeadingOrder(page, "support report with a referral");
 
   // It survives a reload.
   await page.reload();
@@ -124,6 +127,10 @@ test("the student sees the referral, her suggestions with no factor names, My pr
   await page.getByRole("region", { name: "Resource directory" }).getByText("Resource directory").click();
   await expect(forYou.getByRole("heading", { level: 3 }).first()).toBeVisible();
   await expect(forYou.getByText(TUTORING)).toHaveCount(0); // already suggested by the instructor
+  // Instructor suggestions are h3 under their h2; the other cards are h4 under a category h3.
+  await expect(byInstructor.getByRole("heading", { level: 3, name: TUTORING })).toBeVisible();
+  await expect(forYou.getByRole("heading", { level: 4 }).first()).toBeVisible();
+  await expectHeadingOrder(page, "student resources with an instructor suggestion");
   expect(await page.locator("main").innerText()).not.toMatch(FACTOR_WORDS);
 
   // The directory search.
