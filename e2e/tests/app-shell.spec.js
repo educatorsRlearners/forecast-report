@@ -133,13 +133,13 @@ test.describe("accessibility (axe, WCAG 2.0 to 2.2 A and AA)", () => {
     await page.goto("/app/sign-in");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByText("Enter your access code.")).toBeVisible();
-    await expectAccessible(page, { label: "sign-in, empty code error", route: "/app/sign-in" });
+    await expectAccessible(page, { label: "sign-in, empty code error", route: "/app/sign-in", state: "error", goto: false });
   });
 
   test("sign-in with an unrecognised-code error", async ({ page }) => {
     await signInWithCode(page, "not-a-code");
     await expect(page.getByText("That access code was not recognised")).toBeVisible();
-    await expectAccessible(page, { label: "sign-in, unrecognised code error", route: "/app/sign-in" });
+    await expectAccessible(page, { label: "sign-in, unrecognised code error", route: "/app/sign-in", state: "error", goto: false });
   });
 
   test("student home", async ({ page }) => {
@@ -165,7 +165,7 @@ test.describe("accessibility (axe, WCAG 2.0 to 2.2 A and AA)", () => {
     await loginAsStudent(page);
     await page.goto("/app/instructor");
     await expect(page.getByRole("heading", { level: 1, name: "You do not have access to this page" })).toBeVisible();
-    await expectAccessible(page, { label: "403 screen", route: "/app/instructor" });
+    await expectAccessible(page, { label: "403 screen", route: "/app/instructor", state: "403", goto: false });
   });
 
   test("404", async ({ page }) => {

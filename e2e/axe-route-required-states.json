@@ -1,0 +1,4 @@
+{
+  "/app/sign-in": ["error"],
+  "/app/instructor": ["403"]
+}
