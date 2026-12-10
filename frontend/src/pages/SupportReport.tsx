@@ -136,6 +136,14 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
     return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
+  // Closing without saving (Cancel, Escape, backdrop) discards the draft and its errors (issue 218).
+  const discard = () => {
+    setBody("");
+    setGoal("");
+    setErrors({});
+    onClose();
+  };
+
   const focusFirst = (next: { body?: string; goal?: string }) => (next.body ? bodyRef : goalRef).current?.focus();
 
   const save = useMutation({
@@ -171,10 +179,10 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
     <Dialog
       title="Add a note"
       isOpen={isOpen}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && discard()}
       actions={
         <>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={discard}>
             Cancel
           </button>
           <button type="submit" form="note-form" className="btn btn-primary" disabled={save.isPending}>
