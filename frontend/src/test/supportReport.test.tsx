@@ -177,6 +177,69 @@ describe("support report", () => {
     }
   });
 
+  // Closing without saving discards the draft and old errors (#218).
+  const closeBy: [string, (user: UserEvent, dialog: HTMLElement) => Promise<void>][] = [
+    ["Cancel", (user, dialog) => user.click(within(dialog).getByRole("button", { name: "Cancel" }))],
+    ["Escape", (user) => user.keyboard("{Escape}")],
+    ["a backdrop click", async (user) => {
+      const backdrop = document.querySelector(".dialog-backdrop") as HTMLElement;
+      await user.pointer([{ target: backdrop, keys: "[MouseLeft>]" }, { target: backdrop, keys: "[/MouseLeft]" }]);
+    }],
+  ];
+
+  it.each(closeBy)("discards the typed draft on %s", async (_name, close) => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    const opened = await openNoteDialog(user);
+    await user.type(opened.body, "Talked about deadlines");
+    await user.type(opened.goal, "Hand in 2 tasks");
+    expect(within(opened.dialog).getByText("15 of 140 characters")).toBeVisible();
+    await close(user, opened.dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a note" })).toHaveFocus());
+
+    const { dialog, body, goal } = await openNoteDialog(user);
+    expect(body).toHaveValue("");
+    expect(goal).toHaveValue("");
+    expect(within(dialog).getByText("0 of 140 characters")).toBeVisible();
+  });
+
+  it.each(closeBy)("clears old validation errors on %s, until Save is pressed again", async (_name, close) => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    const opened = await openNoteDialog(user);
+    await user.click(opened.goal);
+    await user.paste("g".repeat(141));
+    await user.click(within(opened.dialog).getByRole("button", { name: "Save" }));
+    expect(await within(opened.dialog).findByText("Write what was discussed before you save.")).toBeVisible();
+    await close(user, opened.dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const { dialog, body, goal } = await openNoteDialog(user);
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    expect(body).not.toHaveAttribute("aria-invalid");
+    expect(goal).not.toHaveAttribute("aria-invalid");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Write what was discussed before you save.")).toBeVisible();
+    expect(within(dialog).queryByText("The goal can have at most 140 characters.")).toBeNull();
+  });
+
+  it("opens an empty form after a successful save", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    const opened = await openNoteDialog(user);
+    await user.type(opened.body, "Talked");
+    await user.click(within(opened.dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const { dialog, body, goal } = await openNoteDialog(user);
+    expect(body).toHaveValue("");
+    expect(goal).toHaveValue("");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
   // The opening focus waits a frame; a control focused before that frame keeps focus (#208).
   const nextFrame = () => new Promise(requestAnimationFrame);
   /** Focus and click Add a note synchronously, as a real click does, so the opening frame has not fired yet. */

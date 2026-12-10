@@ -98,6 +98,18 @@ test("the report works from the keyboard and refuses a student", async ({ page, 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
 
+  // Escape discarded the draft and its errors (#218): reopening shows an empty form.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Add a note" })).toBeVisible();
+  await expect(body).toBeFocused();
+  await expect(body).toHaveValue("");
+  await expect(page.getByLabel("Goal agreed (optional)")).toHaveValue("");
+  await expect(page.getByText("0 of 140 characters")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(add).toBeFocused();
+
   // Keyboard only: Send with nothing chosen lands on the first resource checkbox. Nothing is sent.
   const form = page.getByRole("form", { name: "Refer to resources" });
   const messageBox = form.getByLabel("Message to the student (optional)");
