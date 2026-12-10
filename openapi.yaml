@@ -1420,7 +1420,7 @@ components:
       properties:
         state: { type: string, enum: [available, unavailable, final] }
         label: { type: string, nullable: true, example: 80-100 likely }
-        message: { type: string, nullable: true, example: Forecast available from week 3 }
+        message: { type: string, nullable: true, example: Forecast available after 2 more weeks of scores }
         caption: { type: string, nullable: true, description: Shown whenever a range is shown }
 
     StudentProgress:

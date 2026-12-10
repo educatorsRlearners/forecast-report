@@ -7,7 +7,7 @@ import { ACCOUNTS, json, mockApi, renderApp } from "./harness";
 const CAPTION =
   "A projection from your scores so far this term, assuming things carry on as they are. It is not a prediction about you, and it changes as you go.";
 const AVAILABLE = { state: "available", label: "80-100 likely", message: null, caption: CAPTION };
-const UNAVAILABLE = { state: "unavailable", label: null, message: "Forecast available from week 3", caption: null };
+const UNAVAILABLE = { state: "unavailable", label: null, message: "Forecast available after 2 more weeks of scores", caption: null };
 const FINAL = { state: "final", label: "Final band: 80-89", message: null, caption: null };
 
 const part = (key: string, label: string, over: object = {}) => ({
@@ -205,7 +205,7 @@ describe("My progress", () => {
   it("shows the unavailable message and no range or caption before three scored weeks", async () => {
     serve({ progress: (w) => json(progress(w, { forecast: UNAVAILABLE })) });
     renderApp("/app/student", { token: "s01" });
-    expect(await screen.findByText("Forecast available from week 3")).toBeInTheDocument();
+    expect(await screen.findByText("Forecast available after 2 more weeks of scores")).toBeInTheDocument();
     expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
     expect(pageText()).not.toMatch(/likely/);
   });
@@ -214,7 +214,7 @@ describe("My progress", () => {
     serve({ progress: (w) => json(progress(w, { score: null, band: null, gap: null, movement: null, forecast: UNAVAILABLE })) });
     renderApp("/app/student", { token: "s01" });
     expect(await screen.findByText("No score yet", { selector: ".big-band" })).toBeInTheDocument();
-    expect(screen.getByText("Forecast available from week 3")).toBeInTheDocument();
+    expect(screen.getByText("Forecast available after 2 more weeks of scores")).toBeInTheDocument();
   });
 
   it("replaces the forecast with the final band in week 16, with no projection caption", async () => {

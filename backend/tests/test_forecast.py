@@ -107,8 +107,23 @@ def test_a_gap_in_scored_weeks_uses_week_numbers_as_x():
 
 def test_fewer_than_three_scored_weeks_is_unavailable():
     assert not run({1: 80, 4: 85}, week=4).available
-    v = view({1: 80, 4: 85}, week=4)
-    assert v == {"state": "unavailable", "label": None, "message": "Forecast available from week 3", "caption": None}
+    v = view({1: 80, 4: 85}, week=4)  # a missed week never produces a past week
+    assert v == {"state": "unavailable", "label": None, "message": "Forecast available after 1 more week of scores",
+                 "caption": None}
+
+
+@pytest.mark.parametrize(("scores", "week", "message"), [
+    ({}, 1, "Forecast available after 3 more weeks of scores"),
+    ({1: 70}, 1, "Forecast available after 2 more weeks of scores"),
+    ({1: 70, 2: 72}, 2, "Forecast available after 1 more week of scores"),
+    ({1: 70, 2: 72}, 9, "Forecast available after 1 more week of scores"),
+])
+def test_the_unavailable_message_counts_the_scored_weeks_left(scores, week, message):
+    assert view(scores, week=week)["message"] == message
+
+
+def test_a_student_who_started_in_week_1_gets_a_forecast_from_week_3():
+    assert view({1: 70, 2: 72, 3: 74}, week=3)["state"] == "available"
 
 
 @pytest.mark.parametrize(("flat", "touches_top"), [(87.0, True), (86.99, False)])
@@ -176,14 +191,14 @@ def test_seed_forecasts_match_hand_calculations(app, instructor, class_id, stude
 def test_c1_s24_has_too_few_scored_weeks_at_week_5(instructor):
     # Joined in week 4: only weeks 4 and 5 are scored, so the forecast waits (by scored weeks, not week number).
     f = progress(instructor, "s24", 5)["forecast"]
-    assert f == {"state": "unavailable", "label": None, "message": "Forecast available from week 3",
+    assert f == {"state": "unavailable", "label": None, "message": "Forecast available after 1 more week of scores",
                  "caption": None}
 
 
 def test_a_student_with_no_score_sees_no_band_and_the_unavailable_message(instructor):
     p = progress(instructor, "s24", 3)
     assert p["band"] is None
-    assert p["forecast"]["message"] == "Forecast available from week 3"
+    assert p["forecast"]["message"] == "Forecast available after 3 more weeks of scores"
 
 
 # --- API ---------------------------------------------------------------------------------
