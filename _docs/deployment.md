@@ -6,8 +6,10 @@ Two Render services (Docker, free plan, Frankfurt) run the app against Neon Post
 
 | Environment | URL |
 | --- | --- |
-| Dev | <https://league-table-dev.onrender.com> |
-| Prod | <https://league-table-prod.onrender.com> |
+| Dev | <https://forecast-report-dev.onrender.com> |
+| Prod | <https://forecast-report-prod.onrender.com> |
+
+On 2026-12-10 the services were recreated under these names, replacing the old League Table services. Render does not change a service's `onrender.com` URL when you rename it, so new URLs need new services.
 
 Demo logins (pick them on the login screen, or send the token as a Bearer token):
 

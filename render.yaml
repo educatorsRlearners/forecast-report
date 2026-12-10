@@ -9,7 +9,7 @@
 # London). It cannot be changed after a service is created.
 services:
   - type: web
-    name: league-table-dev
+    name: forecast-report-dev
     runtime: docker
     plan: free
     region: frankfurt
@@ -29,12 +29,12 @@ services:
       - key: GRAFANA_OTLP_TOKEN
         sync: false
       - key: OTEL_SERVICE_NAME
-        value: league-table-dev
+        value: forecast-report-dev
       - key: DEPLOYMENT_ENV
         value: dev
 
   - type: web
-    name: league-table-prod
+    name: forecast-report-prod
     runtime: docker
     plan: free
     region: frankfurt
@@ -54,6 +54,6 @@ services:
       - key: GRAFANA_OTLP_TOKEN
         sync: false
       - key: OTEL_SERVICE_NAME
-        value: league-table-prod
+        value: forecast-report-prod
       - key: DEPLOYMENT_ENV
         value: prod

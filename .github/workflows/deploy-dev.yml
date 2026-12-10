@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SERVICE_URL: https://league-table-dev.onrender.com
+      SERVICE_URL: https://forecast-report-dev.onrender.com
     steps:
       - name: Trigger Render deploy hook
         env:

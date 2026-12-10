@@ -19,7 +19,7 @@ jobs:
     # Add required reviewers to this environment in the repo settings to gate deploys.
     environment: production
     env:
-      SERVICE_URL: https://league-table-prod.onrender.com
+      SERVICE_URL: https://forecast-report-prod.onrender.com
     steps:
       - name: Trigger Render deploy hook
         env:

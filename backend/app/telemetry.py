@@ -43,7 +43,7 @@ from opentelemetry.sdk.trace.export import (
 )
 
 ENDPOINT_VAR = "OTEL_EXPORTER_OTLP_ENDPOINT"
-DEFAULT_SERVICE_NAME = "league-table"
+DEFAULT_SERVICE_NAME = "forecast-report"
 # Health checks and nothing else are kept out of traces (regex, searched in the URL).
 EXCLUDED_URLS = "login/options"
 # Only these route templates feed the journey metrics.

@@ -10,7 +10,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Docker Compose](https://img.shields.io/badge/docker-compose-2496ED?logo=docker&logoColor=white)](#installation)
-[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://league-table-prod.onrender.com)
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://forecast-report-prod.onrender.com)
 
 </div>
 
@@ -71,7 +71,7 @@ curl -H "Authorization: Bearer i1" "http://localhost:8000/me"
 
 The demo tokens are public and unsigned; a production deployment needs signed identity tokens.
 
-Live demos run on Render with Neon Postgres: [dev](https://league-table-dev.onrender.com) and [prod](https://league-table-prod.onrender.com). Log in as `demo-instructor`, `demo-amara` (class `c1`), or `demo-camila` (class `c2`). The free services sleep when idle so the first request can take up to a minute.
+Live demos run on Render with Neon Postgres: [dev](https://forecast-report-dev.onrender.com) and [prod](https://forecast-report-prod.onrender.com). Log in as `demo-instructor`, `demo-amara` (class `c1`), or `demo-camila` (class `c2`). The free services sleep when idle so the first request can take up to a minute.
 
 Reference docs:
 

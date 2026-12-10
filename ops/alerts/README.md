@@ -31,7 +31,7 @@ In Grafana: Alerting, Alert rules, New alert rule, Import (or provision the YAML
 
 ### Reproducing the test
 
-1. In Render, set `FAULT_COMMITMENT_ERRORS=1` on `league-table-dev`, save and restart the service.
+1. In Render, set `FAULT_COMMITMENT_ERRORS=1` on `forecast-report-dev`, save and restart the service.
 2. Send a few valid `PUT /me/commitments/weeks/{n}` requests as a student. Each returns 500.
 3. Within about 5 minutes the rule goes Pending, then Firing, and an email is sent.
 4. Remove the variable and restart. The rule returns to Normal and a resolved email is sent.

@@ -108,17 +108,17 @@ def test_resource_distinguishes_environments(monkeypatch, cap):
     cap2 = Capture()
     exporters2 = TelemetryExporters(cap2.spans, cap2.metrics, cap2.logs, synchronous=True)
     app = create_app(clock=FakeClock(), frontend_dir=None)
-    t = setup_telemetry(app, None, environ={"OTEL_SERVICE_NAME": "league-table-dev", "DEPLOYMENT_ENV": "dev"}, exporters=exporters)
+    t = setup_telemetry(app, None, environ={"OTEL_SERVICE_NAME": "forecast-report-dev", "DEPLOYMENT_ENV": "dev"}, exporters=exporters)
     try:
         attrs = t.tracer_provider.resource.attributes
-        assert attrs["service.name"] == "league-table-dev"
+        assert attrs["service.name"] == "forecast-report-dev"
         assert attrs["deployment.environment"] == "dev"
     finally:
         t.shutdown()
     app2 = create_app(clock=FakeClock(), frontend_dir=None)
     t2 = setup_telemetry(app2, None, environ={}, exporters=exporters2)
     try:
-        assert t2.tracer_provider.resource.attributes["service.name"] == "league-table"
+        assert t2.tracer_provider.resource.attributes["service.name"] == "forecast-report"
         assert "deployment.environment" not in t2.tracer_provider.resource.attributes
     finally:
         t2.shutdown()
