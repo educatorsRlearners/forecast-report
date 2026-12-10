@@ -16,7 +16,8 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await expect(page.getByText("You are expected to study for all of your classes, not only this one.")).toBeVisible();
   await expect(page.getByText(/registered for 18 credits/)).toBeVisible();
   await expect(page.getByTestId("registrar-classes")).toContainText("STAT 220 · Statistics: 4 credits, 4 hours of class a week");
-  await expectAccessible(page, { label: "my commitments, empty form", route: "/app/student/commitments" });
+  await expect(page.getByText("You have not entered your commitments yet.")).toBeVisible();
+  await expectAccessible(page, { label: "my commitments, empty form", route: "/app/student/commitments", state: "empty", goto: false });
 
   // Study hours start at the minimum (2 hours a credit) and cannot be set lower.
   await expect(page.getByLabel("Study for this class, hours a week")).toHaveValue("6");
@@ -28,7 +29,7 @@ test("a student sends a baseline and sees it pending", async ({ page }) => {
   await page.getByLabel("Work, hours a week").fill("95");
   await page.getByRole("button", { name: "Send for approval" }).click();
   await expect(page.getByLabel("Work, hours a week")).toBeFocused();
-  await expectAccessible(page, { label: "my commitments with an inline error" });
+  await expectAccessible(page, { label: "my commitments with an inline error", route: "/app/student/commitments", state: "error", goto: false });
 
   await page.getByLabel("Work, hours a week").fill("12");
   await page.getByRole("button", { name: "Add an activity" }).click();
@@ -106,7 +107,7 @@ test("class settings show a plain inline message for credits above 10", async ({
   await expect(credits).toHaveAttribute("aria-invalid", "true");
   await expect(credits).toBeFocused();
   await expect(page.locator("body")).not.toContainText("less_than_equal");
-  await expectAccessible(page, { label: "class settings with an inline error" });
+  await expectAccessible(page, { label: "class settings with an inline error", route: "/app/instructor/settings", state: "error", goto: false });
   await credits.fill(original);
 });
 

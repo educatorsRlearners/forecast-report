@@ -31,7 +31,8 @@ test.describe("My progress", () => {
     await expect(page.locator(".big-band")).toBeVisible();
     await expectAccessible(page, { label: "my progress", route: "/app/student" });
     await page.getByText("How your band is worked out").click();
-    await expectAccessible(page, { label: "my progress, breakdown open", route: "/app/student" });
+    await expect(page.getByRole("table", { name: /^Week / })).toBeVisible();
+    await expectAccessible(page, { label: "my progress, breakdown open", route: "/app/student", state: "open", goto: false });
   });
 
   test("nothing overflows at 375 px with the breakdown open", async ({ page }) => {
@@ -44,7 +45,7 @@ test.describe("My progress", () => {
       view: document.documentElement.clientWidth,
     }));
     expect(widths.doc).toBeLessThanOrEqual(widths.view);
-    await expectAccessible(page, { label: "my progress at 375 px, breakdown open", route: "/app/student" });
+    await expectAccessible(page, { label: "my progress at 375 px, breakdown open", route: "/app/student", goto: false });
   });
 
   test("a week with a missing entry says 'Not recorded'", async ({ page }) => {
