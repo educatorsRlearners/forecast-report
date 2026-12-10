@@ -104,7 +104,7 @@ The forecast estimates where the term-to-date score will be after week 16 and sh
 
 **Method (version 1, simple projection):**
 
-1. It needs at least 3 scored weeks; before that, the student sees "Forecast available from week 3".
+1. It needs at least 3 scored weeks; before that, the student sees "Forecast available after N more weeks of scores", where N is 3 minus the scored weeks so far ("1 more week" when N is 1).
 2. Fit a straight line to the student's weekly scores over the last 6 scored weeks (or fewer if not available). Clamp the slope to ±5 points a week.
 3. Project each remaining week's score from the fitted line, clipped to 0–100.
 4. Projected end-of-term score = mean of the actual weekly scores so far and the projected remaining weeks.

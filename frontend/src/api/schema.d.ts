@@ -2094,7 +2094,7 @@ export interface components {
             state: "available" | "unavailable" | "final";
             /** @example 80-100 likely */
             label: string | null;
-            /** @example Forecast available from week 3 */
+            /** @example Forecast available after 2 more weeks of scores */
             message: string | null;
             /** @description Shown whenever a range is shown */
             caption: string | null;
