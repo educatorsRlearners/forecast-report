@@ -148,6 +148,23 @@ describe("support report", () => {
     expect(within(table).getByRole("row", { name: /^Manageable workload/ })).toHaveTextContent("Not reported");
   });
 
+  it("uses a singular unit for a count of exactly 1, and keeps 0, 2 and percentages as they are", async () => {
+    const factors = [
+      factor("attendance", "Attendance", "missed classes", "needs_support", 1, "%", [{ week: 10, value: 1 }, { week: 11, value: 0 }]),
+      factor("streak", "Streak", "gaps", "on_track", 1, "weeks", [{ week: 9, value: 0 }, { week: 10, value: 1 }, { week: 11, value: 2 }]),
+      factor("on_time", "On time", "late work", "on_track", 1, "tasks on time", [{ week: 10, value: 1 }, { week: 11, value: 0 }]),
+    ];
+    api({ report: () => json({ ...REPORT, factors }) });
+    renderApp(URL_, { token: "i1" });
+    const table = await screen.findByRole("table", { name: /Factors for Dara/ });
+    expect(within(table).getByText("Week 9: 0 weeks; Week 10: 1 week; Week 11: 2 weeks")).toBeVisible();
+    expect(within(table).getByText("Week 10: 1 task on time; Week 11: 0 tasks on time")).toBeVisible();
+    expect(within(table).getByText("Week 10: 1%; Week 11: 0%")).toBeVisible();
+    expect(within(table).getByRole("row", { name: /^Streak/ })).toHaveTextContent(/1 week(?!s)/);
+    expect(within(table).getByRole("row", { name: /^On time/ })).toHaveTextContent(/1 task on time/);
+    expect(within(table).getByRole("row", { name: /^Attendance/ })).toHaveTextContent("1%");
+  });
+
   it("opens the note dialog with focus on the first field, every time", async () => {
     const user = userEvent.setup();
     api();
