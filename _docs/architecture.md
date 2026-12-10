@@ -54,6 +54,8 @@ flowchart LR
   | `Menu` | `label`, `trigger`, `items` (`id`, `label`, `onAction`, optional `disabled`) | `iconOnly` (without it the trigger's text names the button and `label` names only the menu) |
   | `DataTable` | `caption`, `columns`, `rows`, `getRowId`, `emptyText` | `isRowHeader` on a column |
 
+  `Tooltip` (`content`, `children`; optional `focusable`, `maxWidth`, `minWidth`) also lives there. It uses no React Aria; it is a hover and focus tooltip that meets WCAG 1.4.13.
+
 - **lucide-react** for icons, as the design system asks. Icon-only buttons need an accessible name.
 - **Classical (`frontend/_ds`)** is plain CSS tokens and classes, imported once. App CSS uses only its tokens; `make check` rejects hex colours, literal font names, and px lengths beyond 1px and 2px hairlines. Where the design system's accent (tuned to 3:1) is too light for body-size text, `src/app.css` uses a deeper ramp step to reach 4.5:1.
 - **Routing** is a small History API router (`src/router.tsx`). No router library is used, because the app has 13 routes, all in `ROUTES` (`src/routes.ts`); [Features](features.md) names the screen at each.
