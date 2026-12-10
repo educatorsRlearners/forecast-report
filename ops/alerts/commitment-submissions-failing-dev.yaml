@@ -2,7 +2,7 @@ apiVersion: 1
 groups:
     - orgId: 1
       name: commitments
-      folder: league-table
+      folder: forecast-report
       interval: 1m
       rules:
         - uid: eg20hav10h6o0f

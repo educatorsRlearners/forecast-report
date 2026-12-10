@@ -11,7 +11,7 @@ The backend can export OpenTelemetry traces, metrics, and logs over OTLP/HTTP to
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP base URL, e.g. `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`. Setting it turns telemetry on. |
 | `GRAFANA_OTLP_INSTANCE_ID` | Grafana Cloud instance ID (the basic-auth username; not secret). |
 | `GRAFANA_OTLP_TOKEN` | Grafana Cloud access token (the password). **Secret.** Set it in the Render dashboard (service > Environment); `render.yaml` declares it with `sync: false` and never holds a value. The `Authorization: Basic` header is built in code, so no base64 step is needed. |
-| `OTEL_SERVICE_NAME` | Resource `service.name`; default `league-table`. `render.yaml` sets `league-table-dev` and `league-table-prod`. |
+| `OTEL_SERVICE_NAME` | Resource `service.name`; default `forecast-report`. `render.yaml` sets `forecast-report-dev` and `forecast-report-prod`. |
 | `DEPLOYMENT_ENV` | Resource `deployment.environment` (`dev` or `prod`). |
 
 What is emitted for the commitment journey (`PUT /me/commitments/weeks/{weekNumber}` and the `GET /me/commitments` page load):
@@ -22,10 +22,10 @@ What is emitted for the commitment journey (`PUT /me/commitments/weeks/{weekNumb
 
 No student names or ids, note text, hours values, tokens, or request bodies are recorded: query strings are dropped, URLs are replaced by the route template, and SQL is recorded as the parameterised statement without values. `backend/tests/test_telemetry.py` asserts this with sentinel values.
 
-Finding it in Grafana Cloud (Explore, pick the data source for each signal, and filter `service_name` = `league-table-dev` or `league-table-prod`; `deployment_environment` tells dev from prod):
+Finding it in Grafana Cloud (Explore, pick the data source for each signal, and filter `service_name` = `forecast-report-dev` or `forecast-report-prod`; `deployment_environment` tells dev from prod):
 
 - **Traces**: Explore > Tempo (`grafanacloud-<stack>-traces`) > Search, service name as above, span name `PUT /me/commitments/weeks/{weekNumber}`. Open a trace to see the database spans.
-- **Logs**: Explore > Loki (`grafanacloud-<stack>-logs`), query `{service_name="league-table-prod"} | json`; the `trace_id` field links to the trace.
+- **Logs**: Explore > Loki (`grafanacloud-<stack>-logs`), query `{service_name="forecast-report-prod"} | json`; the `trace_id` field links to the trace.
 - **Metrics**: Explore > Prometheus (`grafanacloud-<stack>-prom`), e.g. `sum by (http_route, http_status_class) (rate(league_table_requests_total[5m]))`, `league_table_request_errors_total`, and `histogram_quantile(0.95, sum by (le) (rate(league_table_request_duration_seconds_bucket[5m])))`. Metrics are pushed about once a minute.
 
 Free-tier note: the free Render services sleep when idle, so telemetry from a sleeping service only appears after it wakes.
