@@ -195,13 +195,21 @@ jobs:
             console.log(brave ? "Brave found, launching: " + brave : "No Brave found, launching Playwright bundled Chromium: " + chromium.executablePath());
           '
 
+      # e2e/compose.js is the one place the project name is chosen; export it
+      # so the log follower, the tests and the teardown all use the same one.
+      - name: Resolve the e2e compose project
+        run: |
+          project="$(node e2e/compose.js project)"
+          echo "e2e compose project: $project"
+          echo "E2E_PROJECT=$project" >> "$GITHUB_ENV"
+
       # The test fixtures remove the stack on exit, so follow its logs into a
       # file while it runs and print that file if the tests fail.
       - name: Start compose log follower
         run: |
           nohup setsid bash -c '
-            until [ -n "$(docker compose -p league_table_e2e -f docker-compose.yml -f docker-compose.e2e.yml ps -q backend 2>/dev/null)" ] && [ -n "$(docker compose -p league_table_e2e -f docker-compose.yml -f docker-compose.e2e.yml ps -q db 2>/dev/null)" ]; do sleep 1; done
-            docker compose -p league_table_e2e -f docker-compose.yml -f docker-compose.e2e.yml logs -f --no-color backend db
+            until [ -n "$(docker compose -p "$E2E_PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml ps -q backend 2>/dev/null)" ] && [ -n "$(docker compose -p "$E2E_PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml ps -q db 2>/dev/null)" ]; do sleep 1; done
+            docker compose -p "$E2E_PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml logs -f --no-color backend db
           ' > "$RUNNER_TEMP/compose.log" 2>&1 < /dev/null &
 
       # global-setup.js brings the compose stack up, global-teardown.js takes it down.
@@ -223,7 +231,7 @@ jobs:
       - name: Tear down the compose stack
         if: always()
         run: |
-          docker compose -p league_table_e2e -f docker-compose.yml -f docker-compose.e2e.yml down -v --remove-orphans
+          docker compose -p "$E2E_PROJECT" -f docker-compose.yml -f docker-compose.e2e.yml down -v --remove-orphans
           pkill -f 'logs -f --no-color backend db' || true
 
       - name: Upload Playwright traces and screenshots
