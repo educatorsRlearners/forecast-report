@@ -26,7 +26,9 @@ type Hours = Report["context"]["categories"][number];
 const dateOf = (iso: string) => iso.slice(0, 10);
 const timeOf = (iso: string) => iso.replace("T", " ").slice(0, 16);
 const hours = (value: number) => `${value} h`;
-const withUnit = (value: number, unit: string) => (unit === "%" ? `${value}%` : `${value} ${unit}`);
+/** "1 weeks" reads "1 week": a count of exactly 1 drops the trailing "s" of the unit's first word. */
+const countUnit = (value: number, unit: string) => (value === 1 ? unit.replace(/^(\S+)s\b/, "$1") : unit);
+const withUnit = (value: number, unit: string) => (unit === "%" ? `${value}%` : `${value} ${countUnit(value, unit)}`);
 const valueText = (f: Factor) => (f.value === null || f.value === undefined ? "Not reported" : withUnit(f.value, f.unit));
 const recentText = (f: Factor) => f.recent.map((r) => `Week ${r.week}: ${r.value === null || r.value === undefined ? "no entry" : withUnit(r.value, f.unit)}`).join("; ");
 
