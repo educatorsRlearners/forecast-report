@@ -1,15 +1,20 @@
 # Override used only by the Playwright e2e tests (e2e/tests/*.spec.js, driven
-# by e2e/global-setup.js and e2e/global-teardown.js via `make e2e`). Remaps
-# host ports and runs as its own compose project (-p league_table_e2e) so it
-# never collides with a stack you already have running via plain
-# `docker compose up`, or with the docker-compose.integration.yml stack.
-# The ports are marked `!override` because Compose appends `ports` lists when
-# merging files; without it the base 8000/5433 would stay published too and
-# collide with a running dev stack.
+# by e2e/global-setup.js and e2e/global-teardown.js via `make e2e`). It runs
+# as its own compose project and publishes only the backend, on a remapped
+# host port, so it never collides with a stack you already have running via
+# plain `docker compose up`, with the docker-compose.integration.yml stack, or
+# with the e2e stack of another git worktree.
+# e2e/compose.js chooses the project name (-p) and the port and passes the
+# port in as E2E_PORT: the main checkout and CI use league_table_e2e and
+# 18010, a linked worktree derives both from its checkout path, and the
+# E2E_PROJECT and E2E_PORT environment variables override them.
+# The db publishes no host port: nothing in the e2e suite connects to it.
+# `ports` is marked `!override` / `!reset` because Compose appends `ports`
+# lists when merging files; without it the base 8000/5433 would stay
+# published too and collide with a running dev stack.
 services:
   db:
-    ports: !override
-      - "15442:5432"
+    ports: !reset []
   backend:
     ports: !override
-      - "18010:8000"
+      - "${E2E_PORT:-18010}:8000"

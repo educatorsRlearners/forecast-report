@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Fail if a test compose override publishes a host port the dev stack publishes.
+"""Fail if a test compose override publishes a host port another stack uses.
+
+Every override is checked against the dev stack's host ports. With the
+default overrides, the e2e stack is also checked against the integration
+stack's, so the two can run side by side. The e2e backend port is resolved
+as Compose would resolve it (E2E_PORT, else 18010).
 
 Uses only `docker compose config` output (no containers, no free host ports
 needed). Usage: check-compose-ports.py [override.yml ...]
@@ -17,6 +22,7 @@ DEFAULT_OVERRIDES = [
     ROOT / "docker-compose.integration.yml",
     ROOT / "docker-compose.e2e.yml",
 ]
+INTEGRATION, E2E = DEFAULT_OVERRIDES
 
 
 def published(*files: Path) -> set[str]:
@@ -49,6 +55,17 @@ def main(argv: list[str]) -> int:
             )
         else:
             print(f"ok   {override.name}")
+    if not argv:
+        clash = sorted(published(BASE, E2E) & published(BASE, INTEGRATION))
+        if clash:
+            failed = True
+            print(
+                f"FAIL {E2E.name} publishes integration-stack host "
+                f"port(s): {', '.join(clash)}",
+                file=sys.stderr,
+            )
+        else:
+            print(f"ok   {E2E.name} vs {INTEGRATION.name}")
     return 1 if failed else 0
 
 
