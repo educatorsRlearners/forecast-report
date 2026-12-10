@@ -26,6 +26,9 @@ export function Home({ role }: { role: Role }) {
           <li>
             <Link to={ROUTES.studentWeek}>My week</Link>
           </li>
+          <li>
+            <Link to={ROUTES.studentGuide}>Guide</Link>
+          </li>
         </ul>
       )}
       {role === "instructor" && (

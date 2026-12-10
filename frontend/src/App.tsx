@@ -10,6 +10,7 @@ import { ClassView } from "./pages/ClassView";
 import { Commitments } from "./pages/Commitments";
 import { Digest } from "./pages/Digest";
 import { Focus } from "./pages/Focus";
+import { Guide } from "./pages/Guide";
 import { Resources } from "./pages/Resources";
 import { Home } from "./pages/Home";
 import { MyWeek } from "./pages/MyWeek";
@@ -40,6 +41,7 @@ const PAGE_ROUTES: Record<string, { role: Role; page: () => ReactNode }> = {
   [ROUTES.studentWeek]: { role: "student", page: () => <MyWeek /> },
   [ROUTES.studentResources]: { role: "student", page: () => <Resources /> },
   [ROUTES.studentFocus]: { role: "student", page: () => <Focus /> },
+  [ROUTES.studentGuide]: { role: "student", page: () => <Guide /> },
   [ROUTES.instructorApprovals]: { role: "instructor", page: () => <Approvals /> },
   [ROUTES.instructorSettings]: { role: "instructor", page: () => <ClassSettings /> },
 };

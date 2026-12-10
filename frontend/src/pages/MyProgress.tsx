@@ -203,6 +203,9 @@ export function MyProgress() {
           <li>
             <Link to={ROUTES.studentFocus}>My focus</Link>
           </li>
+          <li>
+            <Link to={ROUTES.studentGuide}>Guide</Link>
+          </li>
         </ul>
       </nav>
     </div>

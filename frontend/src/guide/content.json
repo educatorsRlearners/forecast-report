@@ -1,0 +1,132 @@
+{
+  "title": "Guide",
+  "intro": "This guide explains how study at a university works. It uses your own numbers where we have them.",
+  "contentsLabel": "Guide contents",
+  "addCommitments": "Add your commitments to see your own numbers.",
+  "error": "Your own numbers could not be loaded, so the guide shows examples instead.",
+  "pages": [
+    {
+      "id": "credit-hours",
+      "heading": "Credit hours",
+      "blocks": [
+        { "type": "p", "text": "A credit is a unit that measures a class. Most classes are worth 3 or 4 credits." },
+        { "type": "p", "text": "Each credit means about one hour a week in class. It also means more hours of study on your own." },
+        { "type": "p", "text": "Study is the reading, homework, projects, and review you do outside of class." },
+        {
+          "type": "own",
+          "variants": [{ "needs": ["credits", "ratio", "hours"], "text": "This class: {credits} credits x {ratio} hours = {hours} hours a week." }],
+          "example": "For example: 3 credits x 2 hours = 6 hours a week."
+        },
+        {
+          "type": "own",
+          "variants": [{ "needs": ["totalCredits", "ratio", "totalHours"], "text": "All your classes: {totalCredits} credits x {ratio} hours = {totalHours} hours a week." }],
+          "example": "With 15 credits in all: 15 credits x 2 hours = 30 hours a week."
+        },
+        { "type": "p", "text": "You are expected to study for all of your classes, not only this one. These hours are the least you should plan. Many students need more." }
+      ]
+    },
+    {
+      "id": "planning-a-week",
+      "heading": "Planning a week",
+      "blocks": [
+        { "type": "p", "text": "A week has 168 hours. Sleep, meals, and travel use many of them. Plan the rest with care." },
+        { "type": "p", "text": "Here is a worked example. It shows a week for a student who takes 15 credits and has a job." },
+        { "type": "list", "items": ["Class time: 15 hours", "Study: 30 hours", "Work: 8 hours", "Travel: 4 hours"] },
+        { "type": "p", "text": "That adds up to 57 hours. It still leaves time for sleep, meals, family, and rest." },
+        {
+          "type": "own",
+          "variants": [{ "needs": ["week", "weekHours"], "text": "Your latest week on My week, week {week}, adds up to {weekHours} hours." }],
+          "example": "In the example, the week adds up to 57 hours.",
+          "addCommitments": true
+        },
+        { "type": "h3", "text": "When it does not add up" },
+        {
+          "type": "list",
+          "items": [
+            "Write down the hours you spend in a usual week.",
+            "Look for hours you can move to another day.",
+            "Talk to your instructor or an adviser early. They can help you plan.",
+            "Ask about help with money, work, or care at home.",
+            "Think about taking fewer credits next term."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "office-hours",
+      "heading": "Office hours",
+      "blocks": [
+        { "type": "p", "text": "Office hours are set times each week when your instructor is free to talk with students. You do not need a reason to go." },
+        { "type": "p", "text": "Office hours are for everyone. Many students go every week. Going is a normal part of study." },
+        { "type": "p", "text": "You can find the times in your syllabus, or you can ask your instructor." },
+        { "type": "h3", "text": "What to bring" },
+        {
+          "type": "list",
+          "items": [
+            "Your questions, written down.",
+            "Your notes and the work you are doing.",
+            "The task or problem you want to talk about.",
+            "Something to write with."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reading-your-progress",
+      "heading": "Reading your progress",
+      "blocks": [
+        { "type": "p", "text": "My progress shows how your work in this class is going. Here is what each part means." },
+        { "type": "p", "text": "Band: your score so far this term sits in a band, such as 80-89. A band is a range of scores. It is not a grade." },
+        { "type": "p", "text": "Gap: the points you need to reach the next band up." },
+        { "type": "p", "text": "Movement: whether your band went up, went down, or stayed the same since last week." },
+        { "type": "p", "text": "Forecast: where your band may be at the end of the term, if things go on as they are." },
+        { "type": "p", "text": "The forecast is a range because no one can know the future. Your scores go up and down from week to week. The range shows where you may end up, and it changes as you go." },
+        {
+          "type": "own",
+          "variants": [
+            { "needs": ["band", "gapPoints", "nextBand"], "text": "Your band is {band}. You need {gapPoints} points to reach {nextBand}." },
+            { "needs": ["band"], "text": "Your band is {band}. That is the top band." }
+          ],
+          "example": "For example, a score of 84 is in the band 80-89. It needs 6 more points to reach 90-100."
+        },
+        {
+          "type": "own",
+          "variants": [
+            { "needs": ["forecast"], "text": "Your forecast: {forecast}." },
+            { "needs": ["forecastMessage"], "text": "{forecastMessage}" }
+          ],
+          "example": "For example, a forecast of 70-89 likely means you may end the term in either of those bands."
+        }
+      ]
+    },
+    {
+      "id": "using-resources",
+      "heading": "Using resources",
+      "blocks": [
+        { "type": "p", "text": "The university has services to help you study and live well. They are for every student, not only students who are having a hard time." },
+        { "type": "p", "text": "Tutoring, the library, and advising help you do your best work. Other services help with money, health, and care at home." },
+        { "type": "p", "text": "Most services are free. It helps to use them early in the term." },
+        { "type": "link", "to": "resources", "text": "See the services on the Resources screen" }
+      ]
+    },
+    {
+      "id": "glossary",
+      "heading": "Glossary",
+      "blocks": [
+        {
+          "type": "glossary",
+          "items": [
+            { "term": "Credit", "definition": "A unit that measures a class. Each credit means about one hour a week in class, plus study on your own." },
+            { "term": "Syllabus", "definition": "A document from your instructor. It lists what the class covers, the due dates, and how your work is graded." },
+            { "term": "Office hours", "definition": "Set times when your instructor is free to meet with students. Anyone can go." },
+            { "term": "Adviser", "definition": "A staff member or teacher who helps you choose classes and plan your degree." },
+            { "term": "Academic standing", "definition": "Your record with the university. Good standing means you meet its rules on grades and can keep taking classes." },
+            { "term": "Term", "definition": "A part of the school year, such as fall or spring. A term here is 16 weeks long." },
+            { "term": "Prerequisite", "definition": "A class you must pass before you can take another class." },
+            { "term": "GPA", "definition": "Grade point average. It is the average of your grades, on a scale from 0 to 4." }
+          ]
+        }
+      ]
+    }
+  ]
+}

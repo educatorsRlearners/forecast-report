@@ -171,7 +171,11 @@ describe("My commitments screen", () => {
     expect(await screen.findByText(/Your 3-credit class expects at least 6 hours/)).toBeInTheDocument();
     expect(screen.getByText(/no minimum here/)).toBeInTheDocument();
     expect(screen.getByText(/Study means reading, homework, projects and reviewing on your own/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /guide/ })).toHaveAttribute("href", expect.stringContaining("/app/guide"));
+    // The study notice links to the Guide's Credit hours page (#228).
+    expect(within(screen.getByTestId("study-expectation")).getByRole("link", { name: "Read the Guide on credit hours" })).toHaveAttribute(
+      "href",
+      "/app/student/guide#credit-hours",
+    );
 
     await user.click(screen.getByRole("button", { name: "Add another class" }));
     await user.clear(screen.getByLabelText("Other class 1 name or code"));
