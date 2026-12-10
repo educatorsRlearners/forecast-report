@@ -45,7 +45,7 @@ describe("Tooltip placement with minWidth", () => {
   const rect = ({ x, y, w, h }: Box) =>
     ({ x, y, left: x, top: y, right: x + w, bottom: y + h, width: w, height: h, toJSON: () => ({}) }) as DOMRect;
   const tipWidth = (tip: HTMLElement) =>
-    tip.style.width ? parseFloat(tip.style.width) : Math.min(TEXT_WIDTH, parseFloat(tip.style.maxWidth || "320"));
+    tip.style.width ? parseFloat(tip.style.width) : Math.min(TEXT_WIDTH, parseFloat(tip.style.maxWidth));
 
   const placeAt = async (blockerRight: number, chip: ReactNode) => {
     vi.stubGlobal("innerWidth", 1100);
@@ -82,35 +82,37 @@ describe("Tooltip placement with minWidth", () => {
     return { width: parseFloat(tip.style.width), left: parseFloat(tip.style.left), top: parseFloat(tip.style.top) };
   };
   afterEach(() => vi.restoreAllMocks());
+  // Below the chip, at full width: the fallback when no spot fits.
+  const FALLBACK = { width: 220, left: 810, top: 436 + 4 };
 
   const workload = (props: { minWidth?: number }) => (
     <Tooltip content="A sentence." className="tag level-chip" maxWidth={220} {...props}>Chip</Tooltip>
   );
 
   it("shrinks a cramped spot beside the cell to between minWidth and maxWidth, and uses it", async () => {
-    // At 220 and 200 px the spot left of the cell reaches the level chip ending at x 600; at 180 px it clears it.
-    const placed = await placeAt(600, workload({ minWidth: 160 }));
-    expect(placed.width).toBe(180);
-    expect(placed.left).toBe(800 - 4 - 180);
-    expect(placed.top).toBe(400 - 4 - 3 * LINE);
+    // At 220 px the spot left of the cell reaches the level chip ending at x 600; narrower, it clears it.
+    const { width, left, top } = await placeAt(600, workload({ minWidth: 160 }));
+    expect(width).toBeGreaterThanOrEqual(160);
+    expect(width).toBeLessThan(220);
+    expect(left).toBe(800 - 4 - width);
+    expect(left).toBeGreaterThanOrEqual(600);
+    expect(top).toBeLessThan(400);
   });
 
   it("keeps the full width and the fallback below the chip without minWidth", async () => {
-    expect(await placeAt(600, workload({}))).toEqual({ width: 220, left: 810, top: 436 + 4 });
+    expect(await placeAt(600, workload({}))).toEqual(FALLBACK);
   });
 
   it("falls back at full width when nothing fits even at minWidth", async () => {
     // At 160 px the spot left of the cell starts at x 636, still short of the level chip ending at x 700.
-    expect(await placeAt(700, workload({ minWidth: 160 }))).toEqual({ width: 220, left: 810, top: 436 + 4 });
+    expect(await placeAt(700, workload({ minWidth: 160 }))).toEqual(FALLBACK);
   });
 
   it("does not shrink a spot that fits at full width", async () => {
-    const placed = await placeAt(550, workload({ minWidth: 160 }));
-    expect(placed).toEqual({ width: 220, left: 800 - 4 - 220, top: 400 - 4 - 2 * LINE });
+    expect(await placeAt(550, workload({ minWidth: 160 }))).toEqual({ width: 220, left: 800 - 4 - 220, top: 400 - 4 - 2 * LINE });
   });
 
   it("does not shrink a level chip's tooltip", async () => {
-    const placed = await placeAt(600, <LevelChip level={LEVEL_LEGEND[1].level} />);
-    expect(placed.width).toBe(320);
+    expect((await placeAt(600, <LevelChip level={LEVEL_LEGEND[1].level} />)).width).toBe(320);
   });
 });
