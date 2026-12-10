@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
 import { BandCounts } from "../components/BandCounts";
-import { LevelChip, LevelLegend, LEVEL_LEGEND, WorkloadChip } from "../components/LevelChip";
+import { LevelChip, LevelLegend, LEVEL_LEGEND, WorkloadChip, WorkloadLegend } from "../components/LevelChip";
 import { PageHeading } from "../components/PageHeading";
 import { StudentLink } from "../components/StudentLink";
 import { WeekSelect } from "../components/WeekSelect";
@@ -53,7 +53,7 @@ const columnsFor = (classId: string, week: number): Column<ClassViewRow>[] => [
   { id: "forecast", header: "Forecast", cell: (r) => r.forecast.label ?? r.forecast.message ?? "None" },
   { id: "level", header: "Support level", sortable: true, cell: (r) => <LevelChip level={r.level ?? null} /> },
   { id: "focus", header: "Focus area", cell: (r) => r.focusArea?.label ?? NO_FOCUS },
-  { id: "workload", header: "Weekly hours", sortable: true, cell: (r) => <WorkloadChip band={r.workload.band} hours={r.workload.hours} /> },
+  { id: "workload", header: "Weekly hours", sortable: true, cell: (r) => <WorkloadChip band={r.workload.band} hours={r.workload.hours} tooltip /> },
   { id: "approval", header: "Baseline", cell: (r) => APPROVAL_LABELS[r.approval] },
 ];
 
@@ -197,6 +197,7 @@ export function ClassView() {
         <Loading />
       )}
       <LevelLegend />
+      <WorkloadLegend />
     </div>
   );
 }

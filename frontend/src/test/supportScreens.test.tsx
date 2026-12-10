@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LEVEL_LEGEND } from "../components/LevelChip";
+import { LEVEL_LEGEND, WORKLOAD_LEGEND } from "../components/LevelChip";
 import { assertNoBannedWords } from "../wording/bannedWords";
 import { axeViolations } from "./axe";
 import { LEGEND_LINK, expectLegend, expectNotTabbedTo, json, mockApi, renderApp } from "./harness";
@@ -267,6 +267,72 @@ describe("class view legend", () => {
     const heading = await screen.findByRole("heading", { level: 2, name: "Support levels" });
     expect(heading).toHaveAttribute("tabindex", "-1");
     expect(screen.queryByRole("link", { name: LEGEND_LINK })).toBeNull();
+  });
+});
+
+const WORKLOAD_NOTE =
+  "Weekly hours add up class time and study for this class and the student's other classes, work, child care, elder care and activities, from the approved baseline and that week's updates.";
+
+/** Exactly one "Weekly hours" legend, directly after the "Support levels" legend, listing WORKLOAD_LEGEND in order with its note. */
+function expectWorkloadLegend() {
+  expect(screen.getAllByRole("heading", { name: "Weekly hours" })).toHaveLength(1);
+  const heading = screen.getByRole("heading", { level: 2, name: "Weekly hours" });
+  expect(heading).not.toHaveAttribute("tabindex");
+  const legend = screen.getByRole("region", { name: "Weekly hours" });
+  expect(screen.getByRole("region", { name: "Support levels" }).nextElementSibling).toBe(legend);
+  expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+    WORKLOAD_LEGEND.map(({ label, code, text }) => `${label} (${code}) ${text}`),
+  );
+  expect(legend.querySelector("p")?.textContent?.replace(/\s+/g, " ")).toBe(WORKLOAD_NOTE);
+  expect(legend.querySelectorAll("[tabindex], a, button, input, select, [role=note]")).toHaveLength(0);
+  assertNoBannedWords(legend.textContent ?? "");
+  return { heading, legend };
+}
+
+describe("class view Weekly hours legend", () => {
+  it("follows the Support levels legend, shows no tooltip, is never tabbed to, and passes axe", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(CLASS_URL, { token: "i1" });
+    await screen.findByRole("table", { name: /every student/ });
+    const { heading, legend } = expectWorkloadLegend();
+    expect(screen.getAllByRole("heading").map((h) => `${h.tagName} ${h.textContent}`)).toEqual([
+      "H1 Class view",
+      "H2 Score distribution, week 11",
+      "H2 Support levels",
+      "H2 Weekly hours",
+    ]);
+    await user.hover(within(legend).getByText(/Needs support/));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(await axeViolations()).toEqual([]);
+    await expectNotTabbedTo(user, heading);
+  });
+
+  it("shows while loading, on a load error, and when a filter matches nobody", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    api({ classView: () => (fail ? json({ message: "no" }, 500) : json(CLASS_VIEW)) });
+    renderApp(CLASS_URL, { token: "i1" });
+    await screen.findByRole("heading", { level: 1, name: "Class view" });
+    expect(screen.getAllByRole("status").some((s) => s.textContent === "Loading")).toBe(true);
+    expectWorkloadLegend();
+    await screen.findByText("The class view could not be loaded.");
+    expectWorkloadLegend();
+    fail = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("table");
+    await user.selectOptions(screen.getByLabelText("Band"), "90-100");
+    await user.selectOptions(screen.getByLabelText("Support level"), "Priority support");
+    await screen.findByText(/^No students match/);
+    expectWorkloadLegend();
+  });
+
+  it("is not on the digest", async () => {
+    api();
+    renderApp("/app/instructor/digest", { token: "i1" });
+    await screen.findByText("3 of 4 students have a focus area this week.");
+    expect(screen.queryByRole("heading", { name: "Weekly hours" })).toBeNull();
   });
 });
 

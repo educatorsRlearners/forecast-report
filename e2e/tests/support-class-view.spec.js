@@ -225,3 +225,157 @@ test("the digest links to the support levels legend from the keyboard alone", as
   await expect(page.getByRole("region", { name: "Support levels" }).getByRole("listitem")).toHaveCount(4);
   await expectAccessible(page, { goto: false, label: "digest with the legend focused" });
 });
+
+// #195: a Weekly hours chip explains its band on hover; the Weekly hours legend is the keyboard route.
+// Copied from WORKLOAD_LEGEND in frontend/src/components/LevelChip.tsx, so a changed sentence fails here too.
+const WORKLOAD_LEGEND = [
+  { label: "On track", code: "+", text: "Under 50 hours in the week." },
+  { label: "Could help", code: "avg", text: "50 hours or more in the week, but under 60." },
+  { label: "Needs support", code: "-", text: "60 hours or more in the week." },
+  { label: "Not reported", code: "n/a", text: "No approved baseline this week, so no hours to count." },
+];
+const sentenceOf = (chipText) => WORKLOAD_LEGEND.find(({ label }) => chipText.includes(label)).text;
+const boxOverlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+// Every chip on the page except the open tooltip's trigger.
+const otherChipBoxes = (page) =>
+  page.locator(".level-chip").evaluateAll((els) =>
+    els.filter((e) => e.getAttribute("aria-describedby") === null).map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    }));
+
+test("a Weekly hours chip explains its band on hover, covers no other chip, and passes axe", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await loginAsInstructor(page);
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  const table = page.getByRole("table", { name: /every student/ });
+  const rows = table.locator("tbody tr");
+  const tip = page.getByRole("tooltip");
+  // Find the Weekly hours column by its header; the Student row header is cell 0, so the column index is its td position.
+  const column = (await table.getByRole("columnheader").allTextContents()).findIndex((t) => t.startsWith("Weekly hours"));
+  expect(column).toBeGreaterThan(0);
+  const workloadChip = (row) => row.locator(`td:nth-of-type(${column}) .level-chip`);
+
+  // No workload chip in the table is a tab stop or a note.
+  const all = workloadChip(rows);
+  await expect(all).toHaveCount(24);
+  expect(await all.evaluateAll((els) => els.filter((e) => e.tabIndex >= 0 || e.hasAttribute("role")).length)).toBe(0);
+
+  // Every band shown this week gives its own sentence.
+  const texts = await all.allTextContents();
+  const shown = WORKLOAD_LEGEND.filter(({ label }) => texts.some((t) => t.includes(label)));
+  expect(shown.length).toBeGreaterThan(1);
+  for (const { label, text } of shown) {
+    const chip = all.filter({ hasText: label }).first();
+    await chip.scrollIntoViewIfNeeded();
+    await chip.hover();
+    await expect(tip).toHaveText(text);
+    await expect(chip).toHaveAttribute("aria-describedby", /.+/);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+  }
+
+  // First, middle and last rows, and a Not reported chip (the longest sentence): at most 220 px wide (or the
+  // viewport less 16 px, if narrower), at least 160 px (Tooltip's minWidth), and 8 px inside the viewport on every
+  // edge. From 1100 px up every other chip on the page, level or workload, also stays uncovered.
+  const notReported = texts.findIndex((t) => t.includes("Not reported"));
+  expect(notReported).toBeGreaterThanOrEqual(0);
+  const sampled = [...new Set([0, 12, 23, notReported])];
+  const expectPlaced = async (index, { width, height, chipsClear }, onOpen) => {
+    const where = `${width} x ${height}, row ${index}`;
+    const row = rows.nth(index);
+    await row.scrollIntoViewIfNeeded();
+    const chip = workloadChip(row);
+    await chip.hover();
+    await expect(tip).toHaveText(sentenceOf(await chip.textContent()));
+    const tipBox = await tip.boundingBox();
+    expect(tipBox.width, `${where}: tooltip width`).toBeLessThanOrEqual(Math.min(220, width - 16));
+    expect(tipBox.width, `${where}: tooltip width`).toBeGreaterThanOrEqual(160);
+    expect(tipBox.x, `${where}: left edge`).toBeGreaterThanOrEqual(8);
+    expect(tipBox.y, `${where}: top edge`).toBeGreaterThanOrEqual(8);
+    expect(tipBox.x + tipBox.width, `${where}: right edge`).toBeLessThanOrEqual(width - 8);
+    expect(tipBox.y + tipBox.height, `${where}: bottom edge`).toBeLessThanOrEqual(height - 8);
+    if (chipsClear) {
+      const boxes = await otherChipBoxes(page);
+      expect(boxes.length).toBeGreaterThan(40);
+      for (const other of boxes) expect(boxOverlaps(tipBox, other), `${where}: workload tooltip overlaps a chip`).toBe(false);
+    }
+    await onOpen?.(tipBox);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+  };
+  for (const index of sampled) {
+    await expectPlaced(index, { width: 1280, height: 720, chipsClear: true }, async (tipBox) => {
+      // At 1280 px the longest sentence still fits at full width: the tooltip does not shrink without need.
+      if (index === notReported) expect(tipBox.width, "1280 px, Not reported: full width").toBeCloseTo(220, 0);
+      if (index === 12) await expectAccessible(page, { goto: false, label: "class view with a workload tooltip open" });
+    });
+  }
+
+  // The same rows at other widths (the table is still in its default sort, so they are the same students). At
+  // 1100 x 800 the Focus area column is narrower than 220 px, and the tooltip shrinks (down to 160 px) to fit
+  // beside the cell, covering no chip. Below 1100 px it only has to keep its width cap and stay inside the screen:
+  // at 1024 x 768 the Focus area column (about 133 px) is narrower than 160 px, and at 360 x 640 any 220 px box
+  // spans the Weekly hours chips' x range, so there it may fall back below the chip and cover the next row's (#209).
+  for (const [viewport, chipsClear] of [
+    [{ width: 1100, height: 800 }, true],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 360, height: 640 }, false],
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const index of sampled) await expectPlaced(index, { ...viewport, chipsClear });
+  }
+
+  // Sorting closes an open workload tooltip.
+  await workloadChip(rows.first()).hover();
+  await expect(tip).toBeVisible();
+  await page.getByRole("button", { name: "Weekly hours" }).click();
+  await expect(tip).toHaveCount(0);
+});
+
+test("the Weekly hours legend follows the Support levels legend on the class view only, and passes axe", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  const heading = page.getByRole("heading", { level: 2, name: "Weekly hours" });
+  await expect(heading).toHaveCount(1);
+  await expect(heading).not.toHaveAttribute("tabindex");
+  const legend = page.getByRole("region", { name: "Weekly hours" });
+  await expect(legend.getByRole("listitem")).toHaveText(
+    WORKLOAD_LEGEND.map(({ label, code, text }) => `${label} (${code}) ${text}`),
+  );
+  expect((await page.locator("main h1, main h2").allTextContents()).slice(-2)).toEqual(["Support levels", "Weekly hours"]);
+  await heading.scrollIntoViewIfNeeded();
+  await expectAccessible(page, { goto: false, label: "class view with the Weekly hours legend in view" });
+  for (const route of ["/app/instructor/digest?week=11", "/app/instructor/students/s04/support?class=c1&week=11"]) {
+    await page.goto(route);
+    await expect(page.getByRole("heading", { level: 2, name: "Support levels" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Weekly hours" })).toHaveCount(0);
+  }
+});
+
+test("keyboard only, Tab through the class view never lands on a chip or the Weekly hours heading", async ({ page }) => {
+  await loginAsInstructor(page);
+  await page.goto(CLASS_C1_WEEK_11);
+  await expect(rowHeaders(page)).toHaveCount(24);
+  let inMainStops = 0;
+  for (let i = 0; i < 200; i++) {
+    await page.keyboard.press("Tab");
+    const stop = await page.evaluate(() => {
+      const el = document.activeElement;
+      return {
+        inMain: document.getElementById("main")?.contains(el) ?? false,
+        chip: !!el?.closest(".level-chip"),
+        heading: /^H[1-6]$/.test(el?.tagName ?? "") ? el.textContent : null,
+        text: `${el?.tagName} ${el?.textContent?.slice(0, 40)}`,
+      };
+    });
+    expect(stop.chip, `tab stop ${i} is a chip: ${stop.text}`).toBe(false);
+    expect(stop.heading, `tab stop ${i} is a heading`).toBeNull();
+    if (inMainStops > 0 && !stop.inMain) break;
+    if (stop.inMain) inMainStops++;
+  }
+  // The pass went through the filters, the sort buttons and the 24 student links, then left the page content.
+  expect(inMainStops).toBeGreaterThan(24);
+});
