@@ -136,7 +136,7 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
     return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
-  // Closing without saving (Cancel, Escape, backdrop) discards the draft and its errors (#218).
+  // Closing without saving (Cancel, Escape, backdrop) discards the draft and its errors (issue 218).
   const discard = () => {
     setBody("");
     setGoal("");
