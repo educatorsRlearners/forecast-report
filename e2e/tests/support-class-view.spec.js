@@ -277,8 +277,8 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   }
 
   // First, middle and last rows, and a Not reported chip (the longest sentence): at most 220 px wide (or the
-  // viewport less 16 px, if narrower), at least 160 px (Tooltip's minWidth), and 8 px inside the viewport on every
-  // edge. From 1100 px up every other chip on the page, level or workload, also stays uncovered.
+  // viewport less 16 px, if narrower), at least 130 px (the workload tooltip's minWidth), and 8 px inside the viewport
+  // on every edge. From 1024 px up every other chip on the page, level or workload, also stays uncovered (#195, #209).
   const notReported = texts.findIndex((t) => t.includes("Not reported"));
   expect(notReported).toBeGreaterThanOrEqual(0);
   const sampled = [...new Set([0, 12, 23, notReported])];
@@ -291,7 +291,7 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
     await expect(tip).toHaveText(sentenceOf(await chip.textContent()));
     const tipBox = await tip.boundingBox();
     expect(tipBox.width, `${where}: tooltip width`).toBeLessThanOrEqual(Math.min(220, width - 16));
-    expect(tipBox.width, `${where}: tooltip width`).toBeGreaterThanOrEqual(160);
+    expect(tipBox.width, `${where}: tooltip width`).toBeGreaterThanOrEqual(130);
     expect(tipBox.x, `${where}: left edge`).toBeGreaterThanOrEqual(8);
     expect(tipBox.y, `${where}: top edge`).toBeGreaterThanOrEqual(8);
     expect(tipBox.x + tipBox.width, `${where}: right edge`).toBeLessThanOrEqual(width - 8);
@@ -314,17 +314,34 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   }
 
   // The same rows at other widths (the table is still in its default sort, so they are the same students). At
-  // 1100 x 800 the Focus area column is narrower than 220 px, and the tooltip shrinks (down to 160 px) to fit
-  // beside the cell, covering no chip. Below 1100 px it only has to keep its width cap and stay inside the screen:
-  // at 1024 x 768 the Focus area column (about 133 px) is narrower than 160 px, and at 360 x 640 any 220 px box
-  // spans the Weekly hours chips' x range, so there it may fall back below the chip and cover the next row's (#209).
+  // 1100 x 800 the Focus area column is narrower than 220 px, and at 1024 x 768 it is about 133 px, so the tooltip
+  // shrinks (down to 130 px) to fit beside the cell, covering no chip (#209). Below 1024 px it only has to keep its
+  // width cap and stay inside the screen: at 360 x 640 any 220 px box spans the Weekly hours chips' x range, so
+  // there it may fall back below the chip and cover the next row's.
   for (const [viewport, chipsClear] of [
     [{ width: 1100, height: 800 }, true],
-    [{ width: 1024, height: 768 }, false],
+    [{ width: 1024, height: 768 }, true],
     [{ width: 360, height: 640 }, false],
   ]) {
     await page.setViewportSize(viewport);
     for (const index of sampled) await expectPlaced(index, { ...viewport, chipsClear });
+  }
+
+  // At 1024 x 768 the same rows' level tooltips (320 px, no minWidth) also cover no other chip (#209).
+  await page.setViewportSize({ width: 1024, height: 768 });
+  for (const index of sampled) {
+    const where = `1024 x 768, row ${index}`;
+    const row = rows.nth(index);
+    await row.scrollIntoViewIfNeeded();
+    await row.locator(".level-chip").first().hover();
+    await expect(tip).toBeVisible();
+    const tipBox = await tip.boundingBox();
+    expect(tipBox.width, `${where}: level tooltip width`).toBeLessThanOrEqual(320);
+    const boxes = await otherChipBoxes(page);
+    expect(boxes.length).toBeGreaterThan(40);
+    for (const other of boxes) expect(boxOverlaps(tipBox, other), `${where}: level tooltip overlaps a chip`).toBe(false);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
   }
 
   // Sorting closes an open workload tooltip.

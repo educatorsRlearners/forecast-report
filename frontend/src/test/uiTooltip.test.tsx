@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LEVEL_LEGEND, LevelChip } from "../components/LevelChip";
+import { LEVEL_LEGEND, LevelChip, WorkloadChip } from "../components/LevelChip";
 import { Tooltip } from "../ui";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -110,6 +110,27 @@ describe("Tooltip placement with minWidth", () => {
 
   it("does not shrink a spot that fits at full width", async () => {
     expect(await placeAt(550, workload({ minWidth: 160 }))).toEqual({ width: 220, left: 800 - 4 - 220, top: 400 - 4 - 2 * LINE });
+  });
+
+  // #209: at 1024 px the Focus area column is about 133 px wide, so a 160 px floor finds no spot. With the blocker
+  // ending at x 650, nothing fits at 160 px or wider (the right side needs 130 px or less, the left side 146 px or
+  // less), so the Weekly hours chip's tooltip must shrink to 130 px to stay beside its cell.
+  it("shrinks a Weekly hours chip's tooltip to 130 px when 160 px fits nowhere", async () => {
+    expect(await placeAt(650, <WorkloadChip band="not_reported" hours={null} tooltip />)).toEqual({
+      width: 130,
+      left: 950 + 4,
+      top: 400 - 4 - Math.ceil(TEXT_WIDTH / 130) * LINE,
+    });
+  });
+
+  // #209: on a wide screen a 130 px spot right of the cell can fit before a 220 px spot left of it. The 160 px first
+  // pass keeps the wide spot, as before #209.
+  it("keeps a Weekly hours chip's tooltip at full width when a wide spot fits, though a 130 px one fits first", async () => {
+    expect(await placeAt(550, <WorkloadChip band="not_reported" hours={null} tooltip />)).toEqual({
+      width: 220,
+      left: 800 - 4 - 220,
+      top: 400 - 4 - 2 * LINE,
+    });
   });
 
   it("does not shrink a level chip's tooltip", async () => {

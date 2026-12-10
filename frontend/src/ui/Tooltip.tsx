@@ -12,6 +12,8 @@ export interface TooltipProps {
   maxWidth?: number;
   /** When set, a spot beside the cell that is too cramped is retried 20 px narrower at a time, down to this width, before the next spot. Unset, the width never shrinks. */
   minWidth?: number;
+  /** With `minWidth`: every spot is first tried down to this wider floor only, and the shrink to `minWidth` is a second pass, used only when no spot fits at this width or wider. */
+  preferredMinWidth?: number;
   children: ReactNode;
 }
 
@@ -27,7 +29,7 @@ const SHRINK_STEP = 20;
  * (it stays until the pointer leaves both parts, focus leaves, or Escape) and dismissible (Escape
  * closes it without moving focus). While open the trigger carries `aria-describedby`.
  */
-export function Tooltip({ content, className, focusable = false, maxWidth = MAX_WIDTH, minWidth, children }: TooltipProps) {
+export function Tooltip({ content, className, focusable = false, maxWidth = MAX_WIDTH, minWidth, preferredMinWidth, children }: TooltipProps) {
   const id = useId();
   // The tooltip is open for one text; a changed text (the chip re-rendered for another level) leaves it closed.
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -123,19 +125,25 @@ export function Tooltip({ content, className, focusable = false, maxWidth = MAX_
       !chips.some((c) => x < c.right && c.left < x + width && top < c.bottom && c.top < top + height);
     // Beside the cell, at a given width and height: above the row on the right, below it, then the same on the left.
     // With `minWidth`, each is retried 20 px narrower at a time, down to `minWidth`, before the next is tried; the
-    // height is re-measured at each width, since the text wraps to more lines.
+    // height is re-measured at each width, since the text wraps to more lines. With `preferredMinWidth` too, a first
+    // pass shrinks only down to it, so a wide screen keeps a wide tooltip, and a second pass goes down to `minWidth`.
     const beside: ((width: number, height: number) => [number, number])[] = [
       (_, height) => [row.top - GAP - height, right],
       () => [row.bottom + GAP, right],
       (width, height) => [row.top - GAP - height, leftEdge - GAP - width],
       (width) => [row.bottom + GAP, leftEdge - GAP - width],
     ];
-    const widths = [w];
-    if (minWidth !== undefined) {
-      const floor = Math.min(minWidth, cap);
+    const widthsDownTo = (minimum: number | undefined) => {
+      const widths = [w];
+      if (minimum === undefined) return widths;
+      const floor = Math.min(minimum, cap);
       for (let width = w - SHRINK_STEP; width > floor; width -= SHRINK_STEP) widths.push(width);
       if (floor < w) widths.push(floor);
-    }
+      return widths;
+    };
+    const passes = minWidth !== undefined && preferredMinWidth !== undefined && preferredMinWidth > minWidth
+      ? [widthsDownTo(preferredMinWidth), widthsDownTo(minWidth)]
+      : [widthsDownTo(minWidth)];
     const heights = new Map([[w, h]]);
     const heightAt = (width: number) => {
       if (!heights.has(width)) {
@@ -144,16 +152,18 @@ export function Tooltip({ content, className, focusable = false, maxWidth = MAX_
       }
       return heights.get(width) as number;
     };
-    for (const at of beside) {
-      for (const width of widths) {
-        const height = heightAt(width);
-        const [top, x] = at(width, height);
-        if (fits(top, x, width, height)) return apply(top, x, width);
+    for (const widths of passes) {
+      for (const at of beside) {
+        for (const width of widths) {
+          const height = heightAt(width);
+          const [top, x] = at(width, height);
+          if (fits(top, x, width, height)) return apply(top, x, width);
+        }
       }
     }
     for (const top of [aboveChip, belowChip]) if (fits(top, clampLeft(t.left), w, h)) return apply(top, clampLeft(t.left));
     apply(clampTop(belowChip), clampLeft(t.left));
-  }, [maxWidth, minWidth]);
+  }, [maxWidth, minWidth, preferredMinWidth]);
   useLayoutEffect(() => {
     if (open) place();
   }, [open, place]);
