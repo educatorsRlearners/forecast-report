@@ -10,37 +10,37 @@ opt-in via `make test-integration` / `pytest -m integration`.
 
 The stack runs under its own compose project name and remapped ports
 (docker-compose.integration.yml) so it never touches a stack you already
-have running with plain `docker compose up`.
+have running with plain `docker compose up`, or the integration stack of
+another git worktree. compose_names.py chooses the project and ports.
 """
 
 from __future__ import annotations
 
 import subprocess
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
 import psycopg
 import pytest
+from compose_names import REPO_ROOT, busy_port_message, compose_env, current
 
 pytestmark = pytest.mark.integration
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-PROJECT = "league_table_it"
+SETTINGS = current()
 COMPOSE_ARGS = [
-    "-p", PROJECT,
+    "-p", SETTINGS.project,
     "-f", str(REPO_ROOT / "docker-compose.yml"),
     "-f", str(REPO_ROOT / "docker-compose.integration.yml"),
 ]
-BASE_URL = "http://localhost:18000"
-DB_DSN = "postgresql://league_table:league_table@localhost:15433/league_table"
+BASE_URL = f"http://localhost:{SETTINGS.port}"
+DB_DSN = f"postgresql://league_table:league_table@localhost:{SETTINGS.db_port}/league_table"
 
 
 def _compose(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["docker", "compose", *COMPOSE_ARGS, *args],
-        cwd=REPO_ROOT, capture_output=True, text=True, timeout=180,
+        cwd=REPO_ROOT, env=compose_env(SETTINGS), capture_output=True, text=True, timeout=180,
     )
 
 
@@ -72,6 +72,9 @@ def _row(table: str, **where: Any) -> dict | None:
 
 @pytest.fixture(scope="module")
 def stack():
+    busy = busy_port_message(SETTINGS, COMPOSE_ARGS)
+    if busy:
+        pytest.exit(busy, returncode=1)
     up = _compose("up", "-d", "--build")
     assert up.returncode == 0, f"docker compose up failed:\n{up.stderr}"
     try:

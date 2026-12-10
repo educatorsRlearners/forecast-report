@@ -23,10 +23,16 @@ DATABASE_URL="postgresql://user:pass@localhost:5432/league_table" uv run uvicorn
 `DATABASE_URL`, if you would rather not run Postgres yourself.
 
 `make test-integration` runs `tests/test_integration_docker.py`. It boots the same compose stack, in its own
-`league_table_it` project with remapped ports so it does not collide with a stack you already run, and drives it
+compose project with remapped ports so it does not collide with a stack you already run, and drives it
 over real HTTP and Postgres. It checks what the fast in-memory suite cannot: the `DATABASE_URL` wiring, JSON
 columns round-tripping through Postgres, and data surviving a backend restart and a full stack recreation. It
 needs Docker and is slow, so the default `make test` run leaves it out.
+
+`tests/compose_names.py` picks the project and the host ports. The main checkout and CI use `league_table_it`,
+backend port 18000, and Postgres port 15433. A linked git worktree gets its own project and ports, derived from
+its path, so worktrees can run the suite at once. Set `IT_PROJECT`, `IT_PORT`, and `IT_DB_PORT` to choose them
+yourself, for example `IT_PORT=19950 IT_DB_PORT=16950 make test-integration`. See
+[Testing](../_docs/testing.md) for the ranges and the ports it refuses.
 
 Every endpoint takes a Bearer token (`bearerAuth`) except `GET /login/options`, which is public. The demo accepts
 opaque tokens: `i1` (instructor `i1`), `s01` (student `s01` in `c1`), `t03` (student `t03` in `c2`), and the

@@ -3,8 +3,11 @@
 
 Every override is checked against the dev stack's host ports. With the
 default overrides, the e2e stack is also checked against the integration
-stack's, so the two can run side by side. The e2e backend port is resolved
-as Compose would resolve it (E2E_PORT, else 18010).
+stack's, so the two can run side by side. Ports are resolved as Compose
+would resolve them: the e2e backend from E2E_PORT, else 18010; the
+integration backend and db from IT_PORT and IT_DB_PORT, else 18000 and 15433.
+Worktree-derived ports are checked by the unit tests of e2e/compose.js and
+backend/tests/compose_names.py.
 
 Uses only `docker compose config` output (no containers, no free host ports
 needed). Usage: check-compose-ports.py [override.yml ...]

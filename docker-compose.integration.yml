@@ -1,14 +1,20 @@
 # Override used only by the integration tests (backend/tests/test_integration_docker.py).
-# It remaps host ports so the test stack never collides with a stack you already
-# have running via plain `docker compose up`; the two run as separate projects
-# (-p league_table_it) with separate volumes, so neither can clobber the other.
+# It runs as its own compose project and remaps host ports, so the test stack
+# never collides with a stack you already have running via plain
+# `docker compose up`, with the e2e stack, or with the integration stack of
+# another git worktree; each project has its own volume.
+# backend/tests/compose_names.py chooses the project name (-p) and both ports
+# and passes them in as IT_PORT and IT_DB_PORT: the main checkout and CI use
+# league_table_it, 18000 and 15433, a linked worktree derives all three from
+# its checkout path, and IT_PROJECT, IT_PORT and IT_DB_PORT override them.
+# The db port stays published because the tests connect to Postgres directly.
 # The ports are marked `!override` because Compose appends `ports` lists when
 # merging files; without it the base 8000/5433 would stay published too and
 # collide with a running dev stack.
 services:
   db:
     ports: !override
-      - "15433:5432"
+      - "${IT_DB_PORT:-15433}:5432"
   backend:
     ports: !override
-      - "18000:8000"
+      - "${IT_PORT:-18000}:8000"

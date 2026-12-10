@@ -74,13 +74,22 @@ jobs:
       - name: Install dependencies
         run: make install
 
+      # backend/tests/compose_names.py is the one place the project name is
+      # chosen; export it so the log follower, the tests and the teardown all
+      # use the same one.
+      - name: Resolve the integration compose project
+        run: |
+          project="$(python3 backend/tests/compose_names.py project)"
+          echo "integration compose project: $project"
+          echo "IT_PROJECT=$project" >> "$GITHUB_ENV"
+
       # The test fixtures remove the stack on exit, so follow its logs into a
       # file while it runs and print that file if the tests fail.
       - name: Start compose log follower
         run: |
           nohup setsid bash -c '
-            until [ -n "$(docker compose -p league_table_it -f docker-compose.yml -f docker-compose.integration.yml ps -q backend 2>/dev/null)" ] && [ -n "$(docker compose -p league_table_it -f docker-compose.yml -f docker-compose.integration.yml ps -q db 2>/dev/null)" ]; do sleep 1; done
-            docker compose -p league_table_it -f docker-compose.yml -f docker-compose.integration.yml logs -f --no-color backend db
+            until [ -n "$(docker compose -p "$IT_PROJECT" -f docker-compose.yml -f docker-compose.integration.yml ps -q backend 2>/dev/null)" ] && [ -n "$(docker compose -p "$IT_PROJECT" -f docker-compose.yml -f docker-compose.integration.yml ps -q db 2>/dev/null)" ]; do sleep 1; done
+            docker compose -p "$IT_PROJECT" -f docker-compose.yml -f docker-compose.integration.yml logs -f --no-color backend db
           ' > "$RUNNER_TEMP/compose.log" 2>&1 < /dev/null &
 
       # Runs `uv run pytest -m integration tests/test_integration_docker.py`.
@@ -102,7 +111,7 @@ jobs:
       - name: Tear down the compose stack
         if: always()
         run: |
-          docker compose -p league_table_it -f docker-compose.yml -f docker-compose.integration.yml down -v --remove-orphans
+          docker compose -p "$IT_PROJECT" -f docker-compose.yml -f docker-compose.integration.yml down -v --remove-orphans
           pkill -f 'logs -f --no-color backend db' || true
 
   e2e:
