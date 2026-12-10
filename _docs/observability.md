@@ -25,7 +25,7 @@ No student names or ids, note text, hours values, tokens, or request bodies are 
 Finding it in Grafana Cloud (Explore, pick the data source for each signal, and filter `service_name` = `forecast-report-dev` or `forecast-report-prod`; `deployment_environment` tells dev from prod):
 
 - **Traces**: Explore > Tempo (`grafanacloud-<stack>-traces`) > Search, service name as above, span name `PUT /me/commitments/weeks/{weekNumber}`. Open a trace to see the database spans.
-- **Logs**: Explore > Loki (`grafanacloud-<stack>-logs`), query `{service_name="forecast-report-prod"} | json`; the `trace_id` field links to the trace.
+- **Logs**: Explore > Loki (`grafanacloud-<stack>-logs`), query `{service_name="forecast-report-prod"}`. Logs arrive over OTLP, so fields such as `http_route` and `trace_id` are already structured: filter on them directly, for example `{service_name="forecast-report-prod"} | http_status_class="5xx"`, and do not add `| json`, which fails on these lines. The `trace_id` field links to the trace.
 - **Metrics**: Explore > Prometheus (`grafanacloud-<stack>-prom`), e.g. `sum by (http_route, http_status_class) (rate(league_table_requests_total[5m]))`, `league_table_request_errors_total`, and `histogram_quantile(0.95, sum by (le) (rate(league_table_request_duration_seconds_bucket[5m])))`. Metrics are pushed about once a minute.
 
 Free-tier note: the free Render services sleep when idle, so telemetry from a sleeping service only appears after it wakes.
