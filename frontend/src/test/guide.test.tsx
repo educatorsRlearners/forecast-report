@@ -101,10 +101,17 @@ describe("student Guide", () => {
     await expectSoundGuide();
   });
 
-  it("says when the student is in the top band", async () => {
-    serve({ progress: progress({ band: { label: "90-100", lower: 90, upper: 100 }, gap: null }) });
+  it("says when the student is in the top band, and shows the final band once the term is over", async () => {
+    serve({
+      progress: progress({
+        band: { label: "90-100", lower: 90, upper: 100 },
+        gap: null,
+        forecast: { state: "final", label: "Final band: 90-100", message: null, caption: null },
+      }),
+    });
     await openGuide();
     expect(screen.getByText("Your band is 90-100. That is the top band.")).toBeVisible();
+    expect(screen.getByText("The term is over, so there is no forecast. Final band: 90-100.")).toBeVisible();
   });
 
   it("shows worked examples, the forecast message from the API, and the commitments line when numbers are missing", async () => {

@@ -66,8 +66,9 @@ function ownValues(settings?: CommitmentSettings, commitments?: Commitments, pro
     put(values, "band", progress.band?.label);
     put(values, "gapPoints", progress.gap?.points);
     put(values, "nextBand", progress.gap?.nextBand);
-    put(values, "forecast", progress.forecast.label);
-    if (!progress.forecast.label) put(values, "forecastMessage", progress.forecast.message);
+    const { state, label, message } = progress.forecast;
+    put(values, state === "final" ? "finalBand" : "forecast", label);
+    if (!label) put(values, "forecastMessage", message);
   }
   return values;
 }

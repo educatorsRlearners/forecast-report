@@ -19,7 +19,7 @@ SENTENCE_LIMIT = 25
 SAMPLES = {
     "credits": "3", "ratio": "2", "hours": "6", "totalCredits": "16", "totalHours": "32",
     "week": "12", "weekHours": "54.5", "band": "80-89", "gapPoints": "5.2", "nextBand": "90-100",
-    "forecast": "70-89 likely", "forecastMessage": "Forecast available after 3 weeks of scores",
+    "forecast": "70-89 likely", "finalBand": "Final band: 80-89", "forecastMessage": "Forecast available after 3 weeks of scores",
 }
 
 GUIDE = json.loads(CONTENT.read_text())

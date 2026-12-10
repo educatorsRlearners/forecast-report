@@ -93,6 +93,7 @@
           "type": "own",
           "variants": [
             { "needs": ["forecast"], "text": "Your forecast: {forecast}." },
+            { "needs": ["finalBand"], "text": "The term is over, so there is no forecast. {finalBand}." },
             { "needs": ["forecastMessage"], "text": "{forecastMessage}" }
           ],
           "example": "For example, a forecast of 70-89 likely means you may end the term in either of those bands."
