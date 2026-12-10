@@ -10,7 +10,7 @@ flowchart LR
   API -->|"serves /, /assets, /app/*"| UI
   OA["openapi.yaml"] -.->|"npm run gen:api"| TYPES["frontend/src/api/schema.d.ts"]
   TYPES -.-> UI
-  API --> S["Raw score, forecast,<br/>support levels, cache and roles"]
+  API --> S["Raw score, forecast,<br/>support levels, cache, and roles"]
   S --> DS["DataSource<br/>read-only scores"]
   S --> AS["AppStore<br/>settings, commitments, notes, referrals"]
   DS --> M["Toy scores<br/>seeded demo classes"]
