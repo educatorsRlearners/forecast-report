@@ -124,9 +124,13 @@ function NoteDialog({ classId, studentId, isOpen, onClose, onSaved }: NoteFormPr
   const goalRef = useRef<HTMLInputElement>(null);
 
   // The dialog opens with focus on its container; move it to the first field, a frame later so it is not undone.
+  // Move it only if nothing inside the dialog has focus yet, so a control already reached keeps it.
   useEffect(() => {
     if (!isOpen) return;
-    const frame = requestAnimationFrame(() => bodyRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      const dialog = bodyRef.current?.closest('[role="dialog"]');
+      if (document.activeElement === dialog || !dialog?.contains(document.activeElement)) bodyRef.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
