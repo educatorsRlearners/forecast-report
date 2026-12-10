@@ -2,7 +2,7 @@
 
 # Forecast Report
 
-> A private progress and support tool for a university class. Formerly League Table; the refactor is under way, and the text below still describes League Table.
+> A private progress and support tool for a university class. Formerly League Table (tag `v1-league-table`).
 
 [![CI](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml/badge.svg)](https://github.com/educatorsRlearners/forecast-report/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/educatorsRlearners/forecast-report)](LICENSE)
@@ -14,12 +14,12 @@
 
 </div>
 
-Instructors rank students each week on criteria they choose. A plain ranking punishes students who work or care for children and elders. League Table asks each student for weekly hours of work, child care, and elder care. It converts them to weighted hours. It then multiplies the score by a capped factor. Each weighted hour adds 0.01 to the factor, up to x1.25. Scores stop at 100. A criterion with no entry drops out and the remaining weights rescale, so missing data never counts as zero.
+Forecast Report shows each student their own term-to-date progress, and no one else's. My progress gives the student's band, the points to the next band, the movement since last week, a forecast of where they may finish, and an anonymous count of the class in each band. Students report their work, care, activities, and study hours for approval, compare their week with the class, browse resources, and read My focus once the instructor shares it.
 
-The page shows a podium of the top three, a ranked list with score bars and movement since last week, and a breakdown of each score. Classmates see only the final adjusted score and rank. Instructors see a weekly risk digest with five evidence-backed signals and log private outreach notes. After login, a student sees the class ranking and a full breakdown of their own score; an instructor sees every class they teach, each student's breakdown, and the risk digest. The backend enforces scoring, ranking, risk, and roles.
+Instructors approve commitments, see every student in a class view, and read a weekly digest of who could use a check-in. Each student has an individual support report, where the instructor keeps private notes with agreed goals and refers the student to resources. No screen ranks students, and the backend enforces scoring, support levels, and roles.
 
 <div align="center">
-<img src="_docs/images/league-table.jpg" alt="The League Table showing a podium of the top three students above a ranked list with score bars and rank movement" width="900">
+<img src="_docs/images/my-progress.png" alt="The My progress screen for a demo student, showing the band as of week 16, the points to the next band, a forecast of the final band, and an anonymous count of the class in each band" width="900">
 </div>
 
 ## Installation
@@ -88,7 +88,7 @@ make check      # lint, typecheck, backend and frontend tests, and compose port 
 make test-all   # every suite; needs Docker and Node
 ```
 
-[Testing](_docs/testing.md) describes each suite. [Status](_docs/status.md) lists what is built and what remains. [Backend README](backend/README.md) covers `DATABASE_URL` and integration tests. [Product spec](_docs/spec.md) defines the scoring rules.
+[Testing](_docs/testing.md) describes each suite. [Status](_docs/status.md) lists what is built and what remains. [Backend README](backend/README.md) covers `DATABASE_URL` and integration tests. [Product spec](_docs/spec.md) defines the scoring and support rules.
 
 ## Meta
 
