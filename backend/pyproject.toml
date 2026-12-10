@@ -51,6 +51,11 @@ target-version = "py313"
 select = ["E4", "E7", "E9", "F", "UP", "I", "RUF"]
 ignore = ["B008", "BLE", "S", "PIE810", "E501"]
 
+[tool.ruff.lint.isort]
+# Tests import helpers with `from conftest import ...`. Pin `conftest` as first-party so the
+# sort order does not hinge on whether a conftest.py sits in a `src` root (or a stale ruff cache).
+known-first-party = ["conftest"]
+
 [tool.mypy]
 python_version = "3.13"
 show_error_codes = true

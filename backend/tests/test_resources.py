@@ -3,10 +3,10 @@
 import json
 
 import pytest
-from conftest import _client
 
 from app import resources, support
 from app.db_models import ReferralRow, ResourceRow
+from conftest import _client
 
 
 def ids(*keys, cls="c1"):

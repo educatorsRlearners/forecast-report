@@ -10,12 +10,12 @@ import json
 import re
 
 import pytest
-from conftest import _client
 
 import app.service as service
 from app.forecast import Forecast, SimpleProjection
 from app.scoring import DEFAULT_BANDS
 from app.service import FORECAST_CAPTION, forecast_view
+from conftest import _client
 
 BANDS = DEFAULT_BANDS
 
