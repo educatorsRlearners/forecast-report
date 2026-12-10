@@ -2,7 +2,14 @@
 //
 //   await expectAccessible(page);                       // the page as it is now
 //   await expectAccessible(page, { route: "/app/x" });  // go to a route first
+//   await expectAccessible(page, { route: "/app/x", state: "error", label: "..." });
 //
+// `route` (string) goes to the route first, unless `goto` says otherwise (see
+// below). `label` (string) names the check in the failure output. `state` (string) marks which rendered state the page
+// is in (canonical names `empty`, `error`, `403`, `loading`, matching the
+// states in #136 and #165). `state` is ignored by this helper; it exists so
+// the route-coverage guard (e2e/scripts/check-axe-routes.js) can verify that
+// each state required in e2e/axe-route-required-states.json has an axe check.
 // Fails on any violation and lists the rule id and each offending element.
 
 const AxeBuilder = require("@axe-core/playwright").default;

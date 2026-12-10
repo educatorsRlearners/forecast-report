@@ -17,9 +17,29 @@
 // without a non-empty reason, or an allowlist entry naming a route not in
 // ROUTES all fail the check rather than silently passing.
 //
+// Per-route required states (#165): a checked-in e2e/axe-route-required-states.json
+// maps route -> array of state-name strings (canonical names `empty`, `error`,
+// `403`, `loading`; explicit strings; `{}` valid; absent key or empty array
+// means no extra states; duplicates harmless; nothing hard-coded here).
+// A required state `<state>` on `<route>` is covered when at least one e2e
+// spec has a `${HELPER_NAME}` call whose `route` string literal equals the
+// route (same normalization) AND whose `state` is a string literal exactly
+// equal to `<state>` (case-sensitive; no trailing-slash, query, or hash
+// normalization; any order with `route`/`label`; multi-line counts; comments,
+// non-string-literal `state`, state-only calls, calls in e2e/tests/support/,
+// unknown state names, and unknown routes do not count or error).
+// A route's base check is a call with `route` and no `state`, always required
+// unless allowlisted; a call carrying `state` does not replace it.
+// A route in e2e/axe-route-allowlist.json needs no checks at all and passes
+// regardless of its required-state list; both files may list the same route.
+// A missing/unparseable required-states file, a non-array value, a non-string
+// or empty-string entry, or a route key not in ROUTES (stale) fails, naming
+// the file and route. `state` is ignored by `${HELPER_NAME}` itself (#136).
+//
 // Runs standalone with no Docker and no browser:
 //   cd e2e && npm run check-axe-routes
-// Exit 0 when every route is covered or allowlisted; non-zero otherwise.
+// Exit 0 when every route and required state is covered or allowlisted;
+// non-zero otherwise.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +47,7 @@ const path = require("node:path");
 const HELPER_NAME = "expectAccessible";
 const AXE_HELPER_PATH = "e2e/tests/support/axe.js";
 const ALLOWLIST_PATH = "e2e/axe-route-allowlist.json";
+const REQUIRED_STATES_PATH = "e2e/axe-route-required-states.json";
 const ROUTES_PATH = "frontend/src/routes.ts";
 const ROUTES_EXPORT = "ROUTES";
 const ISSUE = "#136";
@@ -331,6 +352,97 @@ function extractRouteProperty(inner) {
   return result;
 }
 
+// Inside object-literal tokens (excluding outer braces), find a top-level
+// `state` property. JS duplicate keys: last wins. Returns
+// { present, literal, value }: `present` is true when a top-level `state` key
+// appears (key with value, shorthand, or `"state"` string key) at all;
+// `literal` is true when the last occurrence's value is a plain string
+// literal; `value` is that string or null. `state` nested inside a value,
+// member access (obj.state), and spread (...x) do not count as keys.
+function extractStateProperty(inner) {
+  const result = { present: false, literal: false, value: null };
+  let depth = 0;
+  for (let k = 0; k < inner.length; k++) {
+    const t = inner[k];
+    if (t.type === "punct") {
+      if (t.value === "(" || t.value === "{" || t.value === "[") { depth++; continue; }
+      if (t.value === ")" || t.value === "}" || t.value === "]") { depth--; continue; }
+    }
+    if (depth !== 0) continue;
+    const isStateKey =
+      (t.type === "ident" && t.value === "state") ||
+      (t.type === "string" && t.value === "state");
+    if (!isStateKey) continue;
+    const prev = inner[k - 1];
+    // spread `...state`: can't prove no top-level `state`; conservative.
+    // (Still does not count as a string-literal `state` value.)
+    const isSpreadState =
+      isPunct(prev, ".") && isPunct(inner[k - 2], ".") && isPunct(inner[k - 3], ".");
+    if (isSpreadState) {
+      result.present = true;
+      result.literal = false;
+      result.value = null;
+      continue;
+    }
+    // member access (obj.state) or a value named `state`, not a key
+    if (isPunct(prev, ".") || isPunct(prev, ":")) continue;
+    const next = inner[k + 1];
+    if (isPunct(next, ":")) {
+      result.present = true;
+      const val = inner[k + 2];
+      const after = inner[k + 3];
+      const literalValue =
+        val && val.type === "string" && val.terminated !== false &&
+        (after === undefined || isPunct(after, ","));
+      result.literal = literalValue;
+      result.value = literalValue ? val.value : null;
+    } else if (next === undefined || isPunct(next, ",") || isPunct(next, "}")) {
+      // shorthand `{ state }` / `{ route, state }`
+      result.present = true;
+      result.literal = false;
+      result.value = null;
+    }
+  }
+  return result;
+}
+
+// Find every expectAccessible call; returns
+// { route, hasState, state } per call. `route` is the normalized string
+// literal or null; `hasState` is true when a `state` key is present in any
+// object-literal argument; `state` is the string-literal `state` value or
+// null. Base checks are calls with `route` and no `state`.
+function findAccessibleCalls(tokens) {
+  const calls = [];
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.type !== "ident" || t.value !== HELPER_NAME) continue;
+    const prev = tokens[k - 1];
+    if (prev && prev.type === "ident" && prev.value === "function") continue; // definition, not a call
+    if (!isPunct(tokens[k + 1], "(")) continue;
+    const close = matchParen(tokens, k + 1);
+    if (close === -1) continue;
+    const args = splitTopLevel(tokens, k + 2, close);
+    let route = null;
+    let hasState = false;
+    let state = null;
+    for (const arg of args) {
+      if (arg.length === 0 || !isPunct(arg[0], "{")) continue;
+      const braceClose = matchBrace(arg, 0);
+      if (braceClose === -1) continue;
+      const inner = arg.slice(1, braceClose);
+      if (route === null) {
+        const r = extractRouteProperty(inner);
+        if (r !== null) route = normalizeRouteValue(r);
+      }
+      const s = extractStateProperty(inner);
+      if (s.present) hasState = true;
+      if (s.literal && state === null) state = s.value; // first literal wins across args
+    }
+    calls.push({ route, hasState, state });
+  }
+  return calls;
+}
+
 function findRouteLiterals(tokens) {
   const found = []; // normalized route values
   for (let k = 0; k < tokens.length; k++) {
@@ -437,6 +549,56 @@ function loadAllowlist(file, routes) {
 }
 
 // ---------------------------------------------------------------------------
+// Required states per route (#165).
+//
+// Checked-in JSON object mapping route string -> array of state-name strings
+// (canonical `empty`, `error`, `403`, `loading`; explicit strings; `{}` valid).
+// An absent key and an empty array both mean no extra states; duplicate names
+// are harmless. A missing/unparseable file, a non-array value, a non-string
+// or empty-string array entry, or a route key not in ROUTES (stale) throws,
+// naming the file and route. Returns Map route -> string[] (deduped, order
+// preserved).
+// ---------------------------------------------------------------------------
+
+function loadRequiredStates(file, routes) {
+  let raw;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    throw new Error(`required-states file ${REQUIRED_STATES_PATH} is missing or unreadable (${err.message}); create it ({} when empty)`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`required-states file ${REQUIRED_STATES_PATH} is unparseable JSON: ${err.message}`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`required-states file ${REQUIRED_STATES_PATH} must be a JSON object mapping route -> array of state-name strings ({} when empty)`);
+  }
+  const known = new Set(routes);
+  const map = new Map();
+  for (const [route, states] of Object.entries(parsed)) {
+    if (!known.has(route)) {
+      throw new Error(`required-states entry "${route}" in ${REQUIRED_STATES_PATH} names a route not in ${ROUTES_PATH} ${ROUTES_EXPORT}; remove the stale entry`);
+    }
+    if (!Array.isArray(states)) {
+      throw new Error(`required-states entry "${route}" in ${REQUIRED_STATES_PATH} must be an array of state-name strings`);
+    }
+    const seen = new Set();
+    const list = [];
+    for (const entry of states) {
+      if (typeof entry !== "string" || entry === "") {
+        throw new Error(`required-states entry "${route}" in ${REQUIRED_STATES_PATH} has a non-string or empty-string state name; every state name must be a non-empty string`);
+      }
+      if (!seen.has(entry)) { seen.add(entry); list.push(entry); }
+    }
+    map.set(route, list);
+  }
+  return map;
+}
+
+// ---------------------------------------------------------------------------
 // Spec discovery.
 // ---------------------------------------------------------------------------
 
@@ -464,12 +626,21 @@ function listSpecFiles(testsDir) {
 // Main check.
 // ---------------------------------------------------------------------------
 
-function guidanceFor(route) {
+function guidanceFor(route, state) {
+  const suggested =
+    state === undefined
+      ? `await ${HELPER_NAME}(page, { route: "${route}", label: "..." });`
+      : `await ${HELPER_NAME}(page, { route: "${route}", state: "${state}", label: "..." });`;
   return (
     `Add a call in an e2e spec (e2e/tests/**/*.spec.js or *.test.js, not e2e/tests/support/): ` +
-    `await ${HELPER_NAME}(page, { route: "${route}" }); ` +
+    `${suggested} ` +
     `${HELPER_NAME} is exported by ${AXE_HELPER_PATH}. ` +
-    `Or allowlist "${route}" in ${ALLOWLIST_PATH} with a non-empty reason. ` +
+    (state === undefined
+      ? `Or allowlist "${route}" in ${ALLOWLIST_PATH} with a non-empty reason. `
+      : `Or remove "${state}" from route "${route}" in ${REQUIRED_STATES_PATH}. ` +
+        `Or allowlist "${route}" in ${ALLOWLIST_PATH} with a non-empty reason. `) +
+    `Required states are listed in ${REQUIRED_STATES_PATH}. ` +
+    `Suggested form: await ${HELPER_NAME}(page, { route: "<route>", state: "<state>", label: "..." }); ` +
     `See ${ISSUE}.`
   );
 }
@@ -480,6 +651,7 @@ function checkAxeRouteCoverage(options = {}) {
   const routesPath = options.routesPath || path.join(repoRoot, ROUTES_PATH);
   const testsDir = options.testsDir || path.join(e2eDir, "tests");
   const allowlistPath = options.allowlistPath || path.join(e2eDir, "axe-route-allowlist.json");
+  const requiredStatesPath = options.requiredStatesPath || path.join(e2eDir, "axe-route-required-states.json");
 
   const result = { ok: false, routes: [], lines: [], failures: [] };
 
@@ -505,13 +677,36 @@ function checkAxeRouteCoverage(options = {}) {
     result.failures.push(`FAIL ${ALLOWLIST_PATH}: ${err.message}`);
   }
 
+  // --- required states (safe-fail) ---
+  let requiredStates = new Map();
+  try {
+    requiredStates = loadRequiredStates(requiredStatesPath, routes);
+  } catch (err) {
+    result.failures.push(`FAIL ${REQUIRED_STATES_PATH}: ${err.message}`);
+  }
+
   // --- coverage scan ---
-  const covered = new Set();
+  // baseCovered: route -> has a call with `route` and no `state`.
+  // stateCovered: route -> Set of string-literal `state` values on calls
+  // with a string-literal `route`. Unknown routes and states are ignored.
+  const baseCovered = new Set();
+  const stateCovered = new Map();
   try {
     for (const file of listSpecFiles(testsDir)) {
       let source;
-      try { source = fs.readFileSync(file, "utf8"); } catch { continue; }
-      for (const route of findRouteLiterals(tokenize(source))) covered.add(route);
+      try {
+        source = fs.readFileSync(file, "utf8");
+      } catch (err) {
+        throw new Error(`cannot read spec file ${file}: ${err.message}`);
+      }
+      for (const call of findAccessibleCalls(tokenize(source))) {
+        if (call.route === null) continue; // route-less calls do not count
+        if (!call.hasState) baseCovered.add(call.route);
+        if (call.state !== null) {
+          if (!stateCovered.has(call.route)) stateCovered.set(call.route, new Set());
+          stateCovered.get(call.route).add(call.state);
+        }
+      }
     }
   } catch (err) {
     result.failures.push(`FAIL scanning e2e specs in ${testsDir}: ${err.message}`);
@@ -521,21 +716,62 @@ function checkAxeRouteCoverage(options = {}) {
   let okCount = 0;
   let allowCount = 0;
   let failCount = 0;
+  let stateOkCount = 0;
+  let stateAllowCount = 0;
+  let stateFailCount = 0;
+  let stateTotal = 0;
 
   for (const route of routes) {
-    if (covered.has(route)) {
+    const states = requiredStates.get(route) || [];
+    const isAllowlisted = allowed.has(route);
+    const baseOk = baseCovered.has(route);
+    const stateResults = states.map((state) => ({
+      state,
+      ok: (stateCovered.get(route) || new Set()).has(state),
+    }));
+
+    // #157 precedence: covered first, then allowlisted.
+    let status;
+    if (baseOk && stateResults.every((s) => s.ok)) {
+      status = "ok";
       okCount++;
-      result.lines.push(`ok ${route}`);
-    } else if (allowed.has(route)) {
+    } else if (isAllowlisted) {
+      status = "allowlisted";
       allowCount++;
-      result.lines.push(`allowlisted ${route}`);
     } else {
+      status = "FAIL";
       failCount++;
-      const message =
-        `FAIL ${route}: no e2e spec calls ${HELPER_NAME} with route: "${route}" and it is not allowlisted. ` +
-        guidanceFor(route);
-      result.failures.push(message);
-      result.lines.push(message);
+    }
+    result.lines.push(`${status} ${route}`);
+
+    if (isAllowlisted) {
+      // no checks needed at all; report states as allowlisted
+      for (const s of stateResults) {
+        stateTotal++;
+        stateAllowCount++;
+        result.lines.push(`allowlisted ${route} state=${s.state}`);
+      }
+    } else {
+      for (const s of stateResults) {
+        stateTotal++;
+        const stateStatus = s.ok ? "ok" : "FAIL";
+        if (s.ok) stateOkCount++;
+        else stateFailCount++;
+        const line = `${stateStatus} ${route} state=${s.state}`;
+        result.lines.push(line);
+        if (!s.ok) {
+          const message =
+            `FAIL ${route} state=${s.state}: no e2e spec calls ${HELPER_NAME} with route: "${route}" and state: "${s.state}" (string literal). ` +
+            guidanceFor(route, s.state);
+          result.failures.push(message);
+        }
+      }
+      if (!baseOk) {
+        const message =
+          `FAIL ${route}: no e2e spec calls ${HELPER_NAME} with route: "${route}" (and no \`state\`) and it is not allowlisted. ` +
+          guidanceFor(route);
+        result.failures.push(message);
+      }
     }
   }
 
@@ -545,6 +781,7 @@ function checkAxeRouteCoverage(options = {}) {
 
   result.lines.push(
     `${routes.length} route(s): ${okCount} ok, ${allowCount} allowlisted, ${failCount} FAIL` +
+    `; ${stateTotal} required state(s): ${stateOkCount} ok, ${stateAllowCount} allowlisted, ${stateFailCount} FAIL` +
     (otherFailures.length ? `, ${otherFailures.length} other failure(s)` : ""),
   );
 
@@ -559,6 +796,8 @@ function checkAxeRouteCoverage(options = {}) {
 const FAILURE_FOOTER =
   `Every route in ${ROUTES_PATH} ${ROUTES_EXPORT} needs an axe accessibility check (${ISSUE}). ` +
   `Add a call in an e2e spec: await ${HELPER_NAME}(page, { route: "<route>" }); ` +
+  `or, for a required state listed in ${REQUIRED_STATES_PATH}, ` +
+  `await ${HELPER_NAME}(page, { route: "<route>", state: "<state>", label: "..." }); ` +
   `${HELPER_NAME} is exported by ${AXE_HELPER_PATH}. ` +
   `Or allowlist a route in ${ALLOWLIST_PATH} with a non-empty reason ({} when empty).`;
 
@@ -567,13 +806,14 @@ function main() {
   try {
     result = checkAxeRouteCoverage();
   } catch (err) {
-    console.error(`FAIL: ${err.message}`);
-    console.error(FAILURE_FOOTER);
+    console.log(`FAIL: ${err.message}`);
+    console.log(FAILURE_FOOTER);
     process.exit(1);
   }
   for (const line of result.lines) console.log(line);
   if (!result.ok) {
-    console.error(`\n${FAILURE_FOOTER}`);
+    for (const f of result.failures) console.log(f);
+    console.log(`\n${FAILURE_FOOTER}`);
     process.exit(1);
   }
 }
@@ -586,7 +826,10 @@ module.exports = {
   tokenize,
   normalizeRouteValue,
   findRouteLiterals,
+  findAccessibleCalls,
+  extractStateProperty,
   listSpecFiles,
   loadAllowlist,
+  loadRequiredStates,
   guidanceFor,
 };
