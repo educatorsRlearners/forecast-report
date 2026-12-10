@@ -35,8 +35,11 @@ export const WORKLOAD_LEGEND: { key: string; label: string; code: string; text: 
 const NOT_REPORTED = WORKLOAD_LEGEND.find((e) => e.key === "not_reported")!;
 
 // Narrow enough to fit over the chip-free Focus area column beside the class view's Weekly hours column (issues 195
-// and 209). That column narrows to about 133 px at 1024 px wide, so the tooltip may shrink to 130 px to stay beside it.
+// and 209). That column narrows to about 150 px at 1100 px wide, so the tooltip first shrinks to 160 px at most to
+// stay beside it. At 1024 px wide the column is about 133 px, and only then does it shrink further, to 130 px.
+// Without the 160 px first pass, a wide screen would pick a 130 px spot right of the cell over a 220 px one left of it.
 const WORKLOAD_TIP_WIDTH = 220;
+const WORKLOAD_TIP_PREFERRED_MIN_WIDTH = 160;
 const WORKLOAD_TIP_MIN_WIDTH = 130;
 
 // An unknown band reads as Not reported. Only the class view's Weekly hours column passes `tooltip`: the support
@@ -52,7 +55,13 @@ export function WorkloadChip({ band, hours, tooltip = false }: { band: string; h
   );
   if (!tooltip) return <span className={className}>{body}</span>;
   return (
-    <Tooltip content={entry.text} className={className} maxWidth={WORKLOAD_TIP_WIDTH} minWidth={WORKLOAD_TIP_MIN_WIDTH}>
+    <Tooltip
+      content={entry.text}
+      className={className}
+      maxWidth={WORKLOAD_TIP_WIDTH}
+      minWidth={WORKLOAD_TIP_MIN_WIDTH}
+      preferredMinWidth={WORKLOAD_TIP_PREFERRED_MIN_WIDTH}
+    >
       {body}
     </Tooltip>
   );

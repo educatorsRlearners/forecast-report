@@ -123,6 +123,16 @@ describe("Tooltip placement with minWidth", () => {
     });
   });
 
+  // #209: on a wide screen a 130 px spot right of the cell can fit before a 220 px spot left of it. The 160 px first
+  // pass keeps the wide spot, as before #209.
+  it("keeps a Weekly hours chip's tooltip at full width when a wide spot fits, though a 130 px one fits first", async () => {
+    expect(await placeAt(550, <WorkloadChip band="not_reported" hours={null} tooltip />)).toEqual({
+      width: 220,
+      left: 800 - 4 - 220,
+      top: 400 - 4 - 2 * LINE,
+    });
+  });
+
   it("does not shrink a level chip's tooltip", async () => {
     expect((await placeAt(600, <LevelChip level={LEVEL_LEGEND[1].level} />)).width).toBe(320);
   });
