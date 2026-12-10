@@ -1,0 +1,20 @@
+# Dependabot bumps the pinned action versions in .github/workflows/ (#57).
+# Updates for uv and npm dependencies are tracked in #216.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Propose only releases at least two weeks old, the same rule QA applied
+    # to the pins in #55.
+    cooldown:
+      default-days: 14
+    # One PR per run, so a shared pin changes in every workflow at once.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
+    open-pull-requests-limit: 5
