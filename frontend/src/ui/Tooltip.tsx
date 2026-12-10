@@ -55,7 +55,8 @@ export function Tooltip({ content, className, focusable = false, maxWidth = MAX_
 
   // Close on Escape (capture phase, so a dialog or menu behind it does not also close),
   // on scroll, and when the content changes under a stale tooltip.
-  useEffect(() => {
+  // Register before paint, so a pointer move cannot slip in before the listeners are attached.
+  useLayoutEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
