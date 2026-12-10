@@ -19,7 +19,7 @@ Forecast Report shows each student their own term-to-date progress, and no one e
 Instructors approve commitments, see every student in a class view, and read a weekly digest of who could use a check-in. Each student has an individual support report, where the instructor keeps private notes with agreed goals and refers the student to resources. No screen ranks students, and the backend enforces scoring, support levels, and roles.
 
 <div align="center">
-<img src="_docs/images/my-progress.png" alt="The My progress screen for a demo student, showing the band as of week 16, the points to the next band, a forecast of the final band, and an anonymous count of the class in each band" width="900">
+<img src="_docs/images/my-progress.png" alt="The My progress screen for the demo student Amara Okonkwo in week 16, showing her band, her final band, and an anonymous count of the class in each band" width="900">
 </div>
 
 ## Installation
