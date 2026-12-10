@@ -123,6 +123,8 @@ def test_the_unavailable_message_counts_the_scored_weeks_left(scores, week, mess
 
 
 def test_a_student_who_started_in_week_1_gets_a_forecast_from_week_3():
+    assert view({1: 70}, week=1)["message"] == "Forecast available after 2 more weeks of scores"
+    assert view({1: 70, 2: 72}, week=2)["message"] == "Forecast available after 1 more week of scores"
     assert view({1: 70, 2: 72, 3: 74}, week=3)["state"] == "available"
 
 
@@ -145,7 +147,9 @@ def test_week_16_shows_the_final_band_and_no_caption():
 
 
 def test_week_16_with_no_score_is_unavailable():
-    assert forecast_view({}, 16, BANDS, None)["state"] == "unavailable"
+    v = forecast_view({}, 16, BANDS, None)
+    assert v == {"state": "unavailable", "label": None, "message": "Forecast available after 3 more weeks of scores",
+                 "caption": None}
 
 
 # --- seed cases, recomputed independently from the raw entries (see the conventions above) ----
