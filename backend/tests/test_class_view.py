@@ -4,11 +4,11 @@ import json
 from collections import Counter
 
 import pytest
-from conftest import _client
 
 from app.main import create_app
 from app.store import SqlAlchemyStore
 from app.toy_seed import build_toy
+from conftest import _client
 
 LEVELS = ["On track", "Check-in could help", "Support recommended", "Priority support"]
 

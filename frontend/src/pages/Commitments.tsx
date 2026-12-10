@@ -16,7 +16,7 @@ import { Link } from "../router";
 import { ROUTES } from "../routes";
 import { Loading } from "./Messages";
 
-export const GUIDE_STUDY_LINK = "/app/guide#study-time";
+export const GUIDE_STUDY_LINK = `${ROUTES.studentGuide}#credit-hours`;
 export const NOT_READY_MESSAGE = "Not ready yet. Your instructor has not set this class's credits and class time.";
 
 export function useOwnClass() {
@@ -81,7 +81,7 @@ function StudyExpectation({ config, schedule }: { config: CommitmentSettings; sc
     <div className="stack" data-testid="study-expectation">
       <p>
         <strong>You are expected to study for all of your classes, not only this one.</strong> Plan about {hoursText(ratio)} hours of study a
-        week outside class for each credit you take.
+        week outside class for each credit you take. <Link to={GUIDE_STUDY_LINK}>Read the Guide on credit hours</Link>
       </p>
       {schedule && (
         <p>
@@ -210,9 +210,6 @@ function CommitmentsForm({
                   : "The other classes you added have no credits yet, so there is no minimum here."
             }
           />
-          <p className="text-note">
-            <a href={GUIDE_STUDY_LINK}>Read the guide on planning study time</a>
-          </p>
         </fieldset>
 
         <p aria-live="polite" className="text-note">
