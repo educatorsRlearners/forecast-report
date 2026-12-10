@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_LEGEND } from "../components/LevelChip";
@@ -158,6 +158,42 @@ describe("support report", () => {
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     }
+  });
+
+  // The opening focus waits a frame; a control focused before that frame keeps focus (#208).
+  const nextFrame = () => new Promise(requestAnimationFrame);
+  /** Focus and click Add a note synchronously, as a real click does, so the opening frame has not fired yet. */
+  async function openBeforeFrame() {
+    const opener = await screen.findByRole("button", { name: "Add a note" });
+    opener.focus();
+    fireEvent.click(opener);
+    return { opener, dialog: screen.getByRole("dialog", { name: "Add a note" }) };
+  }
+
+  it.each([
+    ["Goal", (dialog: HTMLElement) => within(dialog).getByLabelText("Goal agreed (optional)")],
+    ["Cancel", (dialog: HTMLElement) => within(dialog).getByRole("button", { name: "Cancel" })],
+  ])("keeps focus on %s when it is focused before the opening frame", async (_name, pick) => {
+    api();
+    renderApp(URL_, { token: "i1" });
+    const { dialog } = await openBeforeFrame();
+    const target = pick(dialog);
+    target.focus();
+    await nextFrame();
+    expect(target).toHaveFocus();
+  });
+
+  it("closes cleanly on Escape before the opening frame, and focuses the note field on reopen", async () => {
+    const user = userEvent.setup();
+    api();
+    renderApp(URL_, { token: "i1" });
+    const { opener, dialog } = await openBeforeFrame();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await nextFrame();
+    expect(opener).toHaveFocus();
+    const { body } = await openNoteDialog(user);
+    expect(body).toHaveFocus();
   });
 
   it("shows both note errors at once and focuses the first", async () => {
