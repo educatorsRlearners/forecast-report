@@ -19,7 +19,19 @@ SENTENCE_LIMIT = 25
 SAMPLES = {
     "credits": "3", "ratio": "2", "hours": "6", "totalCredits": "16", "totalHours": "32",
     "week": "12", "weekHours": "54.5", "band": "80-89", "gapPoints": "5.2", "nextBand": "90-100",
-    "forecast": "70-89 likely", "finalBand": "Final band: 80-89", "forecastMessage": "Forecast available after 3 weeks of scores",
+    "forecast": "70-89 likely", "finalBand": "80-89", "forecastMessage": "Forecast available after 3 more weeks of scores",
+}
+
+# The states a student can see, as the values the Guide knows in each (Guide.tsx, ownValues). The
+# commitments flags hold no text; they only pick the Planning a week card.
+DURING_TERM = {"credits", "ratio", "hours", "totalCredits", "totalHours", "week", "weekHours", "band", "gapPoints", "nextBand", "forecast"}
+STATES = {
+    "numbers": DURING_TERM,
+    "examples": set(),
+    "term over": DURING_TERM - {"band", "gapPoints", "nextBand", "forecast"} | {"finalBand"},
+    "no commitments": {"noCommitments", "band", "forecastMessage"},
+    "pending": {"commitmentsPending"},
+    "rejected": {"commitmentsRejected"},
 }
 
 GUIDE = json.loads(CONTENT.read_text())
@@ -29,14 +41,24 @@ def fill(text: str) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: SAMPLES[m.group(1)], text)
 
 
+def own_line(block: dict, known: set[str]) -> str | None:
+    """What an own-numbers card shows, chosen as the screen chooses it; None when there is no card."""
+    if block.get("hiddenWhen") in known:
+        return None
+    for variant in block["variants"]:
+        if set(variant["needs"]) <= known:
+            return fill(variant["text"])
+    return block.get("example")
+
+
 def sentence(text: str) -> str:
     """List items and glossary terms read as sentences of their own."""
     text = text.strip()
     return text if text.endswith((".", "?", "!")) else f"{text}."
 
 
-def page_lines(page: dict, mode: str) -> list[str]:
-    """The page as a student reads it: with their own numbers, or with the worked examples."""
+def page_lines(page: dict, state: str) -> list[str]:
+    """The page as a student reads it in one of STATES."""
     lines = [page["heading"]]
     for block in page["blocks"]:
         kind = block["type"]
@@ -48,12 +70,9 @@ def page_lines(page: dict, mode: str) -> list[str]:
             for item in block["items"]:
                 lines.extend([item["term"], item["definition"]])
         elif kind == "own":
-            if mode == "numbers":
-                lines.append(fill(block["variants"][0]["text"]))
-            else:
-                lines.append(block["example"])
-                if block.get("addCommitments"):
-                    lines.append(GUIDE["addCommitments"])
+            line = own_line(block, STATES[state])
+            if line is not None:
+                lines.append(line)
         else:
             raise AssertionError(f"unknown block type {kind!r} on {page['id']}")
     return [sentence(line) for line in lines]
@@ -61,7 +80,7 @@ def page_lines(page: dict, mode: str) -> list[str]:
 
 def every_string() -> list[str]:
     """Every piece of text the Guide can show, each variant filled with sample numbers."""
-    out = [GUIDE["title"], GUIDE["intro"], GUIDE["addCommitments"], GUIDE["error"]]
+    out = [GUIDE["title"], GUIDE["intro"], GUIDE["error"]]
     for page in GUIDE["pages"]:
         out.append(page["heading"])
         for block in page["blocks"]:
@@ -70,14 +89,14 @@ def every_string() -> list[str]:
                 out.extend(f"{i['term']}. {i['definition']}" for i in block["items"])
             if block["type"] == "own":
                 out.extend(fill(v["text"]) for v in block["variants"])
-                out.append(block["example"])
+                out.extend([block["example"]] if "example" in block else [])
             if "text" in block:
                 out.append(block["text"])
     return out
 
 
-def grade(page: dict, mode: str) -> float:
-    return textstat.flesch_kincaid_grade(" ".join(page_lines(page, mode)))
+def grade(page: dict, state: str) -> float:
+    return textstat.flesch_kincaid_grade(" ".join(page_lines(page, state)))
 
 
 def test_the_guide_has_six_pages_in_order() -> None:
@@ -86,9 +105,9 @@ def test_the_guide_has_six_pages_in_order() -> None:
     ]
 
 
-@pytest.mark.parametrize("mode", ["numbers", "examples"])
-def test_each_page_and_the_whole_guide_read_at_grade_8_or_so(mode: str) -> None:
-    grades = {p["heading"]: grade(p, mode) for p in GUIDE["pages"]}
+@pytest.mark.parametrize("state", list(STATES))
+def test_each_page_and_the_whole_guide_read_at_grade_8_or_so(state: str) -> None:
+    grades = {p["heading"]: grade(p, state) for p in GUIDE["pages"]}
     over = {h: g for h, g in grades.items() if g > PAGE_LIMIT}
     assert not over, f"pages above grade {PAGE_LIMIT}: {over}"
     average = sum(grades.values()) / len(grades)
@@ -104,6 +123,17 @@ def test_no_sentence_is_over_25_words() -> None:
     assert not long, f"sentences over {SENTENCE_LIMIT} words: {long}"
 
 
+def test_every_card_text_is_read_in_some_state() -> None:
+    """Each variant and example is what some state shows, so the grade checks cover every sentence."""
+    shown = {line for state in STATES for p in GUIDE["pages"] for line in page_lines(p, state)}
+    for page in GUIDE["pages"]:
+        for block in page["blocks"]:
+            if block["type"] == "own":
+                texts = [fill(v["text"]) for v in block["variants"]] + [block[k] for k in ("example",) if k in block]
+                missing = [t for t in texts if sentence(t) not in shown]
+                assert not missing, f"no state shows {missing}"
+
+
 def test_the_checks_catch_hard_text() -> None:
     """The limits are live: dense text fails them."""
     hard = {"heading": "Credit hours", "blocks": [{"type": "p", "text": (
@@ -114,6 +144,6 @@ def test_the_checks_catch_hard_text() -> None:
 
 
 if __name__ == "__main__":  # Print the grades: uv run python tests/test_guide_reading_level.py
-    for mode in ("numbers", "examples"):
+    for state in STATES:
         for p in GUIDE["pages"]:
-            print(f"{mode:9} {p['heading']:24} {grade(p, mode):5.2f}")
+            print(f"{state:14} {p['heading']:24} {grade(p, state):5.2f}")

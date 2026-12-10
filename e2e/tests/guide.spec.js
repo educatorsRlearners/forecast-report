@@ -26,10 +26,12 @@ test("a student opens the Guide from home and sees their own numbers", async ({ 
   await loginAsStudent(page);
   await page.getByRole("link", { name: "Guide", exact: true }).click();
   await expectGuide(page);
-  await expect(page.getByText("This class: 3 credits x 2 hours = 6 hours a week.")).toBeVisible();
-  await expect(page.getByText(/^All your classes: \d+ credits x 2 hours = \d+ hours a week\.$/)).toBeVisible();
+  await expect(page.getByText("This class: 3 credits × 2 hours = 6 hours a week.")).toBeVisible();
+  await expect(page.getByText(/^All your classes: \d+ credits × 2 hours = \d+ hours a week\.$/)).toBeVisible();
   await expect(page.getByText(/^Your latest week on My week, week \d+, adds up to [\d.]+ hours\.$/)).toBeVisible();
-  await expect(page.getByText(/^Your band is \d+-\d+\./)).toBeVisible();
+  // The seeded demo date is past term end, so Reading your progress shows one card with the final band.
+  await expect(page.getByText(/^The term is over\. Your final band is \d+-\d+\.$/)).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/You need [\d.]+ points|That is the top band|Final band:/);
   await expect(page.locator("main")).not.toContainText(/undefined|NaN|null/);
   await expectAccessible(page, { route: "/app/student/guide", label: "guide with the student's numbers" });
 });
@@ -45,13 +47,15 @@ test("a keyboard-only pass reaches every contents link and page heading in order
   }
 });
 
-test("a student with no approved commitments sees worked examples", async ({ page }) => {
+test("a student whose commitments await approval is told so", async ({ page }) => {
   await loginAsStudent(page, "s03"); // pending baseline in the seed
   await page.goto(GUIDE);
   await expectGuide(page);
-  await expect(page.getByText("In the example, the week adds up to 57 hours.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Add your commitments to see your own numbers." })).toBeVisible();
-  await expectAccessible(page, { route: "/app/student/guide", state: "empty", label: "guide without approved commitments", goto: false });
+  await expect(
+    page.getByText("Your instructor has not approved your commitments yet. Your own numbers will show here once they do."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add your commitments to see your own numbers." })).toHaveCount(0);
+  await expectAccessible(page, { route: "/app/student/guide", state: "empty", label: "guide with commitments awaiting approval", goto: false });
 });
 
 test("the Guide keeps its text when the numbers fail to load", async ({ page }) => {
@@ -62,7 +66,7 @@ test("the Guide keeps its text when the numbers fail to load", async ({ page }) 
   await page.goto(GUIDE);
   await expectGuide(page);
   await expect(page.getByRole("alert")).toHaveText("Your own numbers could not be loaded, so the guide shows examples instead.");
-  await expect(page.getByText("For example: 3 credits x 2 hours = 6 hours a week.")).toBeVisible();
+  await expect(page.getByText("For example: 3 credits × 2 hours = 6 hours a week.")).toBeVisible();
   await expectAccessible(page, { route: "/app/student/guide", state: "error", label: "guide when the numbers fail", goto: false });
 });
 
@@ -78,6 +82,6 @@ test("an instructor who opens the Guide is sent to their own home", async ({ pag
   await loginAsInstructor(page);
   await page.goto(GUIDE);
   await expect(page.getByRole("heading", { level: 1, name: "You do not have access to this page" })).toBeVisible();
-  await expect(page.locator("main")).not.toContainText("credits x");
+  await expect(page.locator("main")).not.toContainText("credits ×");
   await expectAccessible(page, { route: "/app/student/guide", state: "403", label: "guide for an instructor", goto: false });
 });
