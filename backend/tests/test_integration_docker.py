@@ -16,6 +16,7 @@ another git worktree. compose_names.py chooses the project and ports.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from typing import Any
@@ -180,6 +181,37 @@ def test_v1_league_settings_columns_are_dropped_on_startup(stack):
         r = client.put("/classes/c2/settings", json={"weights": weights}, headers=_auth("i1"))
         assert r.status_code == 200, r.text
     assert _row("league_settings", class_id="c2")["weights"] == weights
+
+
+def test_old_bands_column_is_renamed_to_score_ranges_on_startup(stack):
+    """#245: a Postgres database with the old `bands` column has it renamed to `score_ranges` on startup,
+    keeping each class's saved ranges (NULL still means the defaults); a second restart changes nothing."""
+    custom = [{"lower": 0, "upper": 59}, {"lower": 60, "upper": 96}, {"lower": 97, "upper": 100}]
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        conn.execute("ALTER TABLE league_settings RENAME COLUMN score_ranges TO bands")
+        conn.execute("UPDATE league_settings SET bands = %s WHERE class_id = 'c1'", [json.dumps(custom)])
+        conn.execute("UPDATE league_settings SET bands = NULL WHERE class_id = 'c2'")
+    assert "bands" in _row("league_settings", class_id="c1")
+
+    try:
+        for _ in range(2):
+            restart = _compose("restart", "backend")
+            assert restart.returncode == 0, restart.stderr
+            _wait_until_healthy()
+            c1, c2 = _row("league_settings", class_id="c1"), _row("league_settings", class_id="c2")
+            assert "score_ranges" in c1 and "bands" not in c1
+            assert c1["score_ranges"] == custom and c2["score_ranges"] is None
+            with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
+                labels = {cid: [r["label"] for r in client.get(f"/classes/{cid}/distribution/score-ranges",
+                                                               params={"week": 12}, headers=_auth("i1")).json()["scoreRanges"]]
+                          for cid in ("c1", "c2")}
+            assert labels == {"c1": ["97-100", "60-96", "0-59"], "c2": ["90-100", "80-89", "70-79", "60-69", "0-59"]}
+    finally:
+        with psycopg.connect(DB_DSN, autocommit=True) as conn:  # leave c1 on the defaults for the other tests
+            conn.execute("UPDATE league_settings SET score_ranges = NULL WHERE class_id = 'c1'")
+        restart = _compose("restart", "backend")
+        assert restart.returncode == 0, restart.stderr
+        _wait_until_healthy()
 
 
 def test_stored_risk_settings_are_ignored_on_startup(stack):
