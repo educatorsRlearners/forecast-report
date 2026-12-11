@@ -1,4 +1,4 @@
-"""Term-to-date progress and the anonymous band distribution. Tags: scores."""
+"""Term-to-date progress and the anonymous score range distribution. Tags: scores."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth import Caller, get_caller
 from app.deps import get_ctx, need_class, student_class_ids
-from app.models import BandDistribution, StudentProgress
-from app.service import band_distribution, evaluation_week_number, student_progress
+from app.models import ScoreRangeDistribution, StudentProgress
+from app.service import score_range_distribution, evaluation_week_number, student_progress
 
 router = APIRouter(tags=["scores"])
 
@@ -36,14 +36,14 @@ def get_progress(classId: str, studentId: str, week: int | None = WeekQuery,
     return student_progress(snap, student, week if week is not None else evaluation_week_number(snap))
 
 
-@router.get("/classes/{classId}/distribution/bands", response_model=BandDistribution,
+@router.get("/classes/{classId}/distribution/score-ranges", response_model=ScoreRangeDistribution,
             response_model_exclude_unset=True, responses={401: {}, 403: {}, 404: {}, 422: {}})
-def get_band_distribution(classId: str, week: int | None = WeekQuery,
-                          caller: Caller = Depends(get_caller), ctx=Depends(get_ctx)):
+def get_score_range_distribution(classId: str, week: int | None = WeekQuery,
+                                 caller: Caller = Depends(get_caller), ctx=Depends(get_ctx)):
     snap = need_class(ctx, classId)
     if caller.role == "student":
         _student_in_class(ctx, caller, classId)
     elif caller.role != "instructor":
         raise HTTPException(status_code=403, detail="Not available to this role.")
-    return band_distribution(snap, week if week is not None else evaluation_week_number(snap),
-                             caller.studentId if caller.role == "student" else None)
+    return score_range_distribution(snap, week if week is not None else evaluation_week_number(snap),
+                                    caller.studentId if caller.role == "student" else None)

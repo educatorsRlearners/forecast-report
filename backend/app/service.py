@@ -21,14 +21,14 @@ from app.errors import ClassNotFound, RefreshTooSoon
 from app.forecast import MIN_SCORED_WEEKS, TERM_WEEKS, Forecaster, SimpleProjection
 from app.models import Issue, Week
 from app.scoring import (
-    DEFAULT_BANDS,
-    band_index,
-    band_label,
-    band_view,
+    DEFAULT_SCORE_RANGES,
     build_progress,
     movement,
     normalise_weights,
     pass_mark,
+    score_range_index,
+    score_range_label,
+    score_range_view,
     score_student,
     term_to_date_score,
 )
@@ -109,8 +109,8 @@ def editable_week_numbers(weeks: list[Week], now: float) -> list[int]:
     return sorted(n for n in (current - 1, current) if n in numbers)
 
 
-def class_bands(snapshot: Snapshot) -> list[dict]:
-    return snapshot.settings.get("bands") or DEFAULT_BANDS
+def class_score_ranges(snapshot: Snapshot) -> list[dict]:
+    return snapshot.settings.get("score_ranges") or DEFAULT_SCORE_RANGES
 
 
 def class_weights(snapshot: Snapshot) -> dict:
@@ -152,40 +152,40 @@ def forecast_unavailable_message(scored_weeks: int) -> str:
     return f"Forecast available after {n} more {'week' if n == 1 else 'weeks'} of scores"
 
 
-def forecast_view(weekly: dict[int, dict], week: int, bands: list[dict], term_band: dict | None) -> dict:
-    """The forecast as the student sees it: a band range or a message, never a number.
-    In the last week it is replaced by the final term-to-date band."""
-    if week >= TERM_WEEKS and term_band is not None:
-        return {"state": "final", "label": f"Final band: {term_band['label']}", "message": None, "caption": None}
+def forecast_view(weekly: dict[int, dict], week: int, score_ranges: list[dict], term_score_range: dict | None) -> dict:
+    """The forecast as the student sees it: a score range or a message, never a number.
+    In the last week it is replaced by the final term-to-date score range."""
+    if week >= TERM_WEEKS and term_score_range is not None:
+        return {"state": "final", "label": f"Final score range: {term_score_range['label']}", "message": None, "caption": None}
     scores = {w: r["score"] for w, r in weekly.items() if r["score"] is not None and w <= week}
-    result = FORECASTER.forecast(scores, week, bands)
-    if result.low_band is None or result.high_band is None:
+    result = FORECASTER.forecast(scores, week, score_ranges)
+    if result.low_score_range is None or result.high_score_range is None:
         return {"state": "unavailable", "label": None, "message": forecast_unavailable_message(len(scores)), "caption": None}
-    low, high = bands[result.low_band], bands[result.high_band]
-    label = band_label(low) if low == high else f"{low['lower']}-{high['upper']}"
+    low, high = score_ranges[result.low_score_range], score_ranges[result.high_score_range]
+    label = score_range_label(low) if low == high else f"{low['lower']}-{high['upper']}"
     return {"state": "available", "label": f"{label} likely", "message": None, "caption": FORECAST_CAPTION}
 
 
 def student_progress(snapshot: Snapshot, student, week: int) -> dict:
     weekly = weekly_results(snapshot, student, week)
-    bands = class_bands(snapshot)
+    score_ranges = class_score_ranges(snapshot)
     body = build_progress(weekly=weekly, week=week, criteria=_criteria_view(snapshot), weights=class_weights(snapshot),
-                          bands=bands)
+                          score_ranges=score_ranges)
     return {"classId": snapshot.class_id, "studentId": student.id, **body,
-            "forecast": forecast_view(weekly, week, bands, body["band"])}
+            "forecast": forecast_view(weekly, week, score_ranges, body["scoreRange"])}
 
 
-def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | None = None) -> dict:
-    """Anonymous counts per band as of `week`. Nothing here identifies a student."""
-    bands = class_bands(snapshot)
-    counts = [0] * len(bands)
+def score_range_distribution(snapshot: Snapshot, week: int, caller_student_id: str | None = None) -> dict:
+    """Anonymous counts per score range as of `week`. Nothing here identifies a student."""
+    score_ranges = class_score_ranges(snapshot)
+    counts = [0] * len(score_ranges)
     no_score = 0
     own: int | None = None
     grouped = _entries_by_student_week(snapshot)
     for s in snapshot.students:
         if not s.active:
             continue
-        i = band_index(bands, term_to_date_score(weekly_results(snapshot, s, week, grouped), week))
+        i = score_range_index(score_ranges, term_to_date_score(weekly_results(snapshot, s, week, grouped), week))
         if i is None:
             no_score += 1
         else:
@@ -195,12 +195,12 @@ def band_distribution(snapshot: Snapshot, week: int, caller_student_id: str | No
     out = {
         "classId": snapshot.class_id,
         "week": week,
-        "bands": [{"label": band_label(b), "lower": b["lower"], "upper": b["upper"], "count": counts[i]}
-                  for i, b in reversed(list(enumerate(bands)))],
+        "scoreRanges": [{"label": score_range_label(b), "lower": b["lower"], "upper": b["upper"], "count": counts[i]}
+                  for i, b in reversed(list(enumerate(score_ranges)))],
         "noScore": no_score,
     }
     if caller_student_id is not None:
-        out["yourBand"] = None if own is None else band_label(bands[own])
+        out["yourScoreRange"] = None if own is None else score_range_label(score_ranges[own])
     return out
 
 
@@ -235,10 +235,10 @@ def _approval_status(snapshot: Snapshot, student_id: str) -> str:
 
 
 def class_support(snapshot: Snapshot, class_time: float | None, week: int, only: str | None = None) -> list[dict]:
-    """One row per active student who has joined by `week`: score, band, movement, forecast, support
+    """One row per active student who has joined by `week`: score, score range, movement, forecast, support
     (level, focus area) and workload. A week in which nobody has entries has no score and no level."""
-    bands = class_bands(snapshot)
-    mark = pass_mark(bands)
+    score_ranges = class_score_ranges(snapshot)
+    mark = pass_mark(score_ranges)
     grouped = _entries_by_student_week(snapshot)
     week_of = {w.id: w.week_number for w in snapshot.weeks}
     class_weeks = {week_of[e.week_id] for e in snapshot.entries if e.week_id in week_of}
@@ -258,9 +258,9 @@ def class_support(snapshot: Snapshot, class_time: float | None, week: int, only:
             result = support.unreported(result)
         before = term_to_date_score(weekly, week - 1) if week > 1 else None
         rows.append({
-            "student": s, "score": score, "band": band_view(bands, score),
-            "movement": movement(bands, score, before) if week > 1 and has_data else None,
-            "forecast": forecast_view(weekly, week, bands, band_view(bands, score)),
+            "student": s, "score": score, "score_range": score_range_view(score_ranges, score),
+            "movement": movement(score_ranges, score, before) if week > 1 and has_data else None,
+            "forecast": forecast_view(weekly, week, score_ranges, score_range_view(score_ranges, score)),
             "support": result, "hours": hours,
             "workload": workload_band(hours) if hours is not None else "not_reported",
             "approval": _approval_status(snapshot, s.id)})

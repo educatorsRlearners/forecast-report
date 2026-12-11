@@ -248,8 +248,8 @@ export interface paths {
          * @description A student submits their full semester baseline: work, child care,
          *     elder care, up to 10 activities (a type from the class's list, never
          *     free text), up to 10 other classes and the study plan. Saved as a
-         *     new pending baseline; it counts in no weekly total, band or
-         *     distribution until an instructor approves it, and an approved
+         *     new pending baseline; it counts in no weekly total, workload band
+         *     or distribution until an instructor approves it, and an approved
          *     baseline (if any) keeps counting until then. A new submission
          *     replaces one still waiting. Limits are in `CommitmentHoursInput`
          *     (out of range: 422). The service also returns 422, naming the
@@ -912,9 +912,10 @@ export interface paths {
          *     class only; a student gets 403 and no token gets 401. One row per
          *     active student who has joined by `week` (default: the latest complete
          *     week). Derived on each request, nothing is stored. The score is the
-         *     exact term-to-date score, the band a range, the forecast the same
-         *     label and state the progress endpoint returns (never a number). In a
-         *     week in which nobody has entries, `score` and `level` are null.
+         *     exact term-to-date score, the score range a label such as 80-89,
+         *     the forecast the same label and state the progress endpoint returns
+         *     (never a number). In a week in which nobody has entries, `score` and
+         *     `level` are null.
          */
         get: {
             parameters: {
@@ -1289,12 +1290,13 @@ export interface paths {
             };
         };
         /**
-         * Save criterion weights and band boundaries
-         * @description Frontend: `saveSettings(classId, patch)`. `{ weights, bands }`; weights
+         * Save criterion weights and score range boundaries
+         * @description Frontend: `saveSettings(classId, patch)`. `{ weights, scoreRanges }`; weights
          *     normalised to total 100 server-side and become the new default.
-         *     `bands` lists the score bands lowest first, as whole-number
+         *     `scoreRanges` lists the score ranges lowest first, as whole-number
          *     `{ lower, upper }` ranges (default 0-59, 60-69, 70-79, 80-89, 90-100).
-         *     It must have 3 to 7 bands, strictly increasing, with no gap or overlap,
+         *     It must have 3 to 7 score ranges, strictly increasing, with no gap or
+         *     overlap,
          *     covering 0 to 100; otherwise 422 with a message naming the rule and
          *     nothing is saved. Other fields are ignored. Per-class. Auth: instructor
          *     (a student gets 403).
@@ -1314,7 +1316,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Saved league settings (incl. normalised weights and bands) */
+                /** @description Saved league settings (incl. normalised weights and score ranges) */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1325,7 +1327,7 @@ export interface paths {
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
-                /** @description Band boundaries break a rule; the message names it */
+                /** @description Score range boundaries break a rule; the message names it */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -1697,12 +1699,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Term-to-date band, gap, movement and breakdown
+         * Term-to-date score range, gap, movement and breakdown
          * @description Derived on request, never stored. The term-to-date score is the mean
          *     of the weekly scores for weeks 1..N that have one (unscored weeks are
-         *     skipped). `band` is null when no week up to N has a score. `gap` is
-         *     null in the top band. `movement` is null in week 1 or when either
-         *     week has no band. Auth: the instructor; a student for their own id
+         *     skipped). `scoreRange` is null when no week up to N has a score. `gap`
+         *     is null in the top score range. `movement` is null in week 1 or when
+         *     either week has no score range. Auth: the instructor; a student for their own id
          *     only (another id -> 403). Unknown class or student -> 404; `week`
          *     outside 1-16 -> 422. Defaults to the latest complete week.
          */
@@ -1752,7 +1754,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/classes/{classId}/distribution/bands": {
+    "/classes/{classId}/distribution/score-ranges": {
         parameters: {
             query?: never;
             header?: never;
@@ -1760,10 +1762,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Anonymous class band distribution
-         * @description Counts of enrolled students per band as of the week, highest band
-         *     first, plus `noScore`. Counts plus `noScore` equal the enrolled
-         *     students. For a student caller the response also carries `yourBand`
+         * Anonymous class score range distribution
+         * @description Counts of enrolled students per score range as of the week, highest
+         *     score range first, plus `noScore`. Counts plus `noScore` equal the enrolled
+         *     students. For a student caller the response also carries `yourScoreRange`
          *     (null when the caller has no score yet). No field identifies another
          *     student. Auth: the instructor; a student of the class.
          */
@@ -1781,13 +1783,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Band counts */
+                /** @description Score range counts */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BandDistribution"];
+                        "application/json": components["schemas"]["ScoreRangeDistribution"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -2040,7 +2042,7 @@ export interface components {
             childcare: number;
             eldercare: number;
         };
-        Band: {
+        ScoreRange: {
             /** @example 80 */
             lower: number;
             /** @example 89 */
@@ -2050,15 +2052,15 @@ export interface components {
             weights: {
                 [key: string]: number;
             } | null;
-            bands: components["schemas"]["Band"][];
+            scoreRanges: components["schemas"]["ScoreRange"][];
         };
         LeagueSettingsPatch: {
             weights?: {
                 [key: string]: number;
             };
-            bands?: components["schemas"]["Band"][];
+            scoreRanges?: components["schemas"]["ScoreRange"][];
         };
-        BandLabel: {
+        ScoreRangeLabel: {
             /** @example 80-89 */
             label: string;
             lower: number;
@@ -2068,7 +2070,7 @@ export interface components {
             /** @example 5.2 */
             points: number;
             /** @example 90-100 */
-            nextBand: string;
+            nextScoreRange: string;
         };
         ProgressPart: {
             key: string;
@@ -2085,10 +2087,10 @@ export interface components {
         };
         ProgressBreakdown: {
             score: number | null;
-            band: components["schemas"]["BandLabel"] | null;
+            scoreRange: components["schemas"]["ScoreRangeLabel"] | null;
             parts: components["schemas"]["ProgressPart"][];
         };
-        /** @description End-of-term band range (spec 4.4). Never a number. */
+        /** @description End-of-term score range forecast (spec 4.4). Never a number. */
         Forecast: {
             /** @enum {string} */
             state: "available" | "unavailable" | "final";
@@ -2105,9 +2107,9 @@ export interface components {
             week: number;
             /** @description Term-to-date score to one decimal */
             score: number | null;
-            band: components["schemas"]["BandLabel"] | null;
+            scoreRange: components["schemas"]["ScoreRangeLabel"] | null;
             gap: components["schemas"]["Gap"] | null;
-            /** @example up one band */
+            /** @example up one score range */
             movement: string | null;
             forecast: components["schemas"]["Forecast"];
             breakdown: {
@@ -2115,20 +2117,20 @@ export interface components {
                 termToDate: components["schemas"]["ProgressBreakdown"];
             };
         };
-        BandCount: {
+        ScoreRangeCount: {
             label: string;
             lower: number;
             upper: number;
             count: number;
         };
-        BandDistribution: {
+        ScoreRangeDistribution: {
             classId: string;
             /** @description The "as of week N" */
             week: number;
-            bands: components["schemas"]["BandCount"][];
+            scoreRanges: components["schemas"]["ScoreRangeCount"][];
             noScore: number;
             /** @description Only for a student caller */
-            yourBand?: string | null;
+            yourScoreRange?: string | null;
         };
         SourceInfo: {
             /** @example toy */
@@ -2417,8 +2419,8 @@ export interface components {
             displayName: string;
             /** @description Term-to-date score to one decimal */
             score: number | null;
-            band: components["schemas"]["BandLabel"] | null;
-            /** @example same band */
+            scoreRange: components["schemas"]["ScoreRangeLabel"] | null;
+            /** @example same score range */
             movement: string | null;
             forecast: components["schemas"]["Forecast"];
             level: components["schemas"]["SupportLevel"] | null;

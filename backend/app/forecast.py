@@ -1,4 +1,4 @@
-"""End-of-term band forecast (spec 4.4). Pure functions, no I/O.
+"""End-of-term score range forecast (spec 4.4). Pure functions, no I/O.
 
 Conventions the spec leaves open (issue #128):
 - Inputs are the unrounded weekly scores for weeks 1..N that have a score; unscored weeks are skipped.
@@ -7,7 +7,7 @@ Conventions the spec leaves open (issue #128):
 - Each week N+1..16 is projected from the line, clipped to 0-100. Remaining weeks = 16 - N.
 - Projected end-of-term score = (sum of actual scores + sum of projected scores) / (scored + remaining).
 - SD is the population standard deviation of all weekly scores so far. Margin = max(3, SD * remaining / 16).
-- Interval = [projected - margin, projected + margin] clipped to 0-100, not rounded before the band lookup.
+- Interval = [projected - margin, projected + margin] clipped to 0-100, not rounded before the score range lookup.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.scoring import band_index
+from app.scoring import score_range_index
 
 TERM_WEEKS = 16
 MIN_SCORED_WEEKS = 3
@@ -27,11 +27,11 @@ MIN_MARGIN = 3.0
 
 @dataclass(frozen=True)
 class Forecast:
-    """`low_band` and `high_band` index the class's bands; both are None when unavailable.
+    """`low_score_range` and `high_score_range` index the class's score ranges; both are None when unavailable.
     The numbers are internal: they never leave the service."""
 
-    low_band: int | None = None
-    high_band: int | None = None
+    low_score_range: int | None = None
+    high_score_range: int | None = None
     projected: float | None = None
     slope: float | None = None
     margin: float | None = None
@@ -40,11 +40,11 @@ class Forecast:
 
     @property
     def available(self) -> bool:
-        return self.low_band is not None and self.high_band is not None
+        return self.low_score_range is not None and self.high_score_range is not None
 
 
 class Forecaster(Protocol):
-    def forecast(self, weekly_scores: dict[int, float], week: int, bands: list[dict]) -> Forecast:
+    def forecast(self, weekly_scores: dict[int, float], week: int, score_ranges: list[dict]) -> Forecast:
         """`weekly_scores` maps week number to the unrounded score for scored weeks up to `week`."""
         ...
 
@@ -66,7 +66,7 @@ def _fit_slope(points: list[tuple[int, float]]) -> tuple[float, float, float]:
 class SimpleProjection:
     """Version 1: straight-line projection with a margin from the spread of the scores."""
 
-    def forecast(self, weekly_scores: dict[int, float], week: int, bands: list[dict]) -> Forecast:
+    def forecast(self, weekly_scores: dict[int, float], week: int, score_ranges: list[dict]) -> Forecast:
         scored = sorted((w, s) for w, s in weekly_scores.items() if w <= week)
         if len(scored) < MIN_SCORED_WEEKS:
             return Forecast()
@@ -79,5 +79,5 @@ class SimpleProjection:
         sd = math.sqrt(sum((s - mean) ** 2 for s in scores) / len(scores))
         margin = max(MIN_MARGIN, sd * remaining / TERM_WEEKS)
         lower, upper = _clip(projected - margin), _clip(projected + margin)
-        return Forecast(low_band=band_index(bands, lower), high_band=band_index(bands, upper),
+        return Forecast(low_score_range=score_range_index(score_ranges, lower), high_score_range=score_range_index(score_ranges, upper),
                         projected=projected, slope=slope, margin=margin, lower=lower, upper=upper)

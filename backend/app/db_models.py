@@ -14,8 +14,8 @@ class LeagueSettingsRow(Base):
 
     class_id: Mapped[str] = mapped_column(String, primary_key=True)
     weights: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    # [{lower, upper}, ...] lowest band first; None means the default bands.
-    bands: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # [{lower, upper}, ...] lowest score range first; None means the default score ranges.
+    score_ranges: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Whether students see My focus (spec 13). Class-wide, off by default.
     show_focus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 

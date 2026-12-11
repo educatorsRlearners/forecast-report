@@ -21,7 +21,7 @@ from app.models import ClassView, StaffDigest, SupportReport
 from app.routers.notes import note_view
 from app.routers.resources import referrals_of
 from app.scoring import pass_mark
-from app.service import class_bands, class_support, evaluation_week_number
+from app.service import class_score_ranges, class_support, evaluation_week_number
 
 router = APIRouter(tags=["support"])
 
@@ -50,7 +50,7 @@ def get_class_view(classId: str, week: int | None = WeekQuery,
     class_time = ctx.store.get_commitment_settings(classId)["class_time"]
     rows = [{
         "studentId": r["student"].id, "displayName": r["student"].display_name, "score": r["score"],
-        "band": r["band"], "movement": r["movement"], "forecast": r["forecast"],
+        "scoreRange": r["score_range"], "movement": r["movement"], "forecast": r["forecast"],
         "level": _level_view(r["support"].level), "focusArea": _focus_view(r["support"]),
         "workload": {"hours": r["hours"], "band": r["workload"]}, "approval": r["approval"],
     } for r in class_support(snap, class_time, week)]
@@ -221,7 +221,7 @@ def get_support_report(classId: str, studentId: str,
         "level": _level_view(level), "focusArea": _focus_view(result),
         "focusText": ("No level this week: no entries yet" if level is None
                       else focus.label if focus else support.NO_FOCUS_AREA),
-        "moveUp": support.move_up(result.factors, pass_mark(class_bands(snap))) if level else None,
+        "moveUp": support.move_up(result.factors, pass_mark(class_score_ranges(snap))) if level else None,
         "forecast": mine["forecast"], "factors": _factor_rows(result, per_week, everyone, week),
         "legend": [{"key": k, "label": label, "text": text} for k, label, text in support.legend()],
         "context": _context(ctx, classId, student, week),

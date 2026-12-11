@@ -76,22 +76,22 @@ class Hours(BaseModel):
     eldercare: float = 0
 
 
-class Band(BaseModel):
+class ScoreRange(BaseModel):
     lower: int
     upper: int
 
 
 class LeagueSettings(BaseModel):
     weights: dict[str, float] | None = None
-    bands: list[Band]
+    scoreRanges: list[ScoreRange]
 
 
 class LeagueSettingsPatch(BaseModel):
     weights: dict[str, float] | None = None
-    bands: list[Band] | None = None
+    scoreRanges: list[ScoreRange] | None = None
 
 
-class BandLabel(BaseModel):
+class ScoreRangeLabel(BaseModel):
     label: str
     lower: int
     upper: int
@@ -99,7 +99,7 @@ class BandLabel(BaseModel):
 
 class Gap(BaseModel):
     points: float
-    nextBand: str
+    nextScoreRange: str
 
 
 class ProgressPart(BaseModel):
@@ -115,7 +115,7 @@ class ProgressPart(BaseModel):
 
 class ProgressBreakdown(BaseModel):
     score: float | None = None
-    band: BandLabel | None = None
+    scoreRange: ScoreRangeLabel | None = None
     parts: list[ProgressPart]
 
 
@@ -136,23 +136,23 @@ class StudentProgress(BaseModel):
     studentId: str
     week: int
     score: float | None = None
-    band: BandLabel | None = None
+    scoreRange: ScoreRangeLabel | None = None
     gap: Gap | None = None
     movement: str | None = None
     forecast: ForecastView
     breakdown: ProgressBreakdowns
 
 
-class BandCount(BandLabel):
+class ScoreRangeCount(ScoreRangeLabel):
     count: int
 
 
-class BandDistribution(BaseModel):
+class ScoreRangeDistribution(BaseModel):
     classId: str
     week: int
-    bands: list[BandCount]
+    scoreRanges: list[ScoreRangeCount]
     noScore: int
-    yourBand: str | None = None
+    yourScoreRange: str | None = None
 
 
 class SourceInfo(BaseModel):
@@ -468,7 +468,7 @@ class ClassViewRow(BaseModel):
     studentId: str
     displayName: str
     score: float | None = None
-    band: BandLabel | None = None
+    scoreRange: ScoreRangeLabel | None = None
     movement: str | None = None
     forecast: ForecastView
     level: LevelView | None = None
