@@ -54,15 +54,15 @@ The server also serves the built React app from `../frontend/dist`, so open <htt
 | `app/models.py` | Response schemas; field names match `openapi.yaml` |
 | `app/errors.py` | Error types and the handlers that turn them into JSON responses |
 | `app/mock_db.py`, `app/toy_seed.py` | The toy `DataSource` and the seeded demo classes (2 × 24 students, 16 weeks) with commitments and notes |
-| `app/scoring.py` | Pure scoring: weighted raw score, hours resolution, weight normalisation, bands, term-to-date score, gap, movement, and breakdown |
-| `app/forecast.py` | Pure end-of-term band forecast from a simple projection |
+| `app/scoring.py` | Pure scoring: weighted raw score, hours resolution, weight normalisation, score ranges, term-to-date score, gap, movement, and breakdown |
+| `app/forecast.py` | Pure end-of-term score range forecast from a simple projection |
 | `app/commitments.py` | Pure commitment rules: hours by week, limits and validation, study minimums, weekly total and workload band, and time distributions |
 | `app/support.py` | Pure support engine: seven factors, levels, focus area, goal, and digest status |
 | `app/resources.py` | The starter resource catalogue and the fixed trigger mapping |
 | `app/service.py` | The 60 s snapshot cache, stale-snapshot fallback, data check, refresh cooldown, and shared progress, distribution, and class support helpers |
 | `app/faults.py` | The demo-only fault switch (see [Observability](../_docs/observability.md)) |
 | `app/telemetry.py` | OpenTelemetry traces, metrics, and trace-correlated JSON logs, off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set |
-| `app/routers/` | `classes.py` (login options, `/me`, classes, bootstrap, weights and bands), `commitments.py` (baselines, weekly updates, approval, commitment settings, time distributions), `scores.py` (progress and band distribution), `support.py` (class view, digest, and support report), `notes.py`, `resources.py` (resources, referrals, My focus, and the show-focus switch), and `data.py` (status and refresh) |
+| `app/routers/` | `classes.py` (login options, `/me`, classes, bootstrap, weights and score ranges), `commitments.py` (baselines, weekly updates, approval, commitment settings, time distributions), `scores.py` (progress and score range distribution), `support.py` (class view, digest, and support report), `notes.py`, `resources.py` (resources, referrals, My focus, and the show-focus switch), and `data.py` (status and refresh) |
 
 To point the store at Postgres or another SQLAlchemy-supported database, change `DATABASE_URL`;
 `SqlAlchemyStore` does not assume SQLite. To swap in a real scores source, write a class with the `DataSource`

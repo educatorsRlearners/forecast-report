@@ -10,14 +10,14 @@ It replaces League Table. The public ranking, the podium and the score adjustmen
 
 Goals:
 
-- **Private, not competitive.** No student ever sees another student's score, rank, band, hours or circumstances. Students see their own results, plus anonymous class distributions as context.
-- **Honest about precision.** Scores are shown to students as bands and the forecast as a range. Nothing implies more precision than the data supports.
+- **Private, not competitive.** No student ever sees another student's score, rank, score range, hours or circumstances. Students see their own results, plus anonymous class distributions as context.
+- **Honest about precision.** Scores are shown to students as score ranges and the forecast as a range. Nothing implies more precision than the data supports.
 - **Framed around tasks and goals.** Every flag describes the work, not the person, uses positive wording, and comes with a concrete next step.
 - **Clear about expectations.** Every student, and especially a first-generation student who may not know the unwritten rules, can see how much study their credits require and what a realistic week looks like.
 - **Connected to help.** Every issue the app can raise points to a resource the student can use.
 - **Shared support.** The people who support a student, whether an instructor, an academic advisor or support-centre staff, work from the same picture of that student and can see each other's notes and referrals, while the student knows who they are.
 - **Workload-aware.** The instructor knows each student's full week (other classes, study, work, care, extracurriculars) and can step in when it isn't realistic.
-- **Transparent.** A student can see exactly how their own score, band and forecast were worked out.
+- **Transparent.** A student can see exactly how their own score, score range and forecast were worked out.
 - **Data-source independent.** Scores come from a Google Sheet or a toy dataset, chosen by configuration (unchanged from League Table).
 
 Success measures (targets to confirm):
@@ -42,8 +42,8 @@ The paper co-designed reports with school guidance counsellors and set out desig
 | RC2a | Use familiar metaphors | Traffic-light bands |
 | RC2b | Frame labels for supportive ("fail-soft") responses | Support levels describe the help to offer, not the student |
 | RC3 | Show how factors interact | Legends and a worked example in settings |
-| RC4 | Give baselines | Class distributions of bands and time; "N of M students" in reports |
-| RC5 | Don't overstate precision | Score bands, forecast ranges, banded factors |
+| RC4 | Give baselines | Class distributions of score ranges and time; "N of M students" in reports |
+| RC5 | Don't overstate precision | Score ranges, forecast ranges, banded factors |
 | SF1 | Evaluate the task, not the learner | Factor labels and copy rules (§9.1, §15) |
 | SF2 | Frame feedback positively | Positive labels with the opposite in brackets; strengths first |
 | SF3 | Help set concrete goals | Focus area plus a goal with a task and a number |
@@ -54,8 +54,8 @@ Other points carried over from the paper: one report for one-to-one conversation
 
 | Role | What they need |
 | --- | --- |
-| Student | Enter their commitments, activities, other classes and study plan; see their own band, forecast, breakdown and how their week compares with classmates'; find resources |
-| Instructor | Set up the class (credits, bands, thresholds, resources); approve baselines and give feedback; see every student's scores and workload; act on the digest; record notes and referrals |
+| Student | Enter their commitments, activities, other classes and study plan; see their own score range, forecast, breakdown and how their week compares with classmates'; find resources |
+| Instructor | Set up the class (credits, score ranges, thresholds, resources); approve baselines and give feedback; see every student's scores and workload; act on the digest; record notes and referrals |
 | Advisor | See the reports of the students assigned to them across all their classes; add notes and agreed goals; refer students to resources |
 | Admin / developer | Point the service at a data source and store; run it with demo data |
 
@@ -63,11 +63,11 @@ Scenarios:
 
 1. **Week 1 setup.** A student enters work hours, child care, a university-team activity, two other classes with credits, and a study plan. The form explains why a 3-credit class means at least 6 hours of study a week and won't accept less. They submit it for approval.
 2. **Approval with feedback.** The instructor sees a baseline totalling 63 hours a week, marked "Needs support", approves it, and attaches a message suggesting a talk with an academic adviser.
-3. **Checking progress.** In week 6 a student sees "80–89", "3 points to reach 90–100", "up one band since last week", a forecast of "80–100 likely", and how many classmates are in each band.
+3. **Checking progress.** In week 6 a student sees "80–89", "3 points to reach 90–100", "up one score range since last week", a forecast of "80–100 likely", and how many classmates are in each score range.
 4. **Finding help.** A student with child care hours sees campus childcare and a student-parent group in their suggestions, without anyone else seeing that.
 5. **Monday digest.** The instructor opens the digest, sees two students who are new to "Support recommended", opens one report, sees the focus area is attendance, logs a note with an agreed goal and refers the student to advising.
 6. **Group intervention.** The instructor opens the focus-area summary, sees that work handed in is the most common focus area, and posts a reminder of the next two deadlines.
-7. **In class.** The instructor projects the anonymous band counts for the week.
+7. **In class.** The instructor projects the anonymous score range counts for the week.
 8. **Demo.** Someone runs the app with toy data and no network.
 9. **Advisor caseload.** A support-centre advisor opens their caseload, sees a student who is new to "Support recommended" in one class, reads the instructor's note, adds their own note with an agreed goal, and refers the student to the tutoring centre. The student later sees "Suggested by your advisor".
 
@@ -85,22 +85,22 @@ score_{iw} = \sum_{c} w_c \cdot n_{icw}, \qquad n_{icw} = 100 \cdot \frac{earned
 - Default criteria and weights as in League Table: homework 25, attendance 20, participation 20, project scores 25, quizzes 10. The instructor can add criteria.
 - There is **no adjustment for outside commitments**. The factor, rate, cap and type weights are removed.
 
-### 4.2 Term-to-date score and bands
+### 4.2 Term-to-date score and score ranges
 
 - **Term-to-date score:** the mean of the student's weekly scores for every week up to the selected week that has a score.
-- **Bands:** the term-to-date score is placed in a grade-style band. Boundaries are set per class by the instructor; the default is US letter-grade boundaries: 90–100, 80–89, 70–79, 60–69, 0–59.
-- **Label:** bands are always shown as a numeric range ("80–89"), never as a letter or grade name, so they don't read as an official grade.
-- **Pass mark:** the lower boundary of the lowest passing band, 60 by default. It is used by the "On track to pass" factor (§9.1).
-- Band boundaries must be strictly increasing, cover 0–100 with no gaps, and have 3–7 bands.
+- **Score ranges:** the term-to-date score is placed in a score range. Boundaries are set per class by the instructor; the default is US letter-grade boundaries: 90–100, 80–89, 70–79, 60–69, 0–59.
+- **Label:** score ranges are always shown as a numeric range ("80–89"), never as a letter or grade name, so they don't read as an official grade.
+- **Pass mark:** the lower boundary of the lowest passing score range, 60 by default. It is used by the "On track to pass" factor (§9.1).
+- Score range boundaries must be strictly increasing, cover 0–100 with no gaps, and have 3–7 score ranges.
 
 ### 4.3 Gap and movement
 
-- **Gap to next band:** the points the term-to-date score needs to rise to reach the next band's lower boundary, to one decimal. It is not shown in the top band.
-- **Band movement:** this week's band compared with last week's term-to-date band: "up one band", "down one band", "same band" (or "up two bands", etc.).
+- **Gap to next score range:** the points the term-to-date score needs to rise to reach the next score range's lower boundary, to one decimal. It is not shown in the top score range.
+- **Score range movement:** this week's score range compared with last week's term-to-date score range: "up one score range", "down one score range", "same score range" (or "up two score ranges", etc.).
 
-### 4.4 Forecast of end-of-term band
+### 4.4 Forecast of end-of-term score range
 
-The forecast estimates where the term-to-date score will be after week 16 and shows it as a range of bands.
+The forecast estimates where the term-to-date score will be after week 16 and shows it as a range of score ranges.
 
 **Method (version 1, simple projection):**
 
@@ -109,15 +109,15 @@ The forecast estimates where the term-to-date score will be after week 16 and sh
 3. Project each remaining week's score from the fitted line, clipped to 0–100.
 4. Projected end-of-term score = mean of the actual weekly scores so far and the projected remaining weeks.
 5. Margin = the standard deviation of the student's weekly scores × (remaining weeks ÷ 16), with a minimum of 3 points.
-6. Show the bands that the interval [projected − margin, projected + margin] (clipped to 0–100) touches, as one range: "70–89 likely". If it touches one band, show that band: "80–89 likely".
-7. After week 16, the forecast is replaced by the final term-to-date band.
+6. Show the score ranges that the interval [projected − margin, projected + margin] (clipped to 0–100) touches, as one range: "70–89 likely". If it touches one score range, show that score range: "80–89 likely".
+7. After week 16, the forecast is replaced by the final term-to-date score range.
 
 **Rules:**
 
-- The forecast is always a band range, never a number.
+- The forecast is always a range of score ranges, never a number.
 - It always carries this caption: "A projection from your scores so far this term, assuming things carry on as they are. It is not a prediction about you, and it changes as you go."
 - Students see their own forecast; the instructor sees every student's.
-- The method sits behind a `Forecaster` interface so it can later be replaced by a model trained on past terms (§13). Past terms' weekly scores and final bands are retained (anonymised as in §14) so that becomes possible.
+- The method sits behind a `Forecaster` interface so it can later be replaced by a model trained on past terms (§13). Past terms' weekly scores and final score ranges are retained (anonymised as in §14) so that becomes possible.
 
 ## 5. Commitments, other classes and study plan
 
@@ -168,7 +168,7 @@ The US federal credit-hour definition (34 CFR 600.2) expects at least one hour o
 
 ### 5.4 Instructor feedback on a baseline
 
-- The approval queue shows each pending baseline with hours by section, each activity and its type, other classes with credits and class time, the study plan, and the week's total (§9.1, Manageable workload) with its band.
+- The approval queue shows each pending baseline with hours by section, each activity and its type, other classes with credits and class time, the study plan, and the week's total (§9.1, Manageable workload) with its workload band.
 - The queue marks baselines whose total is in "Check-in could help" or "Needs support".
 - When approving or rejecting, the instructor can attach a **message to the student** (up to 500 characters). The student sees it on their commitments screen, whether or not standing is switched on. Messages are logged.
 - The instructor can also add a **private note** to the student's support report (§9.5).
@@ -179,11 +179,11 @@ All of this is the student's own data unless it says "class distribution". Nothi
 
 ### 6.1 My progress (always on)
 
-- **Band:** the term-to-date band as a range, with "as of week N".
-- **Gap to next band** and **band movement** (§4.3).
-- **Forecast:** the end-of-term band range with its caption (§4.4).
-- **Breakdown:** for the selected week and for term to date: each criterion's earned, possible and weight, the exact score, and which band it falls in. Missing cells are marked. The breakdown comes from the same calculation as the band, so the parts always add up.
-- **Class band distribution:** anonymous counts of classmates in each band for the selected week ("6 students in 80–89"), with the student's own band marked for them only. Students with no score that week are counted as "no score yet".
+- **Score range:** the term-to-date score range, such as 80–89, with "as of week N".
+- **Gap to next score range** and **score range movement** (§4.3).
+- **Forecast:** the end-of-term score range forecast with its caption (§4.4).
+- **Breakdown:** for the selected week and for term to date: each criterion's earned, possible and weight, the exact score, and which score range it falls in. Missing cells are marked. The breakdown comes from the same calculation as the score range, so the parts always add up.
+- **Class score range distribution:** anonymous counts of classmates in each score range for the selected week ("6 students in 80–89"), with the student's own score range marked for them only. Students with no score that week are counted as "no score yet".
 - **Week selector** for weeks 1–16; the default is the most recent completed week.
 
 ### 6.2 My week (always on)
@@ -225,7 +225,7 @@ Plain-language guidance for every student (§12).
 
 | View | Contents |
 | --- | --- |
-| Class view | Private table of every student: exact term-to-date score, band, band movement, forecast range, support level, focus area, weekly total hours and its band, approval status. Sortable by name, score, band, support level or workload (sorting by a single criterion is post-MVP). Filter by band, support level or focus area |
+| Class view | Private table of every student: exact term-to-date score, score range, score range movement, forecast range, support level, focus area, weekly total hours and its workload band, approval status. Sortable by name, score, score range, support level or workload (sorting by a single criterion is post-MVP). Filter by score range, support level or focus area |
 | Student breakdown | The same breakdown the student sees, plus their full commitments, activities, other classes, study plan and the change log |
 | Digest | §9.6 |
 | Individual support report | §9.5 |
@@ -253,7 +253,7 @@ Plain-language guidance for every student (§12).
 
 | View | Contents |
 | --- | --- |
-| Caseload | Table of assigned students across classes with score, band, movement, forecast, support level, focus area, workload band and approval status; sortable and filterable as the class view is |
+| Caseload | Table of assigned students across classes with score, score range, movement, forecast, support level, focus area, workload band and approval status; sortable and filterable as the class view is |
 | Student report | The individual support report (§9.5) and the student breakdown |
 | Digest | §9.6, limited to assigned students |
 | Focus areas | §9.7, limited to assigned students |
@@ -274,7 +274,7 @@ Plain-language guidance for every student (§12).
 
 ## 8. Present mode (removed)
 
-Present mode was removed after the MVP check: it added nothing the class view does not. The class view now shows the anonymous band distribution for the selected week above the table of students.
+Present mode was removed after the MVP check: it added nothing the class view does not. The class view now shows the anonymous score range distribution for the selected week above the table of students.
 
 ## 9. Support
 
@@ -333,7 +333,7 @@ Beside the factors, the support report shows: weekly total hours by category; ea
   - Records complete: "Check with your instructor that this week's work has been recorded."
   - Manageable workload: "Talk with your instructor about bringing your week under 50 hours." (advisors are cut from the MVP)
 - **Goal numbers (MVP):** N, the count of homework tasks or sessions, is the smallest count that reaches the cut point if every item is done, but never more than two weeks of items (homework: twice the criterion's weekly possible; sessions: twice the weekly possible). When the cap applies, the goal says "toward": "Hand in the next 10 homework tasks to move work handed in toward 80%." For on track to pass, A is the smallest whole number so that (sum of weekly scores + 2A) / (scored weeks + 2) reaches the pass mark; if A is above 100 the goal reads "Talk to your instructor about a plan to reach the pass mark." For steady progress, X is the selected week's weekly score to one decimal.
-- **Other MVP decisions (issue #181):** cut points are fixed at the §9.1 defaults, with the pass mark taken from the class bands; there are no settings or active switches yet. Records complete counts consecutive weeks ending at the selected week with no entries for the student; weeks before the student joined stop the count, and a week in which no student in the class has entries is skipped. A `not_reported` factor (no approved baseline, or no criterion for it in the class) counts in neither column of the level. Digest status: new is above On track now and On track the week before (or week 1, or joined after last week); still is above On track both weeks; back on track is above On track last week and On track now. A back-on-track row names last week's focus area and how it reads now ("Back on track: attendance now 78%." for a percentage; "Back on track: weekly score no longer falling.", "Back on track: this week's work is recorded.", "Back on track: this week is under 50 hours." and "Back on track: term score now 64.2, at or above the pass mark." for the others) or, with none, reads "Back on track this week." The digest header counts students with a focus area among the active students who have joined by the selected week. Class view sorting and filtering run in the browser over the full list. The digest is for instructors only (advisors get 403 until #132).
+- **Other MVP decisions (issue #181):** cut points are fixed at the §9.1 defaults, with the pass mark taken from the class score ranges; there are no settings or active switches yet. Records complete counts consecutive weeks ending at the selected week with no entries for the student; weeks before the student joined stop the count, and a week in which no student in the class has entries is skipped. A `not_reported` factor (no approved baseline, or no criterion for it in the class) counts in neither column of the level. Digest status: new is above On track now and On track the week before (or week 1, or joined after last week); still is above On track both weeks; back on track is above On track last week and On track now. A back-on-track row names last week's focus area and how it reads now ("Back on track: attendance now 78%." for a percentage; "Back on track: weekly score no longer falling.", "Back on track: this week's work is recorded.", "Back on track: this week is under 50 hours." and "Back on track: term score now 64.2, at or above the pass mark." for the others) or, with none, reads "Back on track this week." The digest header counts students with a focus area among the active students who have joined by the selected week. Class view sorting and filtering run in the browser over the full list. The digest is for instructors only (advisors get 403 until #132).
 - Goals never name a trait. They are shown to the student only when My focus is on (§6.3).
 
 ### 9.5 Individual support report (instructor)
@@ -357,7 +357,7 @@ Beside the factors, the support report shows: weekly total hours by category; ea
 
 ### 9.7 Group focus-area summary (instructor)
 
-- Pick a class, a week and a group: all students, a support level, a band, or a digest status. Advisors see the same view for their assigned students only.
+- Pick a class, a week and a group: all students, a support level, a score range, or a digest status. Advisors see the same view for their assigned students only.
 - A pie or donut chart of focus areas in the group (at most 7 factors plus "no focus area"), in the same colours and labels as the report, always with a table of factor, count and %.
 - Class baseline: "In the whole class, the most common focus area is Attendance (7 of 24)."
 - Each slice or row links to its students.
@@ -423,7 +423,7 @@ Plain-language guidance, written so a first-generation student needs no prior kn
 - **Credit hours:** what a credit is, the 2-hours-per-credit expectation, with the student's own numbers.
 - **Planning a week:** a worked example of a realistic week, and what to do when it doesn't add up.
 - **Office hours:** what they are, that they are for everyone, and what to bring.
-- **Reading your progress:** what bands, gap, movement and the forecast mean, and why the forecast is a range.
+- **Reading your progress:** what score ranges, gap, movement and the forecast mean, and why the forecast is a range.
 - **Using resources:** that the services are for every student, not only those in difficulty.
 - **Glossary:** credit, syllabus, office hours, adviser, academic standing and other common terms.
 
@@ -434,7 +434,7 @@ Writing rules: short sentences, no jargon without a definition, about a US grade
 | Setting | Default |
 | --- | --- |
 | Criteria and weights | As §4.1 |
-| Band boundaries | 90 / 80 / 70 / 60 |
+| Score range boundaries | 90 / 80 / 70 / 60 |
 | This class's credits and weekly class time | Required before students can submit a baseline |
 | Study ratio (hours per credit) | 2 |
 | Activity types | §5.1 list |
@@ -448,7 +448,7 @@ The settings dialog explains how factors combine into a level, with one worked e
 
 ## 14. Data model
 
-The service reads scores from the Google Sheet and keeps everything else in its own database. Scores, bands, forecasts, factors and levels are derived, never stored.
+The service reads scores from the Google Sheet and keeps everything else in its own database. Scores, score ranges, forecasts, factors and levels are derived, never stored.
 
 | Entity | Key fields | Where |
 | --- | --- | --- |
@@ -460,7 +460,7 @@ The service reads scores from the Google Sheet and keeps everything else in its 
 | Week | id, term_id, week_number (1–16), start_date, end_date | Sheet |
 | Entry | id, student_id, criterion_id, week_id, earned, possible, recorded_at | Sheet, read-only |
 | Account | id, role (instructor, advisor, student), student_id or advisor_id, access_code_hash | App DB |
-| Class settings | class_id, credits, class_time_hours, study_ratio, band_boundaries, criterion weights, factor cut points and switches, level rules, group actions, activity types, show_focus | App DB |
+| Class settings | class_id, credits, class_time_hours, study_ratio, score_range_boundaries, criterion weights, factor cut points and switches, level rules, group actions, activity types, show_focus | App DB |
 | Baseline | id, student_id, hours {work, childcare, eldercare}, activities [{type, hours}], other_classes [{name, credits, class_time_hours}], study {this_class, other_classes}, status (pending, approved, rejected, superseded), effective_from_week, submitted_at, decided_by, decided_at | App DB |
 | Weekly update | id, student_id, week_number, hours, activities, other_classes (not study), entered_at, reversed_by, reversed_at | App DB |
 | Instructor message | id, baseline_id, student_id, body (≤500), created_by, created_at | App DB |
@@ -469,7 +469,7 @@ The service reads scores from the Google Sheet and keeps everything else in its 
 | Trigger mapping | class_id, trigger_key, resource_ids | App DB |
 | Referral | id, referrer_id, referrer_role (instructor, advisor), student_id, resource_id, message, created_at | App DB |
 | Change log | id, actor_id, actor_role, action, student_id, week_id, old_values, new_values, at | App DB |
-| Term archive | term_id, class_id, pseudonymous student key, weekly scores, final band | App DB; for a future trained forecaster |
+| Term archive | term_id, class_id, pseudonymous student key, weekly scores, final score range | App DB; for a future trained forecaster |
 
 ## 15. Wording rules
 
@@ -488,9 +488,9 @@ All endpoints run through the FastAPI service, which enforces roles. `openapi.ya
 | `GET /classes` | Instructor | The instructor's classes |
 | `GET /classes/{c}/bootstrap` | Instructor, student (own class) | Weeks, criteria, settings visible to the caller, data-source info |
 | `GET /classes/{c}/students?week=` | Instructor | Class view rows (§7) |
-| `GET /classes/{c}/students/{s}/progress?week=` | Instructor; assigned advisor; student (own) | Band, gap, movement, forecast, breakdown |
+| `GET /classes/{c}/students/{s}/progress?week=` | Instructor; assigned advisor; student (own) | Score range, gap, movement, forecast, breakdown |
 | `GET /classes/{c}/students/{s}/commitments` | Instructor; assigned advisor | Full baseline, weekly updates, activities, other classes, study plan |
-| `GET /classes/{c}/distribution/bands?week=` | Instructor, student | Anonymous band counts |
+| `GET /classes/{c}/distribution/score-ranges?week=` | Instructor, student | Anonymous score range counts |
 | `GET /classes/{c}/distribution/time?week=` | Instructor, student | Anonymous time ranges by category; the caller's own range if a student |
 | `GET /me/commitments?classId=` | Student | Own baseline, weekly updates, status, messages, minimums |
 | `PUT /me/commitments/baseline?classId=` | Student | Submit a baseline (422 if below study minimums or over limits) |
@@ -523,13 +523,13 @@ Advisors have no access to approvals, reversals, settings, resource editing or e
 
 Unchanged from League Table except as noted: `DataSource` (Google Sheet or toy scores, read-only) and `AppStore` (Postgres or memory), chosen by configuration and covered by the same contract suites; the sheet cache, retries, data check and refresh limit; and the `IdentityProvider` with access codes for demo only. New: a `Forecaster` interface with the simple projection as its first implementation. Advisor assignments are read through a read-only `AdvisorDirectory` interface, with the same toy and real adapter pattern as `DataSource`. The toy adapter reads an **Advisors** tab (advisor_id, display_name) and an **Advisor assignments** tab (student_id, advisor_id, label) in the sheet, or the seeded dataset in toy mode; the data check lists unknown IDs. A real adapter would read the university's student information system, with no change to scoring, support or UI code. The service resolves an advisor's access from the directory on each refresh.
 
-**Toy seed** additions: an academic advisor and a support-centre advisor, a student with two advisors, an advisor with students in two classes, a student with no advisor, notes from both roles, an advisor referral; students with each band and band movement; a forecast spanning one band and one spanning two; fewer than 3 scored weeks; each factor in each band; a three-way focus-area tie; all on track; a class-wide missing week; baselines with activities of several types, the registrar's other classes (3 hours a credit on top of class and study), study plans at the minimum, and weeks below 50, between 50 and 59.5, and 60 or more hours; a pending baseline, a rejected one with a message, and a reversed weekly update; resources with placeholders and filled-in details; notes with goals met and not met; referrals.
+**Toy seed** additions: an academic advisor and a support-centre advisor, a student with two advisors, an advisor with students in two classes, a student with no advisor, notes from both roles, an advisor referral; students with each score range and score range movement; a forecast spanning one score range and one spanning two; fewer than 3 scored weeks; each factor in each band; a three-way focus-area tie; all on track; a class-wide missing week; baselines with activities of several types, the registrar's other classes (3 hours a credit on top of class and study), study plans at the minimum, and weeks below 50, between 50 and 59.5, and 60 or more hours; a pending baseline, a rejected one with a message, and a reversed weekly update; resources with placeholders and filled-in details; notes with goals met and not met; referrals.
 
 ## 18. Non-functional requirements
 
 - **Personal data:** the app now holds work, care, activity types, other classes and study plans. Only the student, their instructor and any advisors assigned to them see an individual's data. At first use, students are told in plain language who can see what, including that advisors can see their reports. Classmates see coarse anonymous distributions. The only free text a student enters is other-class names.
 - **Small classes:** distributions use coarse ranges with no minimum count. In small classes a range may contain one student, so the instructor is told this in settings.
-- **Retention:** commitments, messages, notes, referrals and the change log are deleted a set number of days after the term ends, or sooner on request. Students can export their own data. The term archive keeps only pseudonymous scores and bands.
+- **Retention:** commitments, messages, notes, referrals and the change log are deleted a set number of days after the term ends, or sooner on request. Students can export their own data. The term archive keeps only pseudonymous scores and score ranges.
 - **Real use:** access codes are for demo data only. Before real students enter real data, switch to university sign-in, replace the sheet-based advisor assignments with the university's student information system, and have the institution's data-protection contact review the design. This spec is not legal advice.
 - **Accessibility:** WCAG 2.2 AA; 4.5:1 text contrast; full keyboard use; real table semantics; no information by colour alone; charts always have a table.
 - **Performance:** as in §1.
@@ -547,7 +547,7 @@ The work is a refactor of the existing repository, not a new project.
 | --- | --- | --- |
 | 0. Prepare | Tag `v1-league-table`; rename the repo to `forecast-report`; update Render services, badges and README; replace `_docs/spec.md` with this spec | Old version recoverable by tag; CI green under the new name |
 | 1. Remove | Delete ranking, podium, animations, adjustment and their tests and endpoints | `make check` passes with no ranking or adjustment code left |
-| 2. Scores | Term-to-date score, bands, gap, movement, breakdown, class band distribution | Bands and gaps match hand calculations for the seed |
+| 2. Scores | Term-to-date score, score ranges, gap, movement, breakdown, class score range distribution | Score ranges and gaps match hand calculations for the seed |
 | 3. Forecast | `Forecaster` interface and simple projection | Forecast ranges match hand calculations for the seed |
 | 4. Commitments | Activities, other classes, study plan with minimums, approval messages, time distributions | A plan below the minimum is refused by form and API; distributions never expose one student's exact hours |
 | 5. Support | Factors, levels, focus area, goals, report, digest, group summary, My focus switch | Bands, levels and focus areas match hand calculations for the seed |
@@ -560,11 +560,11 @@ Each phase is broken into GitHub issues groomed with `_docs/task_template.md` an
 
 ## 21. Acceptance checklist
 
-- [ ] No response to a student contains another student's score, band, forecast, hours, activities, classes, notes or support data.
-- [ ] The class view shows the band distribution as anonymous counts per band.
-- [ ] Bands, gaps, movement and the breakdown match hand calculations, and the breakdown adds up to the score.
-- [ ] Students see bands as ranges only, never letters.
-- [ ] The forecast is always a band range with its caption, and is unavailable before 3 scored weeks.
+- [ ] No response to a student contains another student's score, score range, forecast, hours, activities, classes, notes or support data.
+- [ ] The class view shows the score range distribution as anonymous counts per score range.
+- [ ] Score ranges, gaps, movement and the breakdown match hand calculations, and the breakdown adds up to the score.
+- [ ] Students see score ranges as numeric ranges only, never letters.
+- [ ] The forecast is always a range of score ranges with its caption, and is unavailable before 3 scored weeks.
 - [ ] The commitment adjustment is gone: a student's score never depends on their hours.
 - [ ] A study plan below 2 × credits (or the class's ratio) is refused by both the form and the API, with guidance showing the student's own numbers.
 - [ ] Weekly total hours include every category listed under Manageable workload in §9.1 (class time and study for all classes, work, care and activities), and the 50 h / 60 h bands apply.
