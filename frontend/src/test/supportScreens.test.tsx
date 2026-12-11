@@ -112,13 +112,16 @@ describe("class view", () => {
     expect(names()[0]).toBe("Kiara Mensah");
   });
 
-  it("sorts the Score range column by each range's lower bound and shows No score yet without a score", async () => {
+  it("sorts the Score range column by each range's lower bound and shows No score yet in both score columns", async () => {
     const user = userEvent.setup();
     const none = { ...row("s12", "Ama Boateng", 0, "", 0, "on", null, null), score: null, scoreRange: null };
     api({ classView: () => json({ ...CLASS_VIEW, students: [...STUDENTS, none] }) });
     renderApp(CLASS_URL, { token: "i1" });
     await screen.findByRole("table");
-    expect(within(screen.getByRole("row", { name: /Ama Boateng/ })).getByText("No score yet")).toBeVisible();
+    // One phrase for no score: the Score and Score range columns both say "No score yet".
+    expect(within(screen.getByRole("row", { name: /Ama Boateng/ })).getAllByText("No score yet")).toHaveLength(2);
+    // "score range" stays together when the movement text wraps.
+    expect(within(screen.getByRole("row", { name: /Jonas Reuter/ })).getByText(/^same score/).textContent).toBe("same score\u00a0range");
     await user.click(screen.getByRole("button", { name: "Score range" }));
     expect(screen.getByRole("columnheader", { name: "Score range" })).toHaveAttribute("aria-sort", "ascending");
     expect(names()).toEqual(["Jonas Reuter", "Dara Whitfield", "Ben Halvorsen", "Kiara Mensah", "Ama Boateng"]);
