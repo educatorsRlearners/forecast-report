@@ -49,7 +49,7 @@ const columnsFor = (classId: string, week: number): Column<ClassViewRow>[] => [
   { id: "name", header: "Student", isRowHeader: true, sortable: true, cell: (r) => <StudentLink studentId={r.studentId} name={r.displayName} classId={classId} week={week} back={backTo(classId, week)} /> },
   { id: "score", header: "Score", sortable: true, cell: (r) => (r.score === null || r.score === undefined ? "No score" : r.score.toFixed(1)) },
   { id: "scoreRange", header: "Score range", sortable: true, cell: (r) => r.scoreRange?.label ?? "No score yet" },
-  { id: "movement", header: "Movement", cell: (r) => r.movement ?? "None" },
+  { id: "movement", header: "Movement", cell: (r) => <span className="movement-text">{r.movement ?? "None"}</span> },
   { id: "forecast", header: "Forecast", cell: (r) => r.forecast.label ?? r.forecast.message ?? "None" },
   { id: "level", header: "Support level", sortable: true, cell: (r) => <LevelChip level={r.level ?? null} /> },
   { id: "focus", header: "Focus area", cell: (r) => r.focusArea?.label ?? NO_FOCUS },

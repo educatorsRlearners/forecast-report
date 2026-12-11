@@ -24,7 +24,7 @@ test("the instructor sorts and filters the class view, then opens the digest", a
   await expectAccessible(page, { label: "class view, week 11" });
 
   await page.getByRole("button", { name: "Score", exact: true }).click();
-  await expect(page.getByRole("columnheader", { name: "Score", exact: true })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByRole("columnheader", { name: /^Score(?! range)/ })).toHaveAttribute("aria-sort", "ascending");
   await expect(rowHeaders(page).first()).toHaveText("Tessa Vermeulen");
 
   await page.locator("#filter-level").selectOption("Priority support");
@@ -55,7 +55,7 @@ test("sorting and filtering work from the keyboard alone", async ({ page }) => {
   const score = page.getByRole("button", { name: "Score", exact: true });
   await score.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("columnheader", { name: "Score", exact: true })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByRole("columnheader", { name: /^Score(?! range)/ })).toHaveAttribute("aria-sort", "ascending");
   await page.locator("#filter-level").selectOption("On track"); // a native select, operable by keyboard
   await expect(rowHeaders(page).first()).not.toHaveText("Tessa Vermeulen");
   await page.goto("/app/instructor/digest");
@@ -307,10 +307,8 @@ test("a Weekly hours chip explains its band on hover, covers no other chip, and 
   };
   for (const index of sampled) {
     await expectPlaced(index, { width: 1280, height: 720, chipsClear: true }, async (tipBox) => {
-      // At 1280 px the tooltip does not shrink without need. Since #245 the longer movement copy ("same score
-      // range") widens the columns, so the support-level chips end about 35 px further right and the left-hand
-      // placement needs one 20 px step (SHRINK_STEP) to clear them: 200 px, not the full 220 px.
-      if (index === notReported) expect(tipBox.width, "1280 px, Not reported: one step narrower").toBeCloseTo(200, 0);
+      // At 1280 px the longest sentence still fits at full width: the tooltip does not shrink without need.
+      if (index === notReported) expect(tipBox.width, "1280 px, Not reported: full width").toBeCloseTo(220, 0);
       if (index === 12) await expectAccessible(page, { goto: false, label: "class view with a workload tooltip open" });
     });
   }
