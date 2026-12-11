@@ -67,7 +67,7 @@ test.describe("student screens", () => {
     await expectPageLoading(page, held);
     await expectAccessible(page, { route: "/app/student", state: "loading", goto: false, label: "my progress, loading" });
     held.release();
-    await expect(page.locator(".big-band")).toBeVisible();
+    await expect(page.locator(".big-score-range")).toBeVisible();
   });
 
   test("my progress: error", async ({ page }) => {
@@ -78,9 +78,9 @@ test.describe("student screens", () => {
   });
 
   test("my progress: empty (no score yet)", async ({ page }) => {
-    await edit(page, "/classes/c1/students/s01/progress", (body) => ({ ...body, band: null, gap: null, movement: null }));
+    await edit(page, "/classes/c1/students/s01/progress", (body) => ({ ...body, scoreRange: null, gap: null, movement: null }));
     await page.goto("/app/student");
-    await expect(page.locator(".big-band")).toHaveText("No score yet");
+    await expect(page.locator(".big-score-range")).toHaveText("No score yet");
     await expectAccessible(page, { route: "/app/student", state: "empty", goto: false, label: "my progress, no score yet" });
   });
 

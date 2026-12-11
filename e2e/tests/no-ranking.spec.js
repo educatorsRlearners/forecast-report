@@ -57,7 +57,7 @@ test.describe("no ranking", () => {
 
   test("My progress shows no banned word and no other student's name", async ({ page }) => {
     await loginAsStudent(page);
-    await page.getByText("How your band is worked out").click();
+    await page.getByText("How your score range is worked out").click();
     await expect(page.getByRole("table").first()).toBeVisible();
     await expectNoBannedWords(page, "My progress");
     await expectNoOtherStudents(page, "My progress");

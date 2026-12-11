@@ -29,9 +29,9 @@ test("a student opens the Guide from home and sees their own numbers", async ({ 
   await expect(page.getByText("This class: 3 credits × 2 hours = 6 hours a week.")).toBeVisible();
   await expect(page.getByText(/^All your classes: \d+ credits × 2 hours = \d+ hours a week\.$/)).toBeVisible();
   await expect(page.getByText(/^Your latest week on My week, week \d+, adds up to [\d.]+ hours\.$/)).toBeVisible();
-  // The seeded demo date is past term end, so Reading your progress shows one card with the final band.
-  await expect(page.getByText(/^The term is over\. Your final band is \d+-\d+\.$/)).toBeVisible();
-  await expect(page.locator("main")).not.toContainText(/You need [\d.]+ points|That is the top band|Final band:/);
+  // The seeded demo date is past term end, so Reading your progress shows one card with the final score range.
+  await expect(page.getByText(/^The term is over\. Your final score range is \d+-\d+\.$/)).toBeVisible();
+  await expect(page.locator("main")).not.toContainText(/You need [\d.]+ points|That is the top score range|Final score range:/);
   await expect(page.locator("main")).not.toContainText(/undefined|NaN|null/);
   await expectAccessible(page, { route: "/app/student/guide", label: "guide with the student's numbers" });
 });
