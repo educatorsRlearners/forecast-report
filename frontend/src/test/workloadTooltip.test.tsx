@@ -85,7 +85,7 @@ describe("workload tooltip", () => {
 
 describe("workload tooltip in the class view", () => {
   const student = (id: string, name: string, score: number) => ({
-    studentId: id, displayName: name, score, band: { label: "0-59", lower: 0, upper: 59 }, movement: "same band",
+    studentId: id, displayName: name, score, scoreRange: { label: "0-59", lower: 0, upper: 59 }, movement: "same score range",
     forecast: { state: "available", label: "x", message: null, caption: "x" },
     level: { key: "priority_support", label: "Priority support", code: "- -" }, focusArea: null,
     workload: { hours: null, band: "not_reported" }, approval: "none",
@@ -111,12 +111,12 @@ describe("workload tooltip in the class view", () => {
       expect(chip).not.toHaveAttribute("role");
     }
     const could = WORKLOAD_LEGEND.find((e) => e.key === "could_help")!.text;
-    for (const header of ["Student", "Score", "Band", "Support level", "Weekly hours"]) {
+    for (const header of ["Student", "Score", "Score range", "Support level", "Weekly hours"]) {
       const ann = within(screen.getByRole("row", { name: /Ann/ })).getByText(/52 h, Could help/).closest(".level-chip") as HTMLElement;
       await user.hover(ann);
       expect((await screen.findByRole("tooltip")).textContent).toBe(could);
       expect(ann).toHaveAttribute("aria-describedby");
-      await user.click(within(table).getByRole("button", { name: new RegExp(`^${header}`) }));
+      await user.click(within(table).getByRole("button", { name: header }));
       await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull(), { timeout: 2000 });
     }
   });

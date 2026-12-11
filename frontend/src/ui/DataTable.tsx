@@ -9,6 +9,8 @@ export interface Column<Row> {
   isRowHeader?: boolean;
   /** Turns the header into a button that calls `onSort`. The caller sorts the rows. */
   sortable?: boolean;
+  /** A class for this column's header and cells, for column-specific layout. */
+  className?: string;
 }
 
 export interface SortState {
@@ -42,7 +44,7 @@ export function DataTable<Row>({ caption, columns, rows, getRowId, emptyText, so
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.id} scope="col" aria-sort={c.sortable ? (sort?.columnId === c.id ? sort.direction : "none") : undefined}>
+              <th key={c.id} scope="col" className={c.className} aria-sort={c.sortable ? (sort?.columnId === c.id ? sort.direction : "none") : undefined}>
                 {c.sortable ? (
                   <button type="button" className="sort-button" onClick={() => onSort?.(c.id)}>
                     {c.header}
@@ -64,11 +66,11 @@ export function DataTable<Row>({ caption, columns, rows, getRowId, emptyText, so
               <tr key={getRowId(row)}>
                 {columns.map((c) =>
                   c.isRowHeader ? (
-                    <th key={c.id} scope="row">
+                    <th key={c.id} scope="row" className={c.className}>
                       {c.cell(row)}
                     </th>
                   ) : (
-                    <td key={c.id}>{c.cell(row)}</td>
+                    <td key={c.id} className={c.className}>{c.cell(row)}</td>
                   ),
                 )}
               </tr>

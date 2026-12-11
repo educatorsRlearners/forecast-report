@@ -14,12 +14,12 @@
 
 </div>
 
-Forecast Report shows each student their own term-to-date progress, and no one else's. My progress gives the student's band, the points to the next band, the movement since last week, a forecast of where they may finish, and an anonymous count of the class in each band. Students report their work, care, activities, and study hours for approval, compare their week with the class, browse resources, and read My focus once the instructor shares it.
+Forecast Report shows each student their own term-to-date progress, and no one else's. My progress gives the student's score range, the points to the next score range, the movement since last week, a forecast of where they may finish, and an anonymous count of the class in each score range. Students report their work, care, activities, and study hours for approval, compare their week with the class, browse resources, and read My focus once the instructor shares it.
 
 Instructors approve commitments, see every student in a class view, and read a weekly digest of who could use a check-in. Each student has an individual support report, where the instructor keeps private notes with agreed goals and refers the student to resources. No screen ranks students, and the backend enforces scoring, support levels, and roles.
 
 <div align="center">
-<img src="_docs/images/my-progress.png" alt="The My progress screen for the demo student Amara Okonkwo in week 16, showing her band, her final band, and an anonymous count of the class in each band" width="900">
+<img src="_docs/images/my-progress.png" alt="The My progress screen for the demo student Amara Okonkwo in week 16, showing her score range, her final score range, and an anonymous count of the class in each score range" width="900">
 </div>
 
 ## Installation

@@ -136,14 +136,14 @@ def test_v1_league_settings_columns_are_dropped_and_settings_still_save(tmp_path
     engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c9"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
-    assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "bands": None}  # existing data kept
-    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}, "bands": None}
-    assert store.get_league_settings("c-new") == {"weights": None, "bands": None}  # a new row inserts without the old columns
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "score_ranges", "show_focus"}
+    assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "score_ranges": None}  # existing data kept
+    assert store.save_league_settings("c9", {"weights": {"quizzes": 100}}) == {"weights": {"quizzes": 100}, "score_ranges": None}
+    assert store.get_league_settings("c-new") == {"weights": None, "score_ranges": None}  # a new row inserts without the old columns
     store._engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1"])  # a second start is a no-op
-    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}, "bands": None}
+    assert store.get_league_settings("c9") == {"weights": {"quizzes": 100}, "score_ranges": None}
 
 
 def test_fresh_database_has_no_retired_league_settings_columns():
@@ -152,7 +152,7 @@ def test_fresh_database_has_no_retired_league_settings_columns():
     from app.store import SqlAlchemyStore
 
     store = SqlAlchemyStore(class_ids=["c1"])
-    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "bands", "show_focus"}
+    assert {c["name"] for c in inspect(store._engine).get_columns("league_settings")} == {"class_id", "weights", "score_ranges", "show_focus"}
 
 
 def test_stored_risk_settings_are_ignored_on_open(tmp_path):
@@ -169,8 +169,58 @@ def test_stored_risk_settings_are_ignored_on_open(tmp_path):
     engine.dispose()
 
     store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
-    assert store.get_league_settings("c1") == {"weights": None, "bands": None}
+    assert store.get_league_settings("c1") == {"weights": None, "score_ranges": None}
     assert not hasattr(store, "get_risk_settings")
     with store._engine.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM risk_settings")).scalar() == 1
     store._engine.dispose()
+
+
+def _old_league_settings(url: str, with_bands: bool, rows: list[str]) -> None:
+    """A league_settings table as an older build made it: with a `bands` column, or with neither column."""
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        bands = ", bands JSON" if with_bands else ""
+        conn.execute(text(f"CREATE TABLE league_settings (class_id VARCHAR NOT NULL PRIMARY KEY, weights JSON{bands})"))
+        for row in rows:
+            conn.execute(text(f"INSERT INTO league_settings VALUES ({row})"))
+    engine.dispose()
+
+
+def test_old_bands_column_is_renamed_to_score_ranges_and_keeps_its_values(tmp_path):
+    """#245: a database with the old `bands` column keeps each class's saved ranges, and NULL still
+    means the defaults. Opening it a second time changes nothing and raises nothing."""
+    from sqlalchemy import inspect
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'bands.db'}"
+    custom = [{"lower": 0, "upper": 59}, {"lower": 60, "upper": 96}, {"lower": 97, "upper": 100}]
+    _old_league_settings(url, with_bands=True, rows=[
+        "'c1', NULL, '[{\"lower\": 0, \"upper\": 59}, {\"lower\": 60, \"upper\": 96}, {\"lower\": 97, \"upper\": 100}]'",
+        "'c2', NULL, NULL",
+    ])
+    for _ in range(2):
+        store = SqlAlchemyStore(database_url=url, class_ids=["c1", "c2"])
+        columns = {c["name"] for c in inspect(store._engine).get_columns("league_settings")}
+        assert columns == {"class_id", "weights", "score_ranges", "show_focus"}
+        assert store.get_league_settings("c1") == {"weights": None, "score_ranges": custom}
+        assert store.get_league_settings("c2") == {"weights": None, "score_ranges": None}
+        store._engine.dispose()
+
+
+def test_database_with_neither_column_gains_score_ranges(tmp_path):
+    from sqlalchemy import inspect
+
+    from app.store import SqlAlchemyStore
+
+    url = f"sqlite:///{tmp_path / 'older.db'}"
+    _old_league_settings(url, with_bands=False, rows=["'c1', '{\"homework\": 100}'"])
+    for _ in range(2):
+        store = SqlAlchemyStore(database_url=url, class_ids=["c1"])
+        columns = {c["name"] for c in inspect(store._engine).get_columns("league_settings")}
+        assert columns == {"class_id", "weights", "score_ranges", "show_focus"}
+        assert store.get_league_settings("c1") == {"weights": {"homework": 100}, "score_ranges": None}
+        store._engine.dispose()

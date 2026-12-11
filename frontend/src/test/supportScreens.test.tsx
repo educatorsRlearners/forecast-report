@@ -13,12 +13,12 @@ const LEVELS = {
   pri: { key: "priority_support", label: "Priority support", code: "- -" },
 };
 const forecast = { state: "available", label: "70-89 likely", message: null, caption: "x" };
-const row = (id: string, name: string, score: number, band: string, lower: number, level: keyof typeof LEVELS, focus: string | null, hours: number | null) => ({
+const row = (id: string, name: string, score: number, scoreRange: string, lower: number, level: keyof typeof LEVELS, focus: string | null, hours: number | null) => ({
   studentId: id,
   displayName: name,
   score,
-  band: { label: band, lower, upper: lower + 9 },
-  movement: "same band",
+  scoreRange: { label: scoreRange, lower, upper: lower + 9 },
+  movement: "same score range",
   forecast,
   level: LEVELS[level],
   focusArea: focus ? { key: "work_submitted", label: focus, goal: "Hand in the next 10 homework tasks to reach 80%." } : null,
@@ -52,8 +52,8 @@ type Overrides = { classView?: () => Response; digest?: () => Response | Promise
 function api(overrides: Overrides = {}) {
   return mockApi(undefined, (url) => {
     if (/^\/classes\/c1\/students$/.test(url.pathname)) return overrides.classView?.() ?? json(CLASS_VIEW);
-    if (url.pathname === "/classes/c1/distribution/bands")
-      return json({ bands: [{ label: "90-100", count: 1 }, { label: "80-89", count: 1 }, { label: "70-79", count: 1 }, { label: "0-59", count: 1 }], noScore: 0 });
+    if (url.pathname === "/classes/c1/distribution/score-ranges")
+      return json({ scoreRanges: [{ label: "90-100", count: 1 }, { label: "80-89", count: 1 }, { label: "70-79", count: 1 }, { label: "0-59", count: 1 }], noScore: 0 });
     if (url.pathname === "/staff/digest") return overrides.digest?.() ?? json(DIGEST);
     return undefined;
   });
@@ -79,7 +79,7 @@ describe("class view", () => {
     expect(await axeViolations()).toEqual([]);
   });
 
-  it("shows the band distribution for the week above the table", async () => {
+  it("shows the score range distribution for the week above the table", async () => {
     api();
     renderApp(CLASS_URL, { token: "i1" });
     const section = (await screen.findByRole("heading", { level: 2, name: "Score distribution, week 11" })).closest("section") as HTMLElement;
@@ -103,13 +103,30 @@ describe("class view", () => {
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute("aria-sort", "ascending");
     await user.click(screen.getByRole("button", { name: "Score" }));
     expect(names()).toEqual(["Jonas Reuter", "Dara Whitfield", "Ben Halvorsen", "Kiara Mensah"]);
-    expect(screen.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
-    await user.click(screen.getByRole("button", { name: /Score/ }));
+    expect(screen.getByRole("columnheader", { name: "Score" })).toHaveAttribute("aria-sort", "ascending");
+    await user.click(screen.getByRole("button", { name: "Score" }));
     expect(names()).toEqual(["Kiara Mensah", "Ben Halvorsen", "Dara Whitfield", "Jonas Reuter"]);
     await user.click(screen.getByRole("button", { name: "Weekly hours" }));
     expect(names()[0]).toBe("Ben Halvorsen"); // 72 hours first, not-reported last
     await user.click(screen.getByRole("button", { name: "Support level" }));
     expect(names()[0]).toBe("Kiara Mensah");
+  });
+
+  it("sorts the Score range column by each range's lower bound and shows No score yet in both score columns", async () => {
+    const user = userEvent.setup();
+    const none = { ...row("s12", "Ama Boateng", 0, "", 0, "on", null, null), score: null, scoreRange: null };
+    api({ classView: () => json({ ...CLASS_VIEW, students: [...STUDENTS, none] }) });
+    renderApp(CLASS_URL, { token: "i1" });
+    await screen.findByRole("table");
+    // One phrase for no score: the Score and Score range columns both say "No score yet".
+    expect(within(screen.getByRole("row", { name: /Ama Boateng/ })).getAllByText("No score yet")).toHaveLength(2);
+    // "score range" stays together when the movement text wraps.
+    expect(within(screen.getByRole("row", { name: /Jonas Reuter/ })).getByText(/^same score/).textContent).toBe("same score\u00a0range");
+    await user.click(screen.getByRole("button", { name: "Score range" }));
+    expect(screen.getByRole("columnheader", { name: "Score range" })).toHaveAttribute("aria-sort", "ascending");
+    expect(names()).toEqual(["Jonas Reuter", "Dara Whitfield", "Ben Halvorsen", "Kiara Mensah", "Ama Boateng"]);
+    await user.click(screen.getByRole("button", { name: "Score range" }));
+    expect(names()).toEqual(["Kiara Mensah", "Ben Halvorsen", "Dara Whitfield", "Jonas Reuter", "Ama Boateng"]);
   });
 
   it("combines the filters and names them when nothing matches", async () => {
@@ -121,8 +138,8 @@ describe("class view", () => {
     expect(names()).toEqual(["Ben Halvorsen", "Dara Whitfield"]);
     await user.selectOptions(screen.getByLabelText("Focus area"), "Manageable workload");
     expect(names()).toEqual(["Ben Halvorsen"]);
-    await user.selectOptions(screen.getByLabelText("Band"), "70-79");
-    expect(screen.getByText("No students match: Band 70-79, Support level Support recommended, Focus area Manageable workload.")).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Score range"), "70-79");
+    expect(screen.getByText("No students match: Score range 70-79, Support level Support recommended, Focus area Manageable workload.")).toBeVisible();
     expect(await axeViolations()).toEqual([]);
   });
 
@@ -322,7 +339,7 @@ describe("class view Weekly hours legend", () => {
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("table");
-    await user.selectOptions(screen.getByLabelText("Band"), "90-100");
+    await user.selectOptions(screen.getByLabelText("Score range"), "90-100");
     await user.selectOptions(screen.getByLabelText("Support level"), "Priority support");
     await screen.findByText(/^No students match/);
     expectWorkloadLegend();

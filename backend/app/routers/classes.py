@@ -14,7 +14,12 @@ from app.models import (
     LoginOptions,
     Me,
 )
-from app.scoring import DEFAULT_BANDS, InvalidBands, normalise_weights, validate_bands
+from app.scoring import (
+    DEFAULT_SCORE_RANGES,
+    InvalidScoreRanges,
+    normalise_weights,
+    validate_score_ranges,
+)
 from app.service import latest_complete_week_id
 
 router = APIRouter(tags=["classes"])
@@ -105,12 +110,12 @@ def save_settings(classId: str, patch: LeagueSettingsPatch,
     data = patch.model_dump(exclude_none=True)
     if data.get("weights") is not None:
         data["weights"] = normalise_weights(data["weights"])
-    if data.get("bands") is not None:
+    if data.get("scoreRanges") is not None:
         try:
-            data["bands"] = validate_bands(data["bands"])
-        except InvalidBands as exc:
+            data["score_ranges"] = validate_score_ranges(data.pop("scoreRanges"))
+        except InvalidScoreRanges as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     saved = ctx.store.save_league_settings(classId, data)
     # bust cache so bootstrap and scores use new settings
     ctx.service.invalidate(classId)
-    return {"weights": saved.get("weights"), "bands": saved.get("bands") or DEFAULT_BANDS}
+    return {"weights": saved.get("weights"), "scoreRanges": saved.get("score_ranges") or DEFAULT_SCORE_RANGES}

@@ -7,8 +7,8 @@ Forecast Report replaced League Table (tag `v1-league-table`); the phase issues 
 - [x] FastAPI backend implementing the whole OpenAPI contract, on toy scores and a SQLAlchemy-backed store (SQLite by default, `DATABASE_URL`-configured)
 - [x] React, TypeScript, and Vite frontend served by FastAPI: access-code sign-in with demo codes, role routes under `/app/`, the Classical design system, a generated API client, and axe checks (#126), plus a light and dark theme
 - [x] Raw score per student and week, with criterion weights normalised to 100 (the League Table ranking and adjustment were removed in #125)
-- [x] Phase 2 (#127): term-to-date bands, gap, movement, and breakdown, validated per-class band boundaries, and the My progress screen with the anonymous band distribution
-- [x] Phase 3, first part (#128): the end-of-term band forecast from a simple projection, on My progress and in the class view
+- [x] Phase 2 (#127): term-to-date score ranges, gap, movement, and breakdown, validated per-class score range boundaries, and the My progress screen with the anonymous score range distribution
+- [x] Phase 3, first part (#128): the end-of-term score range forecast from a simple projection, on My progress and in the class view
 - [x] Phase 4 (#129): commitments with activities, other classes, study minimums, approval messages, weekly total hours with workload band, time distributions, change log, class settings, and the screens for them
 - [x] MVP Slice A (#181): the support module (`backend/app/support.py`: seven factors, levels, focus area, and goal), the class view with sorting and filters, and the digest
 - [x] MVP Slice B (#180): the individual support report and private notes with an agreed goal that its author can mark met

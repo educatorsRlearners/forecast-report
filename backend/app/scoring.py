@@ -156,71 +156,74 @@ def round1(value: float | None):
 
 
 # ---------------------------------------------------------------------------
-# Bands, term-to-date score, gap and movement (spec 4.2 and 4.3)
+# Score ranges, term-to-date score, gap and movement (spec 4.2 and 4.3)
 # ---------------------------------------------------------------------------
 
-DEFAULT_BANDS: list[dict] = [
+DEFAULT_SCORE_RANGES: list[dict] = [
     {"lower": 0, "upper": 59},
     {"lower": 60, "upper": 69},
     {"lower": 70, "upper": 79},
     {"lower": 80, "upper": 89},
     {"lower": 90, "upper": 100},
 ]
-MIN_BANDS = 3
-MAX_BANDS = 7
+MIN_SCORE_RANGES = 3
+MAX_SCORE_RANGES = 7
 _COUNT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
 
 
-class InvalidBands(ValueError):
+class InvalidScoreRanges(ValueError):
     """The message names the rule that was broken."""
 
 
-def validate_bands(bands: list[dict]) -> list[dict]:
-    """Return the bands as plain {lower, upper} ints, or raise InvalidBands."""
-    if not MIN_BANDS <= len(bands) <= MAX_BANDS:
-        raise InvalidBands(f"Use between {MIN_BANDS} and {MAX_BANDS} bands (got {len(bands)}).")
-    out = [{"lower": b["lower"], "upper": b["upper"]} for b in bands]
+def validate_score_ranges(score_ranges: list[dict]) -> list[dict]:
+    """Return the score ranges as plain {lower, upper} ints, or raise InvalidScoreRanges."""
+    if not MIN_SCORE_RANGES <= len(score_ranges) <= MAX_SCORE_RANGES:
+        raise InvalidScoreRanges(
+            f"Use between {MIN_SCORE_RANGES} and {MAX_SCORE_RANGES} score ranges (got {len(score_ranges)}).")
+    out = [{"lower": b["lower"], "upper": b["upper"]} for b in score_ranges]
     for i, b in enumerate(out):
         if b["lower"] > b["upper"] or (i > 0 and b["lower"] <= out[i - 1]["lower"]):
-            raise InvalidBands("Bands must be strictly increasing, lowest first, and each band's lower "
-                               "boundary must not be above its upper boundary.")
-    for prev, band in pairwise(out):
-        if band["lower"] > prev["upper"] + 1:
-            raise InvalidBands(f"There is a gap between {prev['upper']} and {band['lower']}: "
-                               "each band must start one point above the band before it.")
-        if band["lower"] <= prev["upper"]:
-            raise InvalidBands(f"The bands overlap at {band['lower']}: "
-                               "each band must start one point above the band before it.")
+            raise InvalidScoreRanges("Score ranges must be strictly increasing, lowest first, and each score "
+                                     "range's lower boundary must not be above its upper boundary.")
+    for prev, score_range in pairwise(out):
+        if score_range["lower"] > prev["upper"] + 1:
+            raise InvalidScoreRanges(f"There is a gap between {prev['upper']} and {score_range['lower']}: "
+                                     "each score range must start one point above the one before it.")
+        if score_range["lower"] <= prev["upper"]:
+            raise InvalidScoreRanges(f"The score ranges overlap at {score_range['lower']}: "
+                                     "each score range must start one point above the one before it.")
     if out[0]["lower"] != 0 or out[-1]["upper"] != 100:
-        raise InvalidBands("The bands must cover 0 to 100: the lowest starts at 0 and the highest ends at 100.")
+        raise InvalidScoreRanges(
+            "The score ranges must cover 0 to 100: the lowest starts at 0 and the highest ends at 100.")
     return out
 
 
-def pass_mark(bands: list[dict]) -> int:
-    """Lower boundary of the lowest passing band (the second band): 60 by default. Spec 4.2."""
-    return bands[1]["lower"]
+def pass_mark(score_ranges: list[dict]) -> int:
+    """Lower boundary of the lowest passing score range (the second one): 60 by default. Spec 4.2."""
+    return score_ranges[1]["lower"]
 
 
-def band_label(band: dict) -> str:
-    return f"{band['lower']}-{band['upper']}"
+def score_range_label(score_range: dict) -> str:
+    return f"{score_range['lower']}-{score_range['upper']}"
 
 
-def band_index(bands: list[dict], score: float | None) -> int | None:
-    """Position of the band holding the score (already rounded to one decimal)."""
+def score_range_index(score_ranges: list[dict], score: float | None) -> int | None:
+    """Position of the score range holding the score (already rounded to one decimal)."""
     if score is None:
         return None
     index = 0
-    for i, b in enumerate(bands):
+    for i, b in enumerate(score_ranges):
         if score >= b["lower"]:
             index = i
     return index
 
 
-def band_view(bands: list[dict], score: float | None) -> dict | None:
-    i = band_index(bands, score)
+def score_range_view(score_ranges: list[dict], score: float | None) -> dict | None:
+    i = score_range_index(score_ranges, score)
     if i is None:
         return None
-    return {"label": band_label(bands[i]), "lower": bands[i]["lower"], "upper": bands[i]["upper"]}
+    score_range = score_ranges[i]
+    return {"label": score_range_label(score_range), "lower": score_range["lower"], "upper": score_range["upper"]}
 
 
 def term_to_date_score(weekly: dict[int, dict], up_to_week: int) -> float | None:
@@ -228,23 +231,23 @@ def term_to_date_score(weekly: dict[int, dict], up_to_week: int) -> float | None
     return round1(mean(r["score"] for w, r in weekly.items() if w <= up_to_week))
 
 
-def gap_to_next_band(bands: list[dict], score: float | None) -> dict | None:
-    i = band_index(bands, score)
-    if i is None or score is None or i >= len(bands) - 1:
+def gap_to_next_score_range(score_ranges: list[dict], score: float | None) -> dict | None:
+    i = score_range_index(score_ranges, score)
+    if i is None or score is None or i >= len(score_ranges) - 1:
         return None
-    nxt = bands[i + 1]
-    return {"points": round1(nxt["lower"] - score), "nextBand": band_label(nxt)}
+    nxt = score_ranges[i + 1]
+    return {"points": round1(nxt["lower"] - score), "nextScoreRange": score_range_label(nxt)}
 
 
-def movement(bands: list[dict], now: float | None, before: float | None) -> str | None:
-    a, b = band_index(bands, now), band_index(bands, before)
+def movement(score_ranges: list[dict], now: float | None, before: float | None) -> str | None:
+    a, b = score_range_index(score_ranges, now), score_range_index(score_ranges, before)
     if a is None or b is None:
         return None
     if a == b:
-        return "same band"
+        return "same score range"
     n = abs(a - b)
     word = _COUNT_WORDS.get(n, str(n))
-    return f"{'up' if a > b else 'down'} {word} {'band' if n == 1 else 'bands'}"
+    return f"{'up' if a > b else 'down'} {word} {'score range' if n == 1 else 'score ranges'}"
 
 
 def _tenths(values: list[float], total: float) -> list[float]:
@@ -260,7 +263,7 @@ def _tenths(values: list[float], total: float) -> list[float]:
     return [f / 10 for f in floors]
 
 
-def _breakdown(exact: float | None, parts: list[dict], bands: list[dict]) -> dict:
+def _breakdown(exact: float | None, parts: list[dict], score_ranges: list[dict]) -> dict:
     """`parts` carry exact `points` and `effectiveWeight`; the output rounds them to add up."""
     score = round1(exact)
     if exact is not None:
@@ -270,7 +273,7 @@ def _breakdown(exact: float | None, parts: list[dict], bands: list[dict]) -> dic
         points = [0.0] * len(parts)
         weights = [0.0] * len(parts)
     shown = [{**p, "points": pt, "effectiveWeight": w} for p, pt, w in zip(parts, points, weights, strict=True)]
-    return {"score": score, "band": band_view(bands, score), "parts": shown}
+    return {"score": score, "scoreRange": score_range_view(score_ranges, score), "parts": shown}
 
 
 def _part(p: dict, *, points: float, earned, possible, effective: float, missing: bool) -> dict:
@@ -278,17 +281,17 @@ def _part(p: dict, *, points: float, earned, possible, effective: float, missing
             "weight": p["weight"], "effectiveWeight": effective, "points": points, "missing": missing}
 
 
-def week_breakdown(result: dict | None, criteria: list, weights: dict, bands: list[dict]) -> dict:
+def week_breakdown(result: dict | None, criteria: list, weights: dict, score_ranges: list[dict]) -> dict:
     """Breakdown of one week. `result` is score_student's output, or None when the week has no entries."""
     if result is None:
         result = score_student(entries=[], criteria=criteria, weights=weights)
     parts = [_part(p, points=p["points"], earned=p["earned"], possible=p["possible"],
                    effective=p["effectiveWeight"], missing=p["missing"]) for p in result["parts"]]
-    return _breakdown(result["score"], parts, bands)
+    return _breakdown(result["score"], parts, score_ranges)
 
 
 def term_breakdown(weekly: dict[int, dict], up_to_week: int, criteria: list, weights: dict,
-                   bands: list[dict]) -> dict:
+                   score_ranges: list[dict]) -> dict:
     """Breakdown of the term-to-date score. Each part is the mean, over the scored weeks, of that
     criterion's points in the week, so the parts add up to the mean of the weekly scores."""
     scored = [r for w, r in sorted(weekly.items()) if w <= up_to_week and r["score"] is not None]
@@ -306,11 +309,11 @@ def term_breakdown(weekly: dict[int, dict], up_to_week: int, criteria: list, wei
             possible=sum(p["possible"] for p in present) if present else None,
             effective=sum(p["effectiveWeight"] for p in rows) / n if n else 0,
             missing=not present))
-    return _breakdown(mean(r["score"] for r in scored), parts, bands)
+    return _breakdown(mean(r["score"] for r in scored), parts, score_ranges)
 
 
 def build_progress(*, weekly: dict[int, dict], week: int, criteria: list, weights: dict,
-                   bands: list[dict]) -> dict:
+                   score_ranges: list[dict]) -> dict:
     """Everything My progress shows for one student and week. `weekly` maps week number to
     score_student's output for the weeks that have entries."""
     score = term_to_date_score(weekly, week)
@@ -318,11 +321,11 @@ def build_progress(*, weekly: dict[int, dict], week: int, criteria: list, weight
     return {
         "week": week,
         "score": score,
-        "band": band_view(bands, score),
-        "gap": gap_to_next_band(bands, score),
-        "movement": movement(bands, score, before) if week > 1 else None,
+        "scoreRange": score_range_view(score_ranges, score),
+        "gap": gap_to_next_score_range(score_ranges, score),
+        "movement": movement(score_ranges, score, before) if week > 1 else None,
         "breakdown": {
-            "week": week_breakdown(weekly.get(week), criteria, weights, bands),
-            "termToDate": term_breakdown(weekly, week, criteria, weights, bands),
+            "week": week_breakdown(weekly.get(week), criteria, weights, score_ranges),
+            "termToDate": term_breakdown(weekly, week, criteria, weights, score_ranges),
         },
     }

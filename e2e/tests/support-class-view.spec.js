@@ -23,8 +23,8 @@ test("the instructor sorts and filters the class view, then opens the digest", a
   await expect(page.getByRole("heading", { level: 2, name: "Support levels" })).toBeVisible();
   await expectAccessible(page, { label: "class view, week 11" });
 
-  await page.getByRole("button", { name: "Score" }).click();
-  await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
+  await page.getByRole("button", { name: "Score", exact: true }).click();
+  await expect(page.getByRole("columnheader", { name: /^Score(?! range)/ })).toHaveAttribute("aria-sort", "ascending");
   await expect(rowHeaders(page).first()).toHaveText("Tessa Vermeulen");
 
   await page.locator("#filter-level").selectOption("Priority support");
@@ -52,10 +52,10 @@ test("sorting and filtering work from the keyboard alone", async ({ page }) => {
   await loginAsInstructor(page);
   await page.goto(CLASS_C1_WEEK_11);
   await expect(rowHeaders(page)).toHaveCount(24);
-  const score = page.getByRole("button", { name: "Score" });
+  const score = page.getByRole("button", { name: "Score", exact: true });
   await score.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("columnheader", { name: /Score/ })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByRole("columnheader", { name: /^Score(?! range)/ })).toHaveAttribute("aria-sort", "ascending");
   await page.locator("#filter-level").selectOption("On track"); // a native select, operable by keyboard
   await expect(rowHeaders(page).first()).not.toHaveText("Tessa Vermeulen");
   await page.goto("/app/instructor/digest");

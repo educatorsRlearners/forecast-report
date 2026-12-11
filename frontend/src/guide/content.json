@@ -78,19 +78,19 @@
       "heading": "Reading your progress",
       "blocks": [
         { "type": "p", "text": "My progress shows how your work in this class is going. Here is what each part means." },
-        { "type": "p", "text": "Band: your score so far this term sits in a band, such as 80-89. A band is a range of scores. It is not a grade." },
-        { "type": "p", "text": "Gap: the points you need to reach the next band up." },
-        { "type": "p", "text": "Movement: whether your band went up, went down, or stayed the same since last week." },
-        { "type": "p", "text": "Forecast: where your band may be at the end of the term, if things go on as they are." },
+        { "type": "p", "text": "Score range: your score so far this term sits in a score range, such as 80-89. A score range is not a grade." },
+        { "type": "p", "text": "Gap: the points you need to reach the next score range up." },
+        { "type": "p", "text": "Movement: whether your score range went up, went down, or stayed the same since last week." },
+        { "type": "p", "text": "Forecast: where your score range may be at the end of the term, if things go on as they are." },
         { "type": "p", "text": "The forecast is a range because no one can know the future. Your scores go up and down from week to week. The range shows where you may end up, and it changes as you go." },
         {
           "type": "own",
           "variants": [
-            { "needs": ["band", "gapPoints", "nextBand"], "text": "Your band is {band}. You need {gapPoints} points to reach {nextBand}." },
-            { "needs": ["band"], "text": "Your band is {band}. That is the top band." },
-            { "needs": ["finalBand"], "text": "The term is over. Your final band is {finalBand}." }
+            { "needs": ["scoreRange", "gapPoints", "nextScoreRange"], "text": "Your score range is {scoreRange}. You need {gapPoints} points to reach {nextScoreRange}." },
+            { "needs": ["scoreRange"], "text": "Your score range is {scoreRange}. That is the top score range." },
+            { "needs": ["finalScoreRange"], "text": "The term is over. Your final score range is {finalScoreRange}." }
           ],
-          "example": "For example, a score of 84 is in the band 80-89. It needs 6 more points to reach 90-100."
+          "example": "For example, a score of 84 is in the score range 80-89. It needs 6 more points to reach 90-100."
         },
         {
           "type": "own",
@@ -98,8 +98,8 @@
             { "needs": ["forecast"], "text": "Your forecast: {forecast}." },
             { "needs": ["forecastMessage"], "text": "{forecastMessage}" }
           ],
-          "hiddenWhen": "finalBand",
-          "example": "For example, a forecast of 70-89 likely means you may end the term in either of those bands."
+          "hiddenWhen": "finalScoreRange",
+          "example": "For example, a forecast of 70-89 likely means you may end the term in either of those score ranges."
         }
       ]
     },

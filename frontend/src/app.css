@@ -51,16 +51,22 @@ a { color: var(--color-accent-700); }
 .table th { color: var(--color-text); }
 
 .week-select { max-width: 12rem; }
+/* "same score range" wraps, so the Movement column keeps its old width and the Focus area gap stays wide
+   enough for the workload tooltip (issues 209 and 245). */
+.movement-text { display: inline-block; max-width: 5rem; }
+/* The header wraps ("Score / range"), so the column is no wider than its values and the Focus area gap
+   keeps room for the workload tooltip, as it had with the shorter "Band" header. */
+th.score-range-column .sort-button { width: min-content; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .forecast-range { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 600; margin: 0; }
-.big-band { font-family: var(--font-heading); font-size: 2.5rem; margin: 0; }
+.big-score-range { font-family: var(--font-heading); font-size: 2.5rem; margin: 0; }
 .card.stack { padding: var(--space-4); }
 
-.band-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.band-row { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: var(--space-2) var(--space-3); }
-.band-label { font-weight: 600; }
-.band-bar { grid-column: 2; display: block; height: var(--space-2); background: var(--color-accent-700); border-radius: var(--radius-md); min-width: 1px; }
-.band-row .status-chip { grid-column: 2; justify-self: start; }
+.score-range-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.score-range-row { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: var(--space-2) var(--space-3); }
+.score-range-label { font-weight: 600; }
+.score-range-bar { grid-column: 2; display: block; height: var(--space-2); background: var(--color-accent-700); border-radius: var(--radius-md); min-width: 1px; }
+.score-range-row .status-chip { grid-column: 2; justify-self: start; }
 
 .breakdown-box { border: 1px solid var(--color-neutral-700); border-radius: var(--radius-md); padding: var(--space-3); }
 .breakdown-box > summary { cursor: pointer; font-weight: 600; }

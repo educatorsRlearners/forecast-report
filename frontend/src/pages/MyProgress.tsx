@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
-import { BandCounts } from "../components/BandCounts";
+import { ScoreRangeCounts } from "../components/ScoreRangeCounts";
 import { PageHeading } from "../components/PageHeading";
 import { WeekSelect } from "../components/WeekSelect";
-import { defaultWeek, getBandDistribution, getBootstrap, getProgress } from "../api/scores";
+import { defaultWeek, getScoreRangeDistribution, getBootstrap, getProgress } from "../api/scores";
 import type { ProgressBreakdown, StudentProgress } from "../api/scores";
 import { Link } from "../router";
 import { ROUTES } from "../routes";
@@ -52,7 +52,7 @@ function BreakdownTable({ title, view }: { title: string; view: ProgressBreakdow
       <tfoot>
         <tr>
           <th scope="row" colSpan={5}>
-            {view.score === null ? "Score" : `Score${view.band ? `, in band ${view.band.label}` : ""}`}
+            {view.score === null ? "Score" : `Score${view.scoreRange ? `, in the ${view.scoreRange.label} score range` : ""}`}
           </th>
           <td>{view.score === null ? "No score yet" : view.score}</td>
         </tr>
@@ -63,23 +63,23 @@ function BreakdownTable({ title, view }: { title: string; view: ProgressBreakdow
 }
 
 function Summary({ progress }: { progress: StudentProgress }) {
-  const { band, gap, movement, week } = progress;
-  if (!band) {
+  const { scoreRange, gap, movement, week } = progress;
+  if (!scoreRange) {
     return (
-      <section aria-labelledby="band-heading" className="card stack">
-        <h2 id="band-heading">Your band as of week {week}</h2>
-        <p className="big-band">No score yet</p>
+      <section aria-labelledby="score-range-heading" className="card stack">
+        <h2 id="score-range-heading">Your score range as of week {week}</h2>
+        <p className="big-score-range">No score yet</p>
         <p className="text-note">No work has been recorded for you up to week {week}.</p>
       </section>
     );
   }
   return (
-    <section aria-labelledby="band-heading" className="card stack">
-      <h2 id="band-heading">Your band as of week {week}</h2>
-      <p className="big-band">{band.label}</p>
+    <section aria-labelledby="score-range-heading" className="card stack">
+      <h2 id="score-range-heading">Your score range as of week {week}</h2>
+      <p className="big-score-range">{scoreRange.label}</p>
       {gap && (
         <p>
-          {gap.points} points to {gap.nextBand}
+          {gap.points} points to {gap.nextScoreRange}
         </p>
       )}
       {movement && <p>Movement since last week: {movement}</p>}
@@ -87,12 +87,12 @@ function Summary({ progress }: { progress: StudentProgress }) {
   );
 }
 
-/** The end-of-term band range as text, with its caption, or the reason there is none yet. */
+/** The end-of-term score range forecast as text, with its caption, or the reason there is none yet. */
 function Forecast({ progress }: { progress: StudentProgress }) {
   const { forecast, week } = progress;
   return (
     <section aria-labelledby="forecast-heading" className="card stack">
-      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final band" : "Where you may finish this term"}</h2>
+      <h2 id="forecast-heading">{forecast.state === "final" ? "Your final score range" : "Where you may finish this term"}</h2>
       {forecast.label ? (
         <p className="forecast-range">{forecast.label}</p>
       ) : (
@@ -127,7 +127,7 @@ export function MyProgress() {
   });
   const distribution = useQuery({
     queryKey: ["distribution", classId, week],
-    queryFn: ({ signal }) => getBandDistribution(classId, week, signal),
+    queryFn: ({ signal }) => getScoreRangeDistribution(classId, week, signal),
     enabled: ready,
     retry: false,
   });
@@ -167,7 +167,7 @@ export function MyProgress() {
           )}
           {progress.data && (
             <details className="breakdown-box">
-              <summary>How your band is worked out</summary>
+              <summary>How your score range is worked out</summary>
               <div className="stack">
                 <BreakdownTable title={`Week ${progress.data.week}`} view={progress.data.breakdown.week} />
                 <BreakdownTable title={`Term to date, weeks 1 to ${progress.data.week}`} view={progress.data.breakdown.termToDate} />
@@ -181,11 +181,11 @@ export function MyProgress() {
           <section aria-labelledby="dist-heading" className="stack">
             <h2 id="dist-heading">Your class as of week {week}</h2>
             {distribution.data ? (
-              <BandCounts distribution={distribution.data} />
+              <ScoreRangeCounts distribution={distribution.data} />
             ) : (
               <Loading />
             )}
-            <p className="text-note">Counts only. No names, scores or bands of other students are shown.</p>
+            <p className="text-note">Counts only. No names, scores, or score ranges of other students are shown.</p>
           </section>
         </>
       )}

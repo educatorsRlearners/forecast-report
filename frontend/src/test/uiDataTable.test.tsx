@@ -62,6 +62,14 @@ describe("DataTable", () => {
     expect(await axeViolations()).toEqual([]);
   });
 
+  it("puts a column's className on its header and every cell", () => {
+    const classed: Column<Row>[] = [columns[0], { ...columns[1], className: "status-column" }];
+    render(<DataTable caption="Students" columns={classed} rows={rows} getRowId={(r) => r.id} emptyText="x" />);
+    expect(screen.getByRole("columnheader", { name: "Status" })).toHaveClass("status-column");
+    expect(screen.getAllByRole("cell").filter((c) => c.classList.contains("status-column"))).toHaveLength(2);
+    expect(screen.getByRole("columnheader", { name: "Name" })).not.toHaveAttribute("class");
+  });
+
   it("scrolls inside a labelled, focusable region", () => {
     render(<DataTable caption="Students" columns={columns} rows={rows} getRowId={(r) => r.id} emptyText="x" />);
     const region = screen.getByRole("region", { name: "Students" });

@@ -42,7 +42,7 @@ def test_score_weeks_and_hours_boundaries():
     assert s.classify("on_track_to_pass", 60, 60) == "could_help"
     assert s.classify("on_track_to_pass", 69.9, 60) == "could_help"
     assert s.classify("on_track_to_pass", 70, 60) == "on_track"
-    assert s.classify("on_track_to_pass", 71.9, 62) == "could_help"  # the pass mark moves with the bands
+    assert s.classify("on_track_to_pass", 71.9, 62) == "could_help"  # the pass mark moves with the score ranges
     assert [band_of("steady_progress", n) for n in (1, 2, 3)] == ["on_track", "could_help", "needs_support"]
     assert [band_of("records_complete", n) for n in (0, 1, 2)] == ["on_track", "could_help", "needs_support"]
     assert [band_of("manageable_workload", h) for h in (49.5, 50, 59.5, 60)] == [
@@ -85,7 +85,7 @@ def factor(band):
     return s.Factor("x", "X", "y", band, s.CODES[band], 1, "%", None)
 
 
-@pytest.mark.parametrize("bands,level", [
+@pytest.mark.parametrize("factor_bands,level", [
     ([], "on_track"),
     (["could_help"], "on_track"),
     (["could_help", "could_help"], "check_in"),
@@ -97,8 +97,8 @@ def factor(band):
     (["not_reported"] * 3, "on_track"),
     (["needs_support", "not_reported", "not_reported"], "check_in"),
 ])
-def test_levels(bands, level):
-    assert s.level_of([factor(b) for b in bands]) == level
+def test_levels(factor_bands, level):
+    assert s.level_of([factor(b) for b in factor_bands]) == level
 
 
 def focus(d, week=11, pass_mark=60, entry_weeks=None):

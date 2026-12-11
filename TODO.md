@@ -49,6 +49,6 @@ All of these were checked by hand on 2026-12-08.
 
 - [ ] Advisor screens and advisor-scoped evaluation counts (#145, #147).
 - [ ] Resource catalogue editor and referral form for advisors (#146).
-- [ ] Instructor settings screen (#153) and band boundary editor (#139).
+- [ ] Instructor settings screen (#153) and score range boundary editor (#139).
 - [x] Rename the Render services from league-table to forecast-report (#162).
 - [ ] Final docs pass and new screenshot (#161).
