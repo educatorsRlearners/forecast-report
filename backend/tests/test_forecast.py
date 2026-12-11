@@ -1,9 +1,9 @@
-"""Forecast tests (spec 4.4, issue #128). Default bands 90/80/70/60 unless stated.
+"""Forecast tests (spec 4.4, issue #128). Default score ranges 90/80/70/60 unless stated.
 
 Conventions: x = week number; OLS over the last 6 scored weeks; slope clamped to +-5 and re-anchored at
 the window mean; projected weeks clipped to 0-100; projected = (sum actual + sum projected) /
 (scored + remaining); SD is the population SD of all scores so far; margin = max(3, SD * remaining / 16);
-interval clipped to 0-100 and not rounded before the band lookup.
+interval clipped to 0-100 and not rounded before the score range lookup.
 """
 
 import json
@@ -13,35 +13,35 @@ import pytest
 
 import app.service as service
 from app.forecast import Forecast, SimpleProjection
-from app.scoring import DEFAULT_BANDS
+from app.scoring import DEFAULT_SCORE_RANGES
 from app.service import FORECAST_CAPTION, forecast_view
 from conftest import _client
 
-BANDS = DEFAULT_BANDS
+SCORE_RANGES = DEFAULT_SCORE_RANGES
 
 
-def run(scores, week=None, bands=BANDS):
+def run(scores, week=None, score_ranges=SCORE_RANGES):
     d = scores if isinstance(scores, dict) else {i + 1: v for i, v in enumerate(scores)}
-    return SimpleProjection().forecast(d, week or max(d), bands)
+    return SimpleProjection().forecast(d, week or max(d), score_ranges)
 
 
-def view(scores, week=None, bands=BANDS):
+def view(scores, week=None, score_ranges=SCORE_RANGES):
     d = scores if isinstance(scores, dict) else {i + 1: v for i, v in enumerate(scores)}
     weekly = {w: {"score": s} for w, s in d.items()}
-    return forecast_view(weekly, week or max(d), bands, {"label": "x"})
+    return forecast_view(weekly, week or max(d), score_ranges, {"label": "x"})
 
 
-def test_flat_one_band():
+def test_flat_one_score_range():
     # Slope 0, projected 85, SD 0, margin 3, interval [82, 88].
     f = run([85] * 6)
     assert (f.slope, f.projected, f.margin, f.lower, f.upper) == (0, 85, 3, 82, 88)
     assert view([85] * 6)["label"] == "80-89 likely"
 
 
-def test_rising_one_band_after_the_projection_reaches_the_top():
+def test_rising_one_score_range_after_the_projection_reaches_the_top():
     # Weeks 1-6 = 80..90. Slope 2 through (3.5, 85): week 7 = 85 + 2 * 3.5 = 92, then 94, 96, 98, 100;
     # weeks 12-16 clip to 100. Projected = (510 + 480 + 500) / 16 = 93.125. SD 3.416, margin
-    # max(3, 3.416 * 10 / 16 = 2.135) = 3, interval [90.125, 96.125]: only the top band.
+    # max(3, 3.416 * 10 / 16 = 2.135) = 3, interval [90.125, 96.125]: only the top score range.
     # (The issue's hand calculation used 91..99 for weeks 7-11, which is one point low per week.)
     f = run([80, 82, 84, 86, 88, 90])
     assert f.slope == pytest.approx(2)
@@ -51,7 +51,7 @@ def test_rising_one_band_after_the_projection_reaches_the_top():
     assert view([80, 82, 84, 86, 88, 90])["label"] == "90-100 likely"
 
 
-def test_two_bands_wording_is_one_range():
+def test_two_score_ranges_wording_is_one_range():
     # Weeks 1-6 = 77..87 (sum 492); slope 2 through (3.5, 82): weeks 7-12 = 89, 91, 93, 95, 97, 99 (564),
     # weeks 13-16 clip to 100 (400). Projected = (492 + 564 + 400) / 16 = 91.0, margin 3, interval [88, 94]
     # touches 80-89 and 90-100.
@@ -61,10 +61,10 @@ def test_two_bands_wording_is_one_range():
     assert view(scores)["label"] == "80-100 likely"
 
 
-def test_slope_clamp_gives_three_bands():
+def test_slope_clamp_gives_three_score_ranges():
     # Slope 10 clamps to 5 through (3.5, 75): week 7 = 92.5, week 8 = 97.5, weeks 9-16 clip to 100.
     # Projected = (450 + 990) / 16 = 90.0 (unclamped would be 90.625). SD 17.078, margin 10.674,
-    # interval [79.33, 100.67 -> 100]: three bands, one range.
+    # interval [79.33, 100.67 -> 100]: three score ranges, one forecast range.
     scores = [50, 60, 70, 80, 90, 100]
     f = run(scores)
     assert f.slope == 5
@@ -85,7 +85,7 @@ def test_fit_window_is_the_last_six_scored_weeks():
     assert view(scores)["label"] == "60-79 likely"
 
 
-def test_top_clip_one_band():
+def test_top_clip_one_score_range():
     f = run([100] * 6)
     assert (f.projected, f.lower, f.upper) == (100, 97, 100)
     assert view([100] * 6)["label"] == "90-100 likely"
@@ -129,25 +129,25 @@ def test_a_student_who_started_in_week_1_gets_a_forecast_from_week_3():
 
 
 @pytest.mark.parametrize(("flat", "touches_top"), [(87.0, True), (86.99, False)])
-def test_an_interval_ending_exactly_on_a_boundary_touches_that_band(flat, touches_top):
+def test_an_interval_ending_exactly_on_a_boundary_touches_that_score_range(flat, touches_top):
     # Flat scores give margin 3: 87 -> [84, 90] touches 90-100; 86.99 -> [83.99, 89.99] does not.
-    assert (run([flat] * 6).high_band == 4) is touches_top
+    assert (run([flat] * 6).high_score_range == 4) is touches_top
 
 
-def test_labels_follow_the_class_bands():
-    bands = [{"lower": 0, "upper": 49}, {"lower": 50, "upper": 69}, {"lower": 70, "upper": 84},
+def test_labels_follow_the_class_score_ranges():
+    score_ranges = [{"lower": 0, "upper": 49}, {"lower": 50, "upper": 69}, {"lower": 70, "upper": 84},
              {"lower": 85, "upper": 100}]
-    assert view([77] * 6, bands=bands)["label"] == "70-84 likely"  # interval [74, 80]
-    assert view([84] * 6, bands=bands)["label"] == "70-100 likely"  # interval [81, 87]
+    assert view([77] * 6, score_ranges=score_ranges)["label"] == "70-84 likely"  # interval [74, 80]
+    assert view([84] * 6, score_ranges=score_ranges)["label"] == "70-100 likely"  # interval [81, 87]
 
 
-def test_week_16_shows_the_final_band_and_no_caption():
-    v = forecast_view({w: {"score": 87.3} for w in range(1, 13)}, 16, BANDS, {"label": "80-89"})
-    assert v == {"state": "final", "label": "Final band: 80-89", "message": None, "caption": None}
+def test_week_16_shows_the_final_score_range_and_no_caption():
+    v = forecast_view({w: {"score": 87.3} for w in range(1, 13)}, 16, SCORE_RANGES, {"label": "80-89"})
+    assert v == {"state": "final", "label": "Final score range: 80-89", "message": None, "caption": None}
 
 
 def test_week_16_with_no_score_is_unavailable():
-    v = forecast_view({}, 16, BANDS, None)
+    v = forecast_view({}, 16, SCORE_RANGES, None)
     assert v == {"state": "unavailable", "label": None, "message": "Forecast available after 3 more weeks of scores",
                  "caption": None}
 
@@ -183,7 +183,7 @@ def test_seed_forecasts_match_hand_calculations(app, instructor, class_id, stude
     snap = app.state.ctx.service.snapshot(class_id)
     student_obj = next(s for s in snap.students if s.id == student)
     weekly = service.weekly_results(snap, student_obj, week)
-    f = SimpleProjection().forecast({w: r["score"] for w, r in weekly.items()}, week, BANDS)
+    f = SimpleProjection().forecast({w: r["score"] for w, r in weekly.items()}, week, SCORE_RANGES)
     assert f.slope == pytest.approx(slope, abs=6e-3 if abs(slope) < 5 else 0)
     assert f.projected == pytest.approx(projected, abs=6e-3)
     assert f.margin == pytest.approx(margin, abs=6e-3)
@@ -199,9 +199,9 @@ def test_c1_s24_has_too_few_scored_weeks_at_week_5(instructor):
                  "caption": None}
 
 
-def test_a_student_with_no_score_sees_no_band_and_the_unavailable_message(instructor):
+def test_a_student_with_no_score_sees_no_score_range_and_the_unavailable_message(instructor):
     p = progress(instructor, "s24", 3)
-    assert p["band"] is None
+    assert p["scoreRange"] is None
     assert p["forecast"]["message"] == "Forecast available after 3 more weeks of scores"
 
 
@@ -213,9 +213,9 @@ def test_available_forecast_carries_the_exact_caption(ada):
     assert FORECAST_CAPTION.startswith("A projection from your scores so far this term")
 
 
-def test_week_16_is_the_final_band(ada):
+def test_week_16_is_the_final_score_range(ada):
     p = progress(ada, "s01", 16)
-    assert p["forecast"] == {"state": "final", "label": f"Final band: {p['band']['label']}", "message": None,
+    assert p["forecast"] == {"state": "final", "label": f"Final score range: {p['scoreRange']['label']}", "message": None,
                              "caption": None}
 
 
@@ -224,18 +224,18 @@ def test_the_selected_week_changes_the_forecast(instructor):
     assert len(labels) > 1
 
 
-def test_new_band_boundaries_change_the_labels_without_a_restart(instructor):
+def test_new_score_range_boundaries_change_the_labels_without_a_restart(instructor):
     before = progress(instructor, "s03", 11)["forecast"]["label"]
     assert before == "60-69 likely"
     new = [{"lower": 0, "upper": 49}, {"lower": 50, "upper": 79}, {"lower": 80, "upper": 100}]
-    assert instructor.put("/classes/c1/settings", json={"bands": new}).status_code == 200
+    assert instructor.put("/classes/c1/settings", json={"scoreRanges": new}).status_code == 200
     assert progress(instructor, "s03", 11)["forecast"]["label"] == "50-79 likely"
 
 
 def test_a_fake_forecaster_is_used_by_the_service(instructor, monkeypatch):
     class Fake:
-        def forecast(self, weekly_scores, week, bands):
-            return Forecast(low_band=0, high_band=len(bands) - 1)
+        def forecast(self, weekly_scores, week, score_ranges):
+            return Forecast(low_score_range=0, high_score_range=len(score_ranges) - 1)
 
     monkeypatch.setattr(service, "FORECASTER", Fake())
     f = progress(instructor, "s01", 8)["forecast"]
@@ -257,13 +257,13 @@ def test_no_number_or_grade_word_leaves_the_api(app):
 
 def test_distribution_has_no_forecast(ada, instructor):
     for client in (ada, instructor):
-        body = client.get("/classes/c1/distribution/bands", params={"week": 11}).json()
+        body = client.get("/classes/c1/distribution/score-ranges", params={"week": 11}).json()
         assert "forecast" not in json.dumps(body).lower()
 
 
 def test_every_students_responses_hold_only_their_own_forecast(app):
     # For every seed student, their /progress forecast equals what the instructor sees for that student,
-    # and no response from /progress or /distribution/bands carries any other student's id.
+    # and no response from /progress or /distribution/score-ranges carries any other student's id.
     instructor = _client(app, "i1")
     for class_id in ("c1", "c2"):
         for s in app.state.ctx.db.list_students(class_id):
@@ -271,7 +271,7 @@ def test_every_students_responses_hold_only_their_own_forecast(app):
             for week in (3, 11, 16):
                 own = progress(me, s.id, week, class_id)
                 assert own["forecast"] == progress(instructor, s.id, week, class_id)["forecast"]
-                dist = me.get(f"/classes/{class_id}/distribution/bands", params={"week": week}).text
+                dist = me.get(f"/classes/{class_id}/distribution/score-ranges", params={"week": week}).text
                 assert "forecast" not in dist
                 text = json.dumps(own) + dist
                 for other in app.state.ctx.db.list_students(class_id):

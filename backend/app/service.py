@@ -156,7 +156,8 @@ def forecast_view(weekly: dict[int, dict], week: int, score_ranges: list[dict], 
     """The forecast as the student sees it: a score range or a message, never a number.
     In the last week it is replaced by the final term-to-date score range."""
     if week >= TERM_WEEKS and term_score_range is not None:
-        return {"state": "final", "label": f"Final score range: {term_score_range['label']}", "message": None, "caption": None}
+        label = f"Final score range: {term_score_range['label']}"
+        return {"state": "final", "label": label, "message": None, "caption": None}
     scores = {w: r["score"] for w, r in weekly.items() if r["score"] is not None and w <= week}
     result = FORECASTER.forecast(scores, week, score_ranges)
     if result.low_score_range is None or result.high_score_range is None:

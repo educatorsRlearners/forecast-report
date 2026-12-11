@@ -14,7 +14,12 @@ from app.models import (
     LoginOptions,
     Me,
 )
-from app.scoring import DEFAULT_SCORE_RANGES, InvalidScoreRanges, normalise_weights, validate_score_ranges
+from app.scoring import (
+    DEFAULT_SCORE_RANGES,
+    InvalidScoreRanges,
+    normalise_weights,
+    validate_score_ranges,
+)
 from app.service import latest_complete_week_id
 
 router = APIRouter(tags=["classes"])

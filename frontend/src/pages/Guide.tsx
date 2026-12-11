@@ -71,12 +71,12 @@ function ownValues(settings?: CommitmentSettings, commitments?: Commitments, pro
     }
   }
   if (progress?.forecast.state === "final") {
-    // The term is over: one card with the final band, which the backend takes from the band label.
-    put(values, "finalBand", progress.band?.label);
+    // The term is over: one card with the final score range, taken from the backend's score range label.
+    put(values, "finalScoreRange", progress.scoreRange?.label);
   } else if (progress) {
-    put(values, "band", progress.band?.label);
+    put(values, "scoreRange", progress.scoreRange?.label);
     put(values, "gapPoints", progress.gap?.points);
-    put(values, "nextBand", progress.gap?.nextBand);
+    put(values, "nextScoreRange", progress.gap?.nextScoreRange);
     const { label, message } = progress.forecast;
     put(values, "forecast", label);
     if (!label) put(values, "forecastMessage", message);

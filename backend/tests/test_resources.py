@@ -225,7 +225,7 @@ def test_show_focus_switch_roles_validation_and_log(app, instructor, ada):
     assert ada.patch("/classes/c1/settings", json={"show_focus": True}).status_code == 403
     assert ada.get("/classes/c1/settings").status_code == 403
     assert _client(app, "instructor-i2").patch("/classes/c1/settings", json={"show_focus": True}).status_code == 403
-    assert instructor.patch("/classes/c1/settings", json={"show_focus": True, "bands": []}).status_code == 422
+    assert instructor.patch("/classes/c1/settings", json={"show_focus": True, "scoreRanges": []}).status_code == 422
     assert instructor.patch("/classes/c1/settings", json={"show_focus": "maybe"}).status_code == 422
     assert set_focus(instructor, True) == {"show_focus": True}
     assert instructor.get("/classes/c2/settings").json() == {"show_focus": False}  # per class

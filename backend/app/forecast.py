@@ -27,7 +27,8 @@ MIN_MARGIN = 3.0
 
 @dataclass(frozen=True)
 class Forecast:
-    """`low_score_range` and `high_score_range` index the class's score ranges; both are None when unavailable.
+    """`low_score_range` and `high_score_range` index the class's score ranges; both are None
+    when unavailable.
     The numbers are internal: they never leave the service."""
 
     low_score_range: int | None = None
@@ -79,5 +80,6 @@ class SimpleProjection:
         sd = math.sqrt(sum((s - mean) ** 2 for s in scores) / len(scores))
         margin = max(MIN_MARGIN, sd * remaining / TERM_WEEKS)
         lower, upper = _clip(projected - margin), _clip(projected + margin)
-        return Forecast(low_score_range=score_range_index(score_ranges, lower), high_score_range=score_range_index(score_ranges, upper),
+        return Forecast(low_score_range=score_range_index(score_ranges, lower),
+                        high_score_range=score_range_index(score_ranges, upper),
                         projected=projected, slope=slope, margin=margin, lower=lower, upper=upper)

@@ -42,7 +42,7 @@ def test_score_weeks_and_hours_boundaries():
     assert s.classify("on_track_to_pass", 60, 60) == "could_help"
     assert s.classify("on_track_to_pass", 69.9, 60) == "could_help"
     assert s.classify("on_track_to_pass", 70, 60) == "on_track"
-    assert s.classify("on_track_to_pass", 71.9, 62) == "could_help"  # the pass mark moves with the bands
+    assert s.classify("on_track_to_pass", 71.9, 62) == "could_help"  # the pass mark moves with the score ranges
     assert [band_of("steady_progress", n) for n in (1, 2, 3)] == ["on_track", "could_help", "needs_support"]
     assert [band_of("records_complete", n) for n in (0, 1, 2)] == ["on_track", "could_help", "needs_support"]
     assert [band_of("manageable_workload", h) for h in (49.5, 50, 59.5, 60)] == [

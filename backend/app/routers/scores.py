@@ -7,7 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.auth import Caller, get_caller
 from app.deps import get_ctx, need_class, student_class_ids
 from app.models import ScoreRangeDistribution, StudentProgress
-from app.service import score_range_distribution, evaluation_week_number, student_progress
+from app.service import (
+    evaluation_week_number,
+    score_range_distribution,
+    student_progress,
+)
 
 router = APIRouter(tags=["scores"])
 

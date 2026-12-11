@@ -178,21 +178,23 @@ class InvalidScoreRanges(ValueError):
 def validate_score_ranges(score_ranges: list[dict]) -> list[dict]:
     """Return the score ranges as plain {lower, upper} ints, or raise InvalidScoreRanges."""
     if not MIN_SCORE_RANGES <= len(score_ranges) <= MAX_SCORE_RANGES:
-        raise InvalidScoreRanges(f"Use between {MIN_SCORE_RANGES} and {MAX_SCORE_RANGES} score ranges (got {len(score_ranges)}).")
+        raise InvalidScoreRanges(
+            f"Use between {MIN_SCORE_RANGES} and {MAX_SCORE_RANGES} score ranges (got {len(score_ranges)}).")
     out = [{"lower": b["lower"], "upper": b["upper"]} for b in score_ranges]
     for i, b in enumerate(out):
         if b["lower"] > b["upper"] or (i > 0 and b["lower"] <= out[i - 1]["lower"]):
-            raise InvalidScoreRanges("Score ranges must be strictly increasing, lowest first, and each score range's lower "
-                               "boundary must not be above its upper boundary.")
+            raise InvalidScoreRanges("Score ranges must be strictly increasing, lowest first, and each score "
+                                     "range's lower boundary must not be above its upper boundary.")
     for prev, score_range in pairwise(out):
         if score_range["lower"] > prev["upper"] + 1:
             raise InvalidScoreRanges(f"There is a gap between {prev['upper']} and {score_range['lower']}: "
-                               "each score range must start one point above the one before it.")
+                                     "each score range must start one point above the one before it.")
         if score_range["lower"] <= prev["upper"]:
             raise InvalidScoreRanges(f"The score ranges overlap at {score_range['lower']}: "
-                               "each score range must start one point above the one before it.")
+                                     "each score range must start one point above the one before it.")
     if out[0]["lower"] != 0 or out[-1]["upper"] != 100:
-        raise InvalidScoreRanges("The score ranges must cover 0 to 100: the lowest starts at 0 and the highest ends at 100.")
+        raise InvalidScoreRanges(
+            "The score ranges must cover 0 to 100: the lowest starts at 0 and the highest ends at 100.")
     return out
 
 
@@ -220,7 +222,8 @@ def score_range_view(score_ranges: list[dict], score: float | None) -> dict | No
     i = score_range_index(score_ranges, score)
     if i is None:
         return None
-    return {"label": score_range_label(score_ranges[i]), "lower": score_ranges[i]["lower"], "upper": score_ranges[i]["upper"]}
+    score_range = score_ranges[i]
+    return {"label": score_range_label(score_range), "lower": score_range["lower"], "upper": score_range["upper"]}
 
 
 def term_to_date_score(weekly: dict[int, dict], up_to_week: int) -> float | None:

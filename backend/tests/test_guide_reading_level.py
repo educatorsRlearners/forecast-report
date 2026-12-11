@@ -18,18 +18,19 @@ SENTENCE_LIMIT = 25
 
 SAMPLES = {
     "credits": "3", "ratio": "2", "hours": "6", "totalCredits": "16", "totalHours": "32",
-    "week": "12", "weekHours": "54.5", "band": "80-89", "gapPoints": "5.2", "nextBand": "90-100",
-    "forecast": "70-89 likely", "finalBand": "80-89", "forecastMessage": "Forecast available after 3 more weeks of scores",
+    "week": "12", "weekHours": "54.5", "scoreRange": "80-89", "gapPoints": "5.2", "nextScoreRange": "90-100",
+    "forecast": "70-89 likely", "finalScoreRange": "80-89", "forecastMessage": "Forecast available after 3 more weeks of scores",
 }
 
 # The states a student can see, as the values the Guide knows in each (Guide.tsx, ownValues). The
 # commitments flags hold no text; they only pick the Planning a week card.
-DURING_TERM = {"credits", "ratio", "hours", "totalCredits", "totalHours", "week", "weekHours", "band", "gapPoints", "nextBand", "forecast"}
+DURING_TERM = {"credits", "ratio", "hours", "totalCredits", "totalHours", "week", "weekHours", "scoreRange", "gapPoints",
+               "nextScoreRange", "forecast"}
 STATES = {
     "numbers": DURING_TERM,
     "examples": set(),
-    "term over": DURING_TERM - {"band", "gapPoints", "nextBand", "forecast"} | {"finalBand"},
-    "no commitments": {"noCommitments", "band", "forecastMessage"},
+    "term over": DURING_TERM - {"scoreRange", "gapPoints", "nextScoreRange", "forecast"} | {"finalScoreRange"},
+    "no commitments": {"noCommitments", "scoreRange", "forecastMessage"},
     "pending": {"commitmentsPending"},
     "rejected": {"commitmentsRejected"},
 }

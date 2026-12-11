@@ -23,12 +23,12 @@ def test_hand_calculated_rows_c1(instructor):
     by_id = rows(instructor)
     assert len(by_id) == 24
     dara = by_id["s04"]
-    assert (dara["displayName"], dara["score"], dara["band"]["label"]) == ("Dara Whitfield", 75.1, "70-79")
+    assert (dara["displayName"], dara["score"], dara["scoreRange"]["label"]) == ("Dara Whitfield", 75.1, "70-79")
     assert dara["level"] == {"key": "support_recommended", "label": "Support recommended", "code": "-"}
     assert dara["focusArea"]["label"] == "Work handed in"
     assert dara["workload"] == {"hours": None, "band": "not_reported"} and dara["approval"] == "rejected"
     jonas = by_id["s10"]
-    assert (jonas["score"], jonas["band"]["label"], jonas["level"]["label"]) == (55.8, "0-59", "Priority support")
+    assert (jonas["score"], jonas["scoreRange"]["label"], jonas["level"]["label"]) == (55.8, "0-59", "Priority support")
     assert jonas["level"]["code"] == "- -" and jonas["focusArea"]["label"] == "Steady progress"
     ben = by_id["s02"]
     assert (ben["score"], ben["level"]["label"], ben["focusArea"]["label"]) == (87.6, "Support recommended",
