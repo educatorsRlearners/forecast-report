@@ -48,7 +48,7 @@ const backTo = (classId: string, week: number) => `${ROUTES.instructorClass}?cla
 const columnsFor = (classId: string, week: number): Column<ClassViewRow>[] => [
   { id: "name", header: "Student", isRowHeader: true, sortable: true, cell: (r) => <StudentLink studentId={r.studentId} name={r.displayName} classId={classId} week={week} back={backTo(classId, week)} /> },
   { id: "score", header: "Score", sortable: true, cell: (r) => (r.score === null || r.score === undefined ? "No score yet" : r.score.toFixed(1)) },
-  { id: "scoreRange", header: "Score range", sortable: true, cell: (r) => r.scoreRange?.label ?? "No score yet" },
+  { id: "scoreRange", header: "Score range", sortable: true, className: "score-range-column", cell: (r) => r.scoreRange?.label ?? "No score yet" },
   // A no-break space keeps "score range" on one line when the movement text wraps ("same / score range").
   { id: "movement", header: "Movement", cell: (r) => <span className="movement-text">{r.movement?.replace(/score range/g, "score\u00a0range") ?? "None"}</span> },
   { id: "forecast", header: "Forecast", cell: (r) => r.forecast.label ?? r.forecast.message ?? "None" },
