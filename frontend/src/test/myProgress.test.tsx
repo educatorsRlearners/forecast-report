@@ -8,7 +8,7 @@ const CAPTION =
   "A projection from your scores so far this term, assuming things carry on as they are. It is not a prediction about you, and it changes as you go.";
 const AVAILABLE = { state: "available", label: "80-100 likely", message: null, caption: CAPTION };
 const UNAVAILABLE = { state: "unavailable", label: null, message: "Forecast available after 2 more weeks of scores", caption: null };
-const FINAL = { state: "final", label: "Final band: 80-89", message: null, caption: null };
+const FINAL = { state: "final", label: "Final score range: 80-89", message: null, caption: null };
 
 const part = (key: string, label: string, over: object = {}) => ({
   key, label, earned: 4, possible: 5, weight: 25, effectiveWeight: 25, points: 20, missing: false, ...over,
@@ -17,13 +17,13 @@ const part = (key: string, label: string, over: object = {}) => ({
 function progress(week: number, over: object = {}) {
   return {
     classId: "c1", studentId: "s01", week, score: 84.8,
-    band: { label: "80-89", lower: 80, upper: 89 },
-    gap: { points: 5.2, nextBand: "90-100" },
-    movement: "up one band",
+    scoreRange: { label: "80-89", lower: 80, upper: 89 },
+    gap: { points: 5.2, nextScoreRange: "90-100" },
+    movement: "up one score range",
     forecast: AVAILABLE,
     breakdown: {
       week: {
-        score: 84.8, band: { label: "80-89", lower: 80, upper: 89 },
+        score: 84.8, scoreRange: { label: "80-89", lower: 80, upper: 89 },
         parts: [
           part("homework", "Homework", { weight: 50, effectiveWeight: 62.5, points: 50 }),
           part("project", "Project scores", { earned: null, possible: null, weight: 30, effectiveWeight: 0, points: 0, missing: true }),
@@ -31,7 +31,7 @@ function progress(week: number, over: object = {}) {
         ],
       },
       termToDate: {
-        score: 84.8, band: { label: "80-89", lower: 80, upper: 89 },
+        score: 84.8, scoreRange: { label: "80-89", lower: 80, upper: 89 },
         parts: [part("homework", "Homework", { points: 84.8, effectiveWeight: 100 })],
       },
     },
@@ -41,12 +41,12 @@ function progress(week: number, over: object = {}) {
 
 const distribution = (week: number, over: object = {}) => ({
   classId: "c1", week, noScore: 1,
-  bands: [
+  scoreRanges: [
     { label: "90-100", lower: 90, upper: 100, count: 3 },
     { label: "80-89", lower: 80, upper: 89, count: 6 },
     { label: "0-79", lower: 0, upper: 79, count: 1 },
   ],
-  yourBand: "80-89", ...over,
+  yourScoreRange: "80-89", ...over,
 });
 
 const requested: string[] = [];
@@ -56,7 +56,7 @@ function serve(handlers: { progress?: (week: number) => Response; distribution?:
     requested.push(url.pathname + url.search);
     const week = Number(url.searchParams.get("week"));
     if (url.pathname.endsWith("/progress")) return (handlers.progress ?? ((w) => json(progress(w))))(week);
-    if (url.pathname.endsWith("/distribution/bands")) return (handlers.distribution ?? ((w) => json(distribution(w))))(week);
+    if (url.pathname.endsWith("/distribution/score-ranges")) return (handlers.distribution ?? ((w) => json(distribution(w))))(week);
     return undefined;
   });
 }
@@ -68,44 +68,45 @@ function pageText() {
 }
 
 describe("My progress", () => {
-  it("shows the band range, gap, movement and as-of week for the default week", async () => {
+  it("shows the score range, gap, movement and as-of week for the default week", async () => {
     serve();
     renderApp("/app/student", { token: "s01" });
     expect(await screen.findByRole("heading", { level: 1, name: "My progress" })).toBeInTheDocument();
-    expect(await screen.findByText("80-89", { selector: ".big-band" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Your band as of week 12" })).toBeInTheDocument();
+    expect(await screen.findByText("80-89", { selector: ".big-score-range" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Your score range as of week 12" })).toBeInTheDocument();
     expect(screen.getByText("5.2 points to 90-100")).toBeInTheDocument();
-    expect(screen.getByText("Movement since last week: up one band")).toBeInTheDocument();
+    expect(screen.getByText("Movement since last week: up one score range")).toBeInTheDocument();
     expect(screen.getByLabelText("Week")).toHaveValue("12"); // latestCompleteWeekId is w12
     assertNoBannedWords(pageText());
     expect(pageText()).not.toMatch(/\b[A-F][+-]?\s+(grade|band)\b/);
+    expect(pageText()).not.toMatch(/\bbands?\b/i); // #245: the grade-style word is "score range"
   });
 
   it("offers weeks 1 to 16 and a change of week updates every part", async () => {
     const user = userEvent.setup();
     serve({
       progress: (w) =>
-        json(w === 3 ? progress(3, { band: { label: "70-79", lower: 70, upper: 79 }, gap: { points: 1.5, nextBand: "80-89" }, movement: "same band" }) : progress(w)),
-      distribution: (w) => json(distribution(w, w === 3 ? { yourBand: "0-79" } : {})),
+        json(w === 3 ? progress(3, { scoreRange: { label: "70-79", lower: 70, upper: 79 }, gap: { points: 1.5, nextScoreRange: "80-89" }, movement: "same score range" }) : progress(w)),
+      distribution: (w) => json(distribution(w, w === 3 ? { yourScoreRange: "0-79" } : {})),
     });
     renderApp("/app/student", { token: "s01" });
-    await screen.findByText("80-89", { selector: ".big-band" });
+    await screen.findByText("80-89", { selector: ".big-score-range" });
     const select = screen.getByLabelText("Week");
     expect(within(select).getAllByRole("option")).toHaveLength(16);
     await user.selectOptions(select, "3");
-    expect(await screen.findByText("70-79", { selector: ".big-band" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Your band as of week 3" })).toBeInTheDocument();
+    expect(await screen.findByText("70-79", { selector: ".big-score-range" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Your score range as of week 3" })).toBeInTheDocument();
     expect(screen.getByText("1.5 points to 80-89")).toBeInTheDocument();
-    expect(screen.getByText("Movement since last week: same band")).toBeInTheDocument();
+    expect(screen.getByText("Movement since last week: same score range")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Your class as of week 3" })).toBeInTheDocument();
     expect(requested.some((r) => r.includes("/progress?week=3"))).toBe(true);
-    expect(requested.some((r) => r.includes("/distribution/bands?week=3"))).toBe(true);
+    expect(requested.some((r) => r.includes("/distribution/score-ranges?week=3"))).toBe(true);
   });
 
-  it("shows nothing for movement when there is none, and nothing for gap in the top band", async () => {
+  it("shows nothing for movement when there is none, and nothing for gap in the top score range", async () => {
     serve({ progress: (w) => json(progress(w, { movement: null, gap: null })) });
     renderApp("/app/student", { token: "s01" });
-    await screen.findByText("80-89", { selector: ".big-band" });
+    await screen.findByText("80-89", { selector: ".big-score-range" });
     expect(pageText()).not.toMatch(/Movement/);
     expect(pageText()).not.toMatch(/points to/);
   });
@@ -114,8 +115,8 @@ describe("My progress", () => {
     const user = userEvent.setup();
     serve();
     renderApp("/app/student", { token: "s01" });
-    await screen.findByText("80-89", { selector: ".big-band" });
-    const summary = screen.getByText("How your band is worked out");
+    await screen.findByText("80-89", { selector: ".big-score-range" });
+    const summary = screen.getByText("How your score range is worked out");
     expect(summary.closest("details")).not.toHaveAttribute("open");
     await user.click(summary);
     expect(summary.closest("details")).toHaveAttribute("open");
@@ -127,20 +128,20 @@ describe("My progress", () => {
       .slice(1, 4)
       .map((row) => Number(within(row).getAllByRole("cell").at(-1)?.textContent));
     expect(adds.reduce((a, b) => a + b, 0)).toBeCloseTo(84.8, 5);
-    expect(within(weekTable).getByRole("row", { name: /Score, in band 80-89/ })).toHaveTextContent("84.8");
+    expect(within(weekTable).getByRole("row", { name: /Score, in the 80-89 score range/ })).toHaveTextContent("84.8");
     expect(screen.getByRole("table", { name: "Term to date, weeks 1 to 12" })).toBeInTheDocument();
   });
 
-  it("shows counts like '6 students in 80-89', marks the student's own band in text, and counts no score", async () => {
+  it("shows counts like '6 students in 80-89', marks the student's own score range in text, and counts no score", async () => {
     serve();
     renderApp("/app/student", { token: "s01" });
     expect(await screen.findByText("6 students in 80-89")).toBeInTheDocument();
     expect(screen.getByText("3 students in 90-100")).toBeInTheDocument();
     expect(screen.getByText("1 student in 0-79")).toBeInTheDocument();
     const own = screen.getByText("6 students in 80-89").closest("li") as HTMLElement;
-    expect(within(own).getByText("Your band")).toBeInTheDocument();
-    expect(screen.getAllByText("Your band")).toHaveLength(1);
-    const none = screen.getByText("No score yet", { selector: ".band-label" }).closest("li") as HTMLElement;
+    expect(within(own).getByText("Your score range")).toBeInTheDocument();
+    expect(screen.getAllByText("Your score range")).toHaveLength(1);
+    const none = screen.getByText("No score yet", { selector: ".score-range-label" }).closest("li") as HTMLElement;
     expect(within(none).getByText("1 student")).toBeInTheDocument();
   });
 
@@ -160,7 +161,7 @@ describe("My progress", () => {
     assertNoBannedWords(pageText());
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("80-89", { selector: ".big-band" })).toBeInTheDocument();
+    expect(await screen.findByText("80-89", { selector: ".big-score-range" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -168,21 +169,21 @@ describe("My progress", () => {
     serve({
       progress: (w) =>
         json(progress(w, {
-          score: null, band: null, gap: null, movement: null,
+          score: null, scoreRange: null, gap: null, movement: null,
           breakdown: {
-            week: { score: null, band: null, parts: [part("homework", "Homework", { earned: null, possible: null, effectiveWeight: 0, points: 0, missing: true })] },
-            termToDate: { score: null, band: null, parts: [part("homework", "Homework", { earned: null, possible: null, effectiveWeight: 0, points: 0, missing: true })] },
+            week: { score: null, scoreRange: null, parts: [part("homework", "Homework", { earned: null, possible: null, effectiveWeight: 0, points: 0, missing: true })] },
+            termToDate: { score: null, scoreRange: null, parts: [part("homework", "Homework", { earned: null, possible: null, effectiveWeight: 0, points: 0, missing: true })] },
           },
         })),
-      distribution: (w) => json(distribution(w, { yourBand: null })),
+      distribution: (w) => json(distribution(w, { yourScoreRange: null })),
     });
     const user = userEvent.setup();
     renderApp("/app/student", { token: "s01" });
-    expect(await screen.findByText("No score yet", { selector: ".big-band" })).toBeInTheDocument();
+    expect(await screen.findByText("No score yet", { selector: ".big-score-range" })).toBeInTheDocument();
     expect(pageText()).not.toMatch(/points to/);
     expect(screen.getByText("6 students in 80-89")).toBeInTheDocument();
     expect(screen.getByText("You are here")).toBeInTheDocument();
-    await user.click(screen.getByText("How your band is worked out"));
+    await user.click(screen.getByText("How your score range is worked out"));
     expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0);
     expect(screen.getAllByText("No score yet").length).toBeGreaterThan(1);
     assertNoBannedWords(pageText());
@@ -194,7 +195,7 @@ describe("My progress", () => {
     expect(await screen.findByText("80-100 likely")).toBeInTheDocument();
     expect(screen.getByText(CAPTION)).toBeInTheDocument();
     expect(screen.getByText("As of week 12")).toBeInTheDocument();
-    const movement = screen.getByText("Movement since last week: up one band");
+    const movement = screen.getByText("Movement since last week: up one score range");
     const heading = screen.getByRole("heading", { level: 2, name: "Where you may finish this term" });
     expect(movement.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     assertNoBannedWords(pageText());
@@ -211,19 +212,19 @@ describe("My progress", () => {
   });
 
   it("shows the unavailable message for a student with no score", async () => {
-    serve({ progress: (w) => json(progress(w, { score: null, band: null, gap: null, movement: null, forecast: UNAVAILABLE })) });
+    serve({ progress: (w) => json(progress(w, { score: null, scoreRange: null, gap: null, movement: null, forecast: UNAVAILABLE })) });
     renderApp("/app/student", { token: "s01" });
-    expect(await screen.findByText("No score yet", { selector: ".big-band" })).toBeInTheDocument();
+    expect(await screen.findByText("No score yet", { selector: ".big-score-range" })).toBeInTheDocument();
     expect(screen.getByText("Forecast available after 2 more weeks of scores")).toBeInTheDocument();
   });
 
-  it("replaces the forecast with the final band in week 16, with no projection caption", async () => {
+  it("replaces the forecast with the final score range in week 16, with no projection caption", async () => {
     const user = userEvent.setup();
     serve({ progress: (w) => json(progress(w, w === 16 ? { forecast: FINAL } : {})) });
     renderApp("/app/student", { token: "s01" });
     await screen.findByText("80-100 likely");
     await user.selectOptions(screen.getByLabelText("Week"), "16");
-    expect(await screen.findByText("Final band: 80-89")).toBeInTheDocument();
+    expect(await screen.findByText("Final score range: 80-89")).toBeInTheDocument();
     expect(screen.queryByText(CAPTION)).not.toBeInTheDocument();
     expect(screen.queryByText(/likely/)).not.toBeInTheDocument();
   });
@@ -232,7 +233,7 @@ describe("My progress", () => {
     const user = userEvent.setup();
     serve();
     renderApp("/app/student", { token: "s01" });
-    await screen.findByText("80-89", { selector: ".big-band" });
+    await screen.findByText("80-89", { selector: ".big-score-range" });
     await user.tab(); // skip link
     await user.tab();
     expect(screen.getByRole("link", { name: "Home" })).toHaveFocus();
@@ -241,7 +242,7 @@ describe("My progress", () => {
     await user.tab();
     expect(screen.getByLabelText("Week")).toHaveFocus();
     await user.tab();
-    const summary = screen.getByText("How your band is worked out");
+    const summary = screen.getByText("How your score range is worked out");
     expect(summary).toHaveFocus();
     // Enter or Space on a focused <summary> toggles it natively; jsdom does not model that, the e2e spec does.
   });

@@ -5,7 +5,7 @@ import type { components } from "./schema";
 export type StudentProgress = components["schemas"]["StudentProgress"];
 export type ProgressBreakdown = components["schemas"]["ProgressBreakdown"];
 export type ProgressPart = components["schemas"]["ProgressPart"];
-export type BandDistribution = components["schemas"]["BandDistribution"];
+export type ScoreRangeDistribution = components["schemas"]["ScoreRangeDistribution"];
 export type Bootstrap = components["schemas"]["Bootstrap"];
 export type ClassSummary = components["schemas"]["Class"];
 
@@ -19,8 +19,8 @@ export const getBootstrap = (classId: string, signal?: AbortSignal) =>
 export const getProgress = (classId: string, studentId: string, week: number, signal?: AbortSignal) =>
   request<StudentProgress>(`/classes/${enc(classId)}/students/${enc(studentId)}/progress?week=${week}`, { signal });
 
-export const getBandDistribution = (classId: string, week: number, signal?: AbortSignal) =>
-  request<BandDistribution>(`/classes/${enc(classId)}/distribution/bands?week=${week}`, { signal });
+export const getScoreRangeDistribution = (classId: string, week: number, signal?: AbortSignal) =>
+  request<ScoreRangeDistribution>(`/classes/${enc(classId)}/distribution/score-ranges?week=${week}`, { signal });
 
 export const getClasses = (signal?: AbortSignal) => request<ClassSummary[]>("/classes", { signal });
 

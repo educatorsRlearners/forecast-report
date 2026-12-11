@@ -14,7 +14,7 @@ const UNAVAILABLE = "Forecast available after 3 more weeks of scores";
 const ADD = "Add your commitments to see your own numbers.";
 const PENDING = "Your instructor has not approved your commitments yet. Your own numbers will show here once they do.";
 const RESEND = "Send a new version of your commitments.";
-const FINAL = { state: "final", label: "Final band: 60-69", message: null, caption: null };
+const FINAL = { state: "final", label: "Final score range: 60-69", message: null, caption: null };
 
 const row = (n: number, total: number | null) => ({ week_number: n, source: total === null ? "none" : "baseline", total, hours: {} });
 
@@ -34,11 +34,11 @@ function commitments(over: object = {}) {
 function progress(over: object = {}) {
   return {
     classId: "c1", studentId: "s01", week: 12, score: 84.8,
-    band: { label: "80-89", lower: 80, upper: 89 },
-    gap: { points: 5.2, nextBand: "90-100" },
-    movement: "same band",
+    scoreRange: { label: "80-89", lower: 80, upper: 89 },
+    gap: { points: 5.2, nextScoreRange: "90-100" },
+    movement: "same score range",
     forecast: { state: "available", label: "70-89 likely", message: null, caption: "A projection." },
-    breakdown: { week: { score: null, band: null, parts: [] }, termToDate: { score: null, band: null, parts: [] } },
+    breakdown: { week: { score: null, scoreRange: null, parts: [] }, termToDate: { score: null, scoreRange: null, parts: [] } },
     ...over,
   };
 }
@@ -46,7 +46,7 @@ function progress(over: object = {}) {
 const NO_NUMBERS = {
   settings: NOT_READY,
   commitments: commitments({ schedule: null, baseline: null, activeBaseline: null, byWeek: [row(12, null)], editableWeeks: [11, 12] }),
-  progress: progress({ score: null, band: null, gap: null, movement: null, forecast: { state: "unavailable", label: null, message: UNAVAILABLE, caption: null } }),
+  progress: progress({ score: null, scoreRange: null, gap: null, movement: null, forecast: { state: "unavailable", label: null, message: UNAVAILABLE, caption: null } }),
 };
 
 type Answers = { settings?: unknown; commitments?: unknown; progress?: unknown; status?: number };
@@ -95,7 +95,7 @@ describe("student Guide", () => {
     expect(screen.getByText("All your classes: 16 credits × 2.5 hours = 40 hours a week.")).toBeVisible();
     // The latest reported week on My week is the current week, 12.
     expect(screen.getByText("Your latest week on My week, week 12, adds up to 50 hours.")).toBeVisible();
-    expect(screen.getByText("Your band is 80-89. You need 5.2 points to reach 90-100.")).toBeVisible();
+    expect(screen.getByText("Your score range is 80-89. You need 5.2 points to reach 90-100.")).toBeVisible();
     expect(screen.getByText("Your forecast: 70-89 likely.")).toBeVisible();
     expect(screen.queryByText(ADD)).toBeNull();
     expect(screen.getByRole("link", { name: "See the services on the Resources screen" })).toHaveAttribute("href", "/app/student/resources");
@@ -105,28 +105,28 @@ describe("student Guide", () => {
     await expectSoundGuide();
   });
 
-  it("says when the student is in the top band", async () => {
-    serve({ progress: progress({ band: { label: "90-100", lower: 90, upper: 100 }, gap: null }) });
+  it("says when the student is in the top score range", async () => {
+    serve({ progress: progress({ scoreRange: { label: "90-100", lower: 90, upper: 100 }, gap: null }) });
     await openGuide();
-    expect(screen.getByText("Your band is 90-100. That is the top band.")).toBeVisible();
+    expect(screen.getByText("Your score range is 90-100. That is the top score range.")).toBeVisible();
     expect(screen.getByText("Your forecast: 70-89 likely.")).toBeVisible();
   });
 
-  it("shows one card with the final band once the term is over", async () => {
-    serve({ progress: progress({ band: { label: "60-69", lower: 60, upper: 69 }, gap: { points: 10, nextBand: "70-79" }, forecast: FINAL }) });
+  it("shows one card with the final score range once the term is over", async () => {
+    serve({ progress: progress({ scoreRange: { label: "60-69", lower: 60, upper: 69 }, gap: { points: 10, nextScoreRange: "70-79" }, forecast: FINAL }) });
     await openGuide();
     const section = within(screen.getByRole("region", { name: "Reading your progress" }));
-    const card = section.getByText("The term is over. Your final band is 60-69.");
+    const card = section.getByText("The term is over. Your final score range is 60-69.");
     expect(card).toBeVisible();
     expect(document.querySelectorAll("#reading-your-progress ~ .card")).toHaveLength(1);
-    expect(text()).not.toMatch(/You need|That is the top band|Final band:|Your forecast|no forecast|For example, a (score|forecast)/);
+    expect(text()).not.toMatch(/You need|That is the top score range|Final score range:|Your forecast|no forecast|For example, a (score|forecast)/);
     await expectSoundGuide();
   });
 
-  it("shows the worked examples once the term is over if there is no band", async () => {
-    serve({ progress: progress({ score: null, band: null, gap: null, forecast: FINAL }) });
+  it("shows the worked examples once the term is over if there is no score range", async () => {
+    serve({ progress: progress({ score: null, scoreRange: null, gap: null, forecast: FINAL }) });
     await openGuide();
-    expect(screen.getByText(/For example, a score of 84 is in the band 80-89/)).toBeVisible();
+    expect(screen.getByText(/For example, a score of 84 is in the score range 80-89/)).toBeVisible();
     expect(screen.queryByText(/The term is over/)).toBeNull();
   });
 
@@ -139,9 +139,9 @@ describe("student Guide", () => {
     expect(planning.getByRole("link", { name: ADD })).toHaveAttribute("href", "/app/student/commitments");
     expect(document.querySelector("#planning-a-week ~ .card")).toHaveTextContent(new RegExp(`^${ADD}$`));
     expect(screen.queryByText(/In the example/)).toBeNull();
-    expect(screen.getByText(/For example, a score of 84 is in the band 80-89/)).toBeVisible();
+    expect(screen.getByText(/For example, a score of 84 is in the score range 80-89/)).toBeVisible();
     expect(screen.getByText(UNAVAILABLE)).toBeVisible();
-    expect(screen.queryByText(/^Your band is/)).toBeNull();
+    expect(screen.queryByText(/^Your score range is/)).toBeNull();
     await expectSoundGuide();
   });
 

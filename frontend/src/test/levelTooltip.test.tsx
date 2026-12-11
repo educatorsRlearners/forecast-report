@@ -106,7 +106,7 @@ describe("level tooltip", () => {
 describe("level tooltip in the screens", () => {
   const LEVEL = { key: "priority_support", label: "Priority support", code: "- -" };
   const student = (id: string, name: string, score: number) => ({
-    studentId: id, displayName: name, score, band: { label: "0-59", lower: 0, upper: 59 }, movement: "same band",
+    studentId: id, displayName: name, score, scoreRange: { label: "0-59", lower: 0, upper: 59 }, movement: "same score range",
     forecast: { state: "available", label: "x", message: null, caption: "x" }, level: LEVEL, focusArea: null,
     workload: { hours: null, band: "not_reported" }, approval: "none",
   });

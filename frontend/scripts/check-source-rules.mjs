@@ -2,7 +2,7 @@
 //  1. App CSS and TSX take colours, fonts, spacing and radii from the Classical
 //     tokens (--color-*, --font-*, --space-*, --radius-*, --shadow-*): no hex
 //     colours, no literal font names, no px lengths beyond 1px and 2px hairlines.
-//  2. The app holds no scoring, band, gap, forecast, support or risk logic and
+//  2. The app holds no scoring, score range, gap, forecast, support or risk logic and
 //     no mock data source.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -26,7 +26,7 @@ const styleRules = [
 ];
 // Built from pieces so this file does not itself match a grep for the names.
 const logicWords = new RegExp(
-  `\\b(${["score" + "Student", "rank" + "Rows", "evaluate" + "Signals", "mock" + "Source", "compute" + "Band", "forecast" + "Score"].join("|")})\\b`,
+  `\\b(${["score" + "Student", "rank" + "Rows", "evaluate" + "Signals", "mock" + "Source", "compute" + "ScoreRange", "forecast" + "Score"].join("|")})\\b`,
 );
 
 for (const file of walk(root)) {

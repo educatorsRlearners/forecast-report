@@ -359,7 +359,7 @@ describe("support report", () => {
     const user = userEvent.setup();
     mockApi(undefined, (url) => {
       if (url.pathname === "/classes/c1/students") {
-        return json({ classId: "c1", week: 11, students: [{ studentId: "s04", displayName: "Dara Whitfield", score: 75.1, band: { label: "70-79", lower: 70, upper: 79 }, movement: null,
+        return json({ classId: "c1", week: 11, students: [{ studentId: "s04", displayName: "Dara Whitfield", score: 75.1, scoreRange: { label: "70-79", lower: 70, upper: 79 }, movement: null,
           forecast: { state: "unavailable", label: null, message: "x", caption: null }, level: LEVEL, focusArea: null, workload: { hours: null, band: "not_reported" }, approval: "none" }] });
       }
       if (url.pathname === "/classes/c1/students/s04/support") return json(REPORT);
