@@ -85,7 +85,7 @@ def factor(band):
     return s.Factor("x", "X", "y", band, s.CODES[band], 1, "%", None)
 
 
-@pytest.mark.parametrize("bands,level", [
+@pytest.mark.parametrize("factor_bands,level", [
     ([], "on_track"),
     (["could_help"], "on_track"),
     (["could_help", "could_help"], "check_in"),
@@ -97,8 +97,8 @@ def factor(band):
     (["not_reported"] * 3, "on_track"),
     (["needs_support", "not_reported", "not_reported"], "check_in"),
 ])
-def test_levels(bands, level):
-    assert s.level_of([factor(b) for b in bands]) == level
+def test_levels(factor_bands, level):
+    assert s.level_of([factor(b) for b in factor_bands]) == level
 
 
 def focus(d, week=11, pass_mark=60, entry_weeks=None):
