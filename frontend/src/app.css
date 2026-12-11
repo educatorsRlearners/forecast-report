@@ -52,7 +52,7 @@ a { color: var(--color-accent-700); }
 
 .week-select { max-width: 12rem; }
 /* "same score range" wraps, so the Movement column keeps its old width and the Focus area gap stays wide
-   enough for the workload tooltip (#209, #245). */
+   enough for the workload tooltip (issues 209 and 245). */
 .movement-text { display: inline-block; max-width: 5rem; }
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .forecast-range { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 600; margin: 0; }
